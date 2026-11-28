@@ -146,8 +146,22 @@ cargo run --example suggestions      # les jeux que « Trouvés sur ce PC » pro
   bibliothèque »). Sa langue suit le cookie `Steam_Language`, plus `?l=`.
 - **`ISteamApps/GetAppList` keyless est RETIRÉ** (404/403). Ne pas s'en servir pour les noms.
 - **`?xml=1` de la page de jeux est MORT** (302 login, même profil public). La page React
-  n'embarque que ~8 jeux récents. **Solution retenue** : extraire le JWT `WebAPIToken` de la page
-  (cf. `extract_webapi_token`) et appeler la Web API avec `access_token=<jwt>`.
+  n'embarque que ~8 jeux récents. **Solution retenue** : un JWT Web API, puis la Web API avec
+  `access_token=<jwt>`.
+- 🔑 **Le jeton Web API vient d'abord du MAGASIN** : `store.steampowered.com/pointssummary/ajaxgetasyncconfig`
+  (petit JSON, `data.webapi_token`, `aud: web:store`, ~24 h) avec le cookie du magasin
+  (`steam::store_webapi_token`). Il ouvre la bibliothèque familiale, `GetOwnedGames` et la wishlist
+  (mesuré le 28/11/2026 : 476 jeux nommés). La page des jeux de la communauté (`extract_webapi_token`)
+  **n'embarque plus de `WebAPIToken`** depuis fin novembre 2026, même avec un cookie communauté
+  valide (vérifié le 29/11/2026) : c'est ce qui a vidé la bibliothèque Steam. Gardée en dernier
+  recours au cas où Steam la rétablirait. Ordre complet dans `accounts::steam_access_token` :
+  magasin → magasin régénéré → communauté → communauté régénérée.
+- 🔑 **Un cookie par domaine, jamais l'un à la place de l'autre.** `steam_login_secure` = magasin,
+  `steam_community` = communauté, chacun régénéré par son propre `settoken`
+  (`refresh_store_cookie` / `refresh_web_cookie`). En novembre 2026, le renouvellement rangeait le
+  cookie communauté dans les deux : quand la communauté a lâché, le repli par le magasin est devenu
+  anonyme et la bibliothèque Steam s'est vidée. Le repli `dynamicstore/userdata` ne donne que des
+  appids : les cartes s'appellent alors « App <id> » jusqu'à l'ouverture de leur fiche.
 - **Jeux possédés + famille** : `IFamilyGroupsService/GetFamilyGroupForUser` → `GetSharedLibraryApps`.
   `app_type` y est **numérique** (1 = jeu ; tout est déjà jeux-only, pas de DLC).
   `rt_playtime` est en **minutes**. `owner_steamids` = strings (steamid > 2^53).
@@ -158,16 +172,15 @@ cargo run --example suggestions      # les jeux que « Trouvés sur ce PC » pro
   (JWT, pas d'auto-refresh → biblio famille casse chaque jour) ; GOG access = 1 h / refresh long
   (jusqu'à révocation) ; Epic access = 36 h / refresh = **365 j**. GOG+Epic OK (on redérive l'access
   à chaque scan via le refresh token stocké) ; Steam était le seul à casser quotidiennement.
-- **Refresh token Steam (~200 j) — capture ⏳ EN VALIDATION** : `connect_steam` injecte
-  `STEAM_CAPTURE_JS` (script passif hookant fetch/XHR) qui extrait le `nonce` (= refresh token) de la
-  requête `login.steampowered.com/jwt/finalizelogin` et le remonte via `document.title` →
-  `.on_document_title_changed` → `steam_refresh_token`. Rafraîchissement : `steam::refresh_web_cookie`
-  (`IAuthenticationService/GenerateAccessTokenForApp` → nouveau cookie `steamLoginSecure=<id>%7C%7C<at>`),
-  utilisé dans `owned_games` quand la session communautaire est vide (`refresh_steam_community`, persiste
-  le cookie frais). ⚠️ NON testé (aucun refresh token Steam capté encore) : à valider au 1er login réel,
-  et `GenerateAccessTokenForApp` peut renvoyer `AccessDenied` selon le type de token → repli possible
-  vers le flux complet `finalizelogin` (transfer_info + settoken). Piège probable : titre trop long
-  pour un JWT ~1000 c → vérifier que le token n'est pas tronqué.
+- **Refresh token Steam (~200 j)** : `connect_steam` réunit des candidats, puis garde le premier
+  qui régénère vraiment une session (`refresh_web_cookie`, rejeu `finalizelogin` → `settoken` ;
+  `GenerateAccessTokenForApp` refuse nos tokens web). Candidats, dans l'ordre : le cookie
+  `steamRefresh_*` que Steam pose sur `login.steampowered.com` (`<steamid>||<jwt>`, lu par le
+  gestionnaire de cookies du WebView), puis ce que `STEAM_CAPTURE_JS` a vu passer (`nonce` d'un
+  `FormData`, corps de `finalizelogin`, réponse de `PollAuthSessionStatus`), remonté par
+  `document.title`. La reconnexion du 28/11/2026, sur la nouvelle page de connexion React de Steam,
+  n'avait rien capté par le script seul. Le journal note ce qui a été obtenu (« connexion Steam :
+  session magasin …, communauté …, refresh token … »).
 
 ## Comptes possédés — GOG (fait)
 

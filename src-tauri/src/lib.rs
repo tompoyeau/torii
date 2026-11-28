@@ -342,6 +342,19 @@ fn steam_community_cookie(win: &tauri::WebviewWindow) -> Option<(String, Option<
     steam_cookie(win, "https://steamcommunity.com")
 }
 
+/// Le refresh token que Steam garde lui-même dans le cookie `steamRefresh_steam` de
+/// `login.steampowered.com` (HttpOnly, mais lisible par le gestionnaire de cookies du
+/// WebView). Capture de secours du script injecté, qui n'a rien vu passer à la reconnexion
+/// du 28/11/2026, sur la nouvelle page de connexion de Steam.
+fn steam_login_refresh_cookie(win: &tauri::WebviewWindow) -> Option<String> {
+    let url: tauri::Url = "https://login.steampowered.com".parse().ok()?;
+    win.cookies_for_url(url)
+        .ok()?
+        .iter()
+        .filter(|c| c.name().starts_with("steamRefresh_"))
+        .find_map(|c| accounts::steam::refresh_token_from_cookie(c.value()))
+}
+
 fn to_cookie_header(secure: String, sessionid: Option<String>) -> String {
     match sessionid {
         Some(sid) => format!("steamLoginSecure={secure}; sessionid={sid}"),
@@ -380,6 +393,16 @@ const STEAM_CAPTURE_JS: &str = r#"
   function watched(u) {
     return u.indexOf('finalizelogin') !== -1 || u.indexOf('PollAuthSessionStatus') !== -1;
   }
+  // `finalizelogin` reçoit un FormData `nonce=<refresh_token>` : on le voit dès sa
+  // construction, quel que soit le transport. Les `nonce` des transferts de session
+  // passent aussi par là : le backend écarte tout candidat qui ne régénère pas de session.
+  try {
+    var oa = FormData.prototype.append;
+    FormData.prototype.append = function (k, v) {
+      try { if (k === 'nonce' && typeof v === 'string' && /^ey[\w-]+\.[\w-]+\.[\w-]+$/.test(v)) stash(v); } catch (e) {}
+      return oa.apply(this, arguments);
+    };
+  } catch (e) {}
   var of = window.fetch;
   if (of) {
     window.fetch = function (input, init) {
@@ -477,18 +500,31 @@ async fn connect_steam(app: tauri::AppHandle) -> Result<Settings, String> {
         });
         let community = poll_login_window(&poll_app, STEAM_LOGIN_LABEL, 25, steam_community_cookie);
 
-        // Le refresh token a été capté pendant le login (finalizelogin) ; on draine
-        // le canal (le dernier reçu, au cas où plusieurs titres seraient passés).
-        let refresh_token = rt_rx.try_iter().last();
+        // Refresh token, candidats par ordre de confiance : le cookie de Steam lui-même,
+        // puis ce que le script a capté pendant le login (le plus récent d'abord). Le bon
+        // est choisi plus bas, en vérifiant qu'il régénère bien une session.
+        let mut refresh_tokens: Vec<String> = Vec::new();
+        if let Probe::Found(rt) =
+            probe_login_window(&poll_app, STEAM_LOGIN_LABEL, steam_login_refresh_cookie)
+        {
+            refresh_tokens.push(rt);
+        }
+        let mut scripted: Vec<String> = rt_rx.try_iter().collect();
+        scripted.reverse();
+        for rt in scripted {
+            if !refresh_tokens.contains(&rt) {
+                refresh_tokens.push(rt);
+            }
+        }
 
-        Some((store_secure, store_sid, steam_id, community, refresh_token))
+        Some((store_secure, store_sid, steam_id, community, refresh_tokens))
     })
     .await
     .map_err(|e| e.to_string())?;
 
     close_login_window(&app, STEAM_LOGIN_LABEL);
 
-    let Some((store_secure, store_sid, steam_id, community, refresh_token)) = captured else {
+    let Some((store_secure, store_sid, steam_id, community, refresh_tokens)) = captured else {
         return Err(crate::locale::tr("Connexion Steam non détectée (délai dépassé ou fenêtre fermée).", "Steam sign-in not detected (timed out or window closed).").into());
     };
     let steam_id = steam_id.or_else(accounts::steam::detect_steam_id);
@@ -497,20 +533,46 @@ async fn connect_steam(app: tauri::AppHandle) -> Result<Settings, String> {
     creds.steam_login_secure = Some(to_cookie_header(store_secure, store_sid));
     creds.steam_community = community.map(|(sec, sid)| to_cookie_header(sec, sid));
     creds.steam_id = steam_id.clone();
-    creds.steam_refresh_token = refresh_token;
+    creds.steam_refresh_token = None;
 
     // 🔑 Cookie communautaire GARANTI frais, dérivé du refresh token (rejeu de login),
     // indépendant de l'état du WebView2. Sans ça, un profil WebView2 hérité d'une ancienne
     // install peut retourner un vieux `steamLoginSecure` communautaire (HttpOnly, non purgé
     // fiablement par clear_all_browsing_data) → cookie pourri, liste d'amis vide même après
     // reconnexion. On remplace donc le cookie capté par un cookie régénéré (repli : le capté).
-    if let (Some(rt), Some(id)) = (creds.steam_refresh_token.as_deref(), creds.steam_id.as_deref())
-    {
-        if let Some(fresh) = accounts::steam::refresh_web_cookie(rt, id) {
-            creds.steam_community = Some(fresh.clone());
-            creds.steam_login_secure = Some(fresh);
+    // C'est aussi ce qui départage les candidats : on garde le premier refresh token qui
+    // régénère vraiment une session.
+    if let Some(id) = creds.steam_id.clone() {
+        for rt in &refresh_tokens {
+            let Some(fresh) = accounts::steam::refresh_web_cookie(rt, &id) else {
+                continue;
+            };
+            creds.steam_community = Some(fresh);
+            // Chaque domaine a son cookie : celui de la communauté vaut visiteur anonyme
+            // sur le magasin. Repli sur le cookie du magasin capté à la connexion.
+            if let Some(store) = accounts::steam::refresh_store_cookie(rt, &id) {
+                creds.steam_login_secure = Some(store);
+            }
+            creds.steam_refresh_token = Some(rt.clone());
+            break;
         }
     }
+    // Aucun candidat vérifié (Steam injoignable à l'instant ?) : on garde le plus sûr, que
+    // les relevés suivants réessaieront.
+    if creds.steam_refresh_token.is_none() {
+        creds.steam_refresh_token = refresh_tokens.into_iter().next();
+    }
+    let dit = |b: bool| if b { "oui" } else { "non" };
+    journal::write(
+        &dir,
+        "INFO",
+        &format!(
+            "connexion Steam : session magasin {}, communauté {}, refresh token {}",
+            dit(creds.steam_login_secure.is_some()),
+            dit(creds.steam_community.is_some()),
+            dit(creds.steam_refresh_token.is_some()),
+        ),
+    );
     accounts::secrets::save(&dir, &creds)?;
 
     Ok(Settings::from_creds(&creds, &dir))

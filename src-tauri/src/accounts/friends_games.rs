@@ -66,10 +66,10 @@ fn now() -> u64 {
 pub fn compute(config_dir: &Path, force: bool) -> Option<FriendsCommon> {
     let creds = secrets::load(config_dir);
     let steam_id = creds.steam_id.clone()?;
-    let cookie = creds
+    creds
         .steam_community
-        .clone()
-        .or_else(|| creds.steam_login_secure.clone())?;
+        .as_ref()
+        .or(creds.steam_login_secure.as_ref())?;
 
     if !force {
         if let Some(cached) = load_cache(config_dir) {
@@ -79,25 +79,17 @@ pub fn compute(config_dir: &Path, force: bool) -> Option<FriendsCommon> {
         }
     }
 
-    // Jeton web (session ~24 h) ; s'il est expiré, on régénère le cookie via le refresh token
-    // (~200 j) et on persiste — sinon « En commun » resterait vide comme la liste d'amis.
-    let mut cookie = cookie;
-    let mut token = steam::web_api_token(&steam_id, &cookie);
-    if token.is_none() {
-        if let Some(fresh) = super::refresh_community_cookie(config_dir, &creds, Some(steam_id.as_str())) {
-            cookie = fresh;
-            token = steam::web_api_token(&steam_id, &cookie);
-        }
-    }
-    let token = token?;
+    // Jeton web (session ~24 h) ; s'il est expiré, la session est régénérée via le refresh
+    // token (~200 j) et persistée — sinon « En commun » resterait vide comme la liste d'amis.
+    let token = super::steam_access_token(config_dir, &creds, &steam_id)?;
 
-    let fresh = fetch_live(&steam_id, &cookie, &token)?;
+    let fresh = fetch_live(config_dir, &steam_id, &token)?;
     save_cache(config_dir, &fresh);
     Some(fresh)
 }
 
 /// Récupère en direct : mes jeux + la bibliothèque de chaque ami, puis le croisement.
-fn fetch_live(steam_id: &str, cookie: &str, token: &str) -> Option<FriendsCommon> {
+fn fetch_live(config_dir: &Path, steam_id: &str, token: &str) -> Option<FriendsCommon> {
     // 1) Mes jeux Steam possédés (référentiel de l'intersection).
     let mine = steam::owned_with_token(steam_id, token);
     if mine.is_empty() {
@@ -122,7 +114,8 @@ fn fetch_live(steam_id: &str, cookie: &str, token: &str) -> Option<FriendsCommon
     }
 
     // 2) Bibliothèque de chaque ami, en parallèle.
-    let friends = steam::friends(steam_id, cookie);
+    // La liste d'amis lit la communauté, dont la session (~24 h) est régénérée au besoin.
+    let friends = super::steam_friends_list(config_dir);
     let libs = fetch_friend_libs(&friends, token);
 
     // 3) Croisement : pour chaque ami lisible, marquer les jeux communs.

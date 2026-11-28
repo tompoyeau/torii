@@ -12,10 +12,14 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use std::path::Path;
 
-/// Régénère un **cookie web Steam frais** via le refresh token (~200 j) quand la session
-/// communautaire (~24 h) est expirée, et le **persiste** (store + communauté). `None` si pas
-/// de refresh token ou échec du rejeu de login. Un `Some` = cookie valide (le rejeu a réussi).
-/// Partagé par tous les chemins qui dépendent de la session web (biblio, amis, jeux en commun).
+/// Régénère un **cookie communautaire Steam frais** via le refresh token (~200 j) quand la
+/// session (~24 h) est expirée, et le **persiste**. `None` si pas de refresh token ou échec
+/// du rejeu de login. Un `Some` = cookie valide (le rejeu a réussi). Partagé par tous les
+/// chemins qui dépendent de la session communautaire (amis, profil, succès, en commun).
+///
+/// ⚠️ Ne touche PAS au cookie du magasin : chaque domaine a le sien, et le magasin traite
+/// celui de la communauté en visiteur anonyme. Les écraser l'un par l'autre a vidé la
+/// bibliothèque Steam en novembre 2026 (plus aucun repli possible côté magasin).
 pub(crate) fn refresh_community_cookie(
     config_dir: &Path,
     creds: &secrets::Credentials,
@@ -24,24 +28,24 @@ pub(crate) fn refresh_community_cookie(
     let rt = creds.steam_refresh_token.as_deref()?;
     let id = steam_id?;
     let fresh = steam::refresh_web_cookie(rt, id)?;
-    // Le cookie frais sert au store comme à la communauté → on persiste les deux.
-    let mut updated = creds.clone();
+    let mut updated = secrets::load(config_dir);
     updated.steam_community = Some(fresh.clone());
-    updated.steam_login_secure = Some(fresh.clone());
     let _ = secrets::save(config_dir, &updated);
     Some(fresh)
 }
 
-/// (owned_games) Régénère la session puis relit la biblio communautaire. `None` si vide.
-fn refresh_steam_community(
+/// Le même, pour le **cookie du magasin**, persisté dans `steam_login_secure`.
+fn refresh_store_session(
     config_dir: &Path,
     creds: &secrets::Credentials,
-    steam_id: Option<&str>,
-) -> Option<Vec<GameDto>> {
-    let id = steam_id?;
-    let fresh = refresh_community_cookie(config_dir, creds, Some(id))?;
-    let games = steam::owned_from_community(id, &fresh);
-    (!games.is_empty()).then_some(games)
+    steam_id: &str,
+) -> Option<String> {
+    let rt = creds.steam_refresh_token.as_deref()?;
+    let fresh = steam::refresh_store_cookie(rt, steam_id)?;
+    let mut updated = secrets::load(config_dir);
+    updated.steam_login_secure = Some(fresh.clone());
+    let _ = secrets::save(config_dir, &updated);
+    Some(fresh)
 }
 
 /// Liste d'amis Steam **avec régénération de session au besoin** : si le scrape renvoie vide
@@ -105,19 +109,31 @@ pub fn steam_achievements(config_dir: &Path, appid: u64) -> Option<steam::GameAc
     steam::achievements(&steam_id, appid, &fresh)
 }
 
-/// Jeton d'accès Web API (JWT extrait d'une page Steam connectée), avec régénération de
-/// la session si le cookie stocké est expiré. C'est l'auth de toutes les commandes
-/// `IWishlistService` — lecture comme écriture.
-fn steam_access_token(
+/// Jeton d'accès Web API (JWT tiré d'une page Steam connectée), avec régénération de la
+/// session si le cookie stocké est expiré. C'est l'auth de la bibliothèque, de la wishlist
+/// (lecture comme écriture) et des jeux en commun avec les amis.
+///
+/// Par ordre de préférence : la session du magasin (petit JSON), la même régénérée, puis
+/// la page des jeux de la communauté (l'ancienne voie, gardée en secours).
+pub(crate) fn steam_access_token(
     config_dir: &Path,
     creds: &secrets::Credentials,
     steam_id: &str,
 ) -> Option<String> {
     creds
-        .steam_community
-        .clone()
-        .or_else(|| creds.steam_login_secure.clone())
-        .and_then(|c| steam::web_api_token(steam_id, &c))
+        .steam_login_secure
+        .as_deref()
+        .and_then(steam::store_webapi_token)
+        .or_else(|| {
+            let fresh = refresh_store_session(config_dir, creds, steam_id)?;
+            steam::store_webapi_token(&fresh)
+        })
+        .or_else(|| {
+            creds
+                .steam_community
+                .as_deref()
+                .and_then(|c| steam::web_api_token(steam_id, c))
+        })
         .or_else(|| {
             let fresh = refresh_community_cookie(config_dir, creds, Some(steam_id))?;
             steam::web_api_token(steam_id, &fresh)
@@ -155,10 +171,8 @@ pub fn steam_set_wishlist(config_dir: &Path, appid: u64, add: bool) -> bool {
 /// jeu, quelles extensions on a déjà. Gardés 10 minutes en mémoire : la fiche les consulte
 /// à chaque ouverture, et la liste ne change qu'avec un achat.
 ///
-/// ⚠️ IL FAUT UN COOKIE DU MAGASIN. Celui de la communauté — que `refresh_community_cookie`
-/// range aussi dans `steam_login_secure` — y est traité en visiteur anonyme. Faute de
-/// cookie stocké valable, on en régénère un pour le magasin, sans l'enregistrer : le
-/// refresh token suffit à le refaire.
+/// ⚠️ IL FAUT UN COOKIE DU MAGASIN : celui de la communauté y est traité en visiteur
+/// anonyme. Faute de cookie stocké valable, on en régénère un pour le magasin.
 pub fn steam_owned_appids(config_dir: &Path) -> Option<HashSet<u64>> {
     static MEMOIRE: Mutex<Option<(Instant, HashSet<u64>)>> = Mutex::new(None);
     const DUREE: Duration = Duration::from_secs(600);
@@ -174,7 +188,7 @@ pub fn steam_owned_appids(config_dir: &Path) -> Option<HashSet<u64>> {
         .and_then(steam::owned_appids)
         .or_else(|| {
             let steam_id = creds.steam_id.clone().or_else(steam::detect_steam_id)?;
-            let magasin = steam::refresh_store_cookie(creds.steam_refresh_token.as_deref()?, &steam_id)?;
+            let magasin = refresh_store_session(config_dir, &creds, &steam_id)?;
             steam::owned_appids(&magasin)
         })?;
     if let Ok(mut m) = MEMOIRE.lock() {
@@ -196,24 +210,24 @@ pub fn owned_online(config_dir: &Path) -> Vec<GameDto> {
     let mut games = Vec::new();
 
     // Steam, par ordre de préférence :
-    // 1) page communautaire (jeux-only + noms + temps de jeu, un seul appel),
-    // 2) dynamicstore via session (liste d'appids, inclut DLC — repli),
+    // 1) jeton Web API (session du magasin, sinon de la communauté, régénérées au besoin
+    //    via le refresh token) → bibliothèque familiale ou possédés : jeux seuls, noms,
+    //    temps de jeu ;
+    // 2) dynamicstore via la session du magasin (liste d'appids sans noms, DLC compris —
+    //    repli : les titres « App <id> » ne se résolvent qu'à l'ouverture de la fiche) ;
     // 3) clé API (chemin avancé).
     let steam_id = creds.steam_id.clone().or_else(steam::detect_steam_id);
-    let community = creds
-        .steam_community
+    let named = steam_id
         .as_deref()
-        .zip(steam_id.as_deref())
-        .map(|(cookie, id)| steam::owned_from_community(id, cookie))
+        .filter(|_| creds.steam_login_secure.is_some() || creds.steam_community.is_some())
+        .and_then(|id| Some((id, steam_access_token(config_dir, &creds, id)?)))
+        .map(|(id, token)| steam::library_with_token(id, &token))
         .unwrap_or_default();
 
-    if !community.is_empty() {
-        games.extend(community);
-    } else if let Some(refreshed) = refresh_steam_community(config_dir, &creds, steam_id.as_deref())
-    {
-        // Session web expirée (~24 h) → régénérée via le refresh token, sans reconnexion.
-        games.extend(refreshed);
-    } else if let Some(cookie) = creds.steam_login_secure.as_deref() {
+    if !named.is_empty() {
+        games.extend(named);
+    } else if let Some(cookie) = secrets::load(config_dir).steam_login_secure.as_deref() {
+        // Relu : `steam_access_token` a pu régénérer le cookie du magasin entre-temps.
         games.extend(steam::owned_from_session(config_dir, cookie));
     } else if let Some(key) = creds.steam_api_key.as_deref() {
         if let Some(id) = &steam_id {

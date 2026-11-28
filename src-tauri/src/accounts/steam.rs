@@ -148,13 +148,53 @@ pub fn owned_from_community(steam_id: &str, cookie: &str) -> Vec<GameDto> {
     let Some(token) = extract_webapi_token(&html) else {
         return Vec::new();
     };
-    // 2. Comme Playnite : on privilégie la **bibliothèque familiale** (tes jeux +
-    //    ceux partagés par tes proches). Sinon, tes jeux possédés seuls.
-    let family = family_library(steam_id, &token);
+    library_with_token(steam_id, &token)
+}
+
+/// Bibliothèque nommée (jeux seuls, temps de jeu) à partir d'un jeton Web API, quelle que
+/// soit la page qui l'a fourni. Comme Playnite : on privilégie la **bibliothèque
+/// familiale** (tes jeux + ceux partagés par tes proches). Sinon, tes jeux possédés seuls.
+pub fn library_with_token(steam_id: &str, token: &str) -> Vec<GameDto> {
+    let family = family_library(steam_id, token);
     if !family.is_empty() {
         return family;
     }
     owned_via_api(steam_id, &format!("access_token={token}"))
+}
+
+/// Jeton Web API (JWT, ~24 h) tiré de la **session du magasin**, sans passer par la
+/// communauté : `pointssummary/ajaxgetasyncconfig` le renvoie dans un petit JSON.
+///
+/// 🔑 Il ouvre les mêmes API que celui de la page communautaire (bibliothèque familiale,
+/// `GetOwnedGames`, wishlist), vérifié le 28/11/2026. C'est la voie principale : la page
+/// des jeux de la communauté pèse plus d'un Mo et renvoie vers la connexion dès que son
+/// cookie manque (la reconnexion du 28/11/2026 n'en avait capté aucun). `None` si la
+/// session est anonyme ou expirée (Steam répond alors sans jeton).
+pub fn store_webapi_token(cookie: &str) -> Option<String> {
+    let body = fetch_text(
+        "https://store.steampowered.com/pointssummary/ajaxgetasyncconfig",
+        cookie,
+        "https://store.steampowered.com/",
+    )?;
+    parse_async_config(&body)
+}
+
+fn parse_async_config(body: &str) -> Option<String> {
+    let json: Value = serde_json::from_str(body).ok()?;
+    json["data"]["webapi_token"]
+        .as_str()
+        .map(str::trim)
+        .filter(|t| t.split('.').count() == 3)
+        .map(String::from)
+}
+
+/// Le refresh token contenu dans le cookie `steamRefresh_steam` que Steam pose sur
+/// `login.steampowered.com` à la connexion (`<steamid>||<jwt>`, barres encodées ou non).
+/// Sert de capture de secours quand le script injecté n'a rien vu passer.
+pub fn refresh_token_from_cookie(value: &str) -> Option<String> {
+    let decoded = value.replace("%7C", "|").replace("%7c", "|");
+    let jwt = decoded.rsplit('|').next()?.trim();
+    (jwt.starts_with("ey") && jwt.split('.').count() == 3).then(|| jwt.to_string())
 }
 
 /// Bibliothèque partagée du groupe familial Steam (jeux possédés + partagés).
@@ -573,6 +613,25 @@ fn lire_page_succes(html: &str, appid: u64) -> Option<GameAchievements> {
 #[cfg(test)]
 mod tests {
     use super::{extract_webapi_token, parse_friends_page, parse_profile};
+
+    #[test]
+    fn lit_le_jeton_du_magasin() {
+        let ok = r#"{"success":1,"data":{"webapi_token":"eyAidHlwIjog.eyAiaXNzIjog.c2ln"}}"#;
+        assert_eq!(super::parse_async_config(ok).as_deref(), Some("eyAidHlwIjog.eyAiaXNzIjog.c2ln"));
+        // Session anonyme : pas de jeton, ou une chaîne vide.
+        assert!(super::parse_async_config(r#"{"success":1,"data":{"webapi_token":""}}"#).is_none());
+        assert!(super::parse_async_config(r#"{"success":1,"data":{}}"#).is_none());
+        assert!(super::parse_async_config("<html>connexion</html>").is_none());
+    }
+
+    #[test]
+    fn lit_le_refresh_token_du_cookie_de_connexion() {
+        let jwt = "eyAidHlwIjog.eyAiaXNzIjog.c2ln";
+        assert_eq!(super::refresh_token_from_cookie(&format!("76561198000000000%7C%7C{jwt}")).as_deref(), Some(jwt));
+        assert_eq!(super::refresh_token_from_cookie(&format!("76561198000000000||{jwt}")).as_deref(), Some(jwt));
+        assert!(super::refresh_token_from_cookie("76561198000000000").is_none());
+        assert!(super::refresh_token_from_cookie("").is_none());
+    }
 
     #[test]
     fn extracts_webapi_token() {
