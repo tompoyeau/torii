@@ -5,6 +5,10 @@ English release notes page (`npm run build:notes` → `site/en/release-notes/`).
 Add each new version here at the same time as in `CHANGELOG.md`, with the same
 `## X.Y.Z` heading. UI labels quoted in a note must match the English app.
 
+## 0.30.1
+- **Your Steam games are back, with their names.** Steam changed one of its pages in late November: your Steam library could vanish, then come back as “App 2567870” instead of the real titles. Torii now reads your library another way, and gets it back on its own in most cases.
+- **If Steam games are still missing**, disconnect and reconnect your Steam account in Settings › Accounts & launchers: sign-in has been fixed too, and keeps your session for months.
+
 ## 0.30.0
 - **The Wishlist moves into the Store.** It no longer has its own tab: a “Wishlist” button opens it from the Store header, and its page has a back button. Ctrl+3 now opens Contacts.
 - **A game's categories on its page.** Below the title, its categories (Co-op, Survival, Open World…); click one to see your games in the same category.
