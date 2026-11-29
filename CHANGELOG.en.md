@@ -8,6 +8,7 @@ Add each new version here at the same time as in `CHANGELOG.md`, with the same
 ## 0.30.1
 - **Your Steam games are back, with their names.** Steam changed one of its pages in late November: your Steam library could vanish, then come back as “App 2567870” instead of the real titles. Torii now reads your library another way, and gets it back on its own in most cases.
 - **If Steam games are still missing**, disconnect and reconnect your Steam account in Settings › Accounts & launchers: sign-in has been fixed too, and keeps your session for months.
+- **No more green dot next to “Playing”.** While you play, the “Playing” pill opens the status menu: one click to go invisible, or to open the game's page. When you're invisible, it turns grey.
 
 ## 0.30.0
 - **The Wishlist moves into the Store.** It no longer has its own tab: a “Wishlist” button opens it from the Store header, and its page has a back button. Ctrl+3 now opens Contacts.

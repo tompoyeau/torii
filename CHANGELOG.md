@@ -8,6 +8,7 @@ dans `CHANGELOG.en.md`**, qui alimente la page anglaise des notes de version.
 ## 0.30.1
 - **Tes jeux Steam reviennent, avec leur nom.** Steam a changé une de ses pages fin novembre : la bibliothèque Steam pouvait disparaître, puis revenir en « App 2567870 » au lieu des vrais titres. Torii lit désormais ta bibliothèque autrement, et la retrouve d'elle-même dans la plupart des cas.
 - **Si tes jeux Steam manquent encore**, déconnecte puis reconnecte ton compte Steam dans Paramètres › Comptes & launchers : la connexion, elle aussi corrigée, garde ta session pendant des mois.
+- **Plus de point vert à côté de « En jeu ».** Pendant une partie, c'est la pastille « En jeu » qui ouvre le menu de présence : un clic pour passer invisible, ou pour ouvrir la fiche du jeu. Invisible, elle passe en gris.
 
 ## 0.30.0
 - **La Wishlist rejoint la Boutique.** Elle n'a plus d'onglet : un bouton « Wishlist » l'ouvre depuis l'en-tête de la Boutique, et sa page a un bouton de retour. Ctrl+3 ouvre désormais Contacts.
