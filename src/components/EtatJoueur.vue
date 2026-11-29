@@ -123,15 +123,31 @@ function ouvrirPartie() {
 
 <template>
   <div v-if="actif && (partie || presence || loading)" ref="racine" class="etat" data-tauri-drag-region>
-    <!-- Ta présence : un clic pour la changer. Pendant une partie, le point seul suffit (la
-         partie prend la place), le nom revient dans l'infobulle. C'est le seul point de la
-         bande : la partie n'en porte pas, « En jeu » en vert le dit déjà, et deux points verts
-         côte à côte se lisaient comme un doublon. -->
-    <div v-if="presence" class="presence-wrap">
+    <!-- Ta présence : un clic pour la changer. Pendant une partie, c'est la pastille « En jeu »
+         qui ouvre ce menu : pas de point à côté, « En jeu » en vert dit déjà que tes amis te
+         voient jouer (deux indicateurs côte à côte se lisaient comme un doublon). La fiche du
+         jeu reste à un clic, en tête du menu. Sans compte Torii, la pastille ouvre la fiche. -->
+    <div v-if="presence || partie" class="presence-wrap">
       <button
+        v-if="partie"
+        ref="bouton"
+        class="partie"
+        :class="{ cache: presence?.classe === 'invisible', ouvert: menuOuvert }"
+        :aria-haspopup="presence ? 'menu' : undefined"
+        :aria-expanded="presence ? menuOuvert : undefined"
+        :title="presence ? t('systeme.etat.changer', { etat: presence.libelle }) : t('systeme.etat.ouvrirFiche', { titre })"
+        @click.stop="presence ? (menuOuvert = !menuOuvert) : ouvrirPartie()"
+      >
+        <span v-if="presence?.classe === 'invisible'" class="pastille invisible" aria-hidden="true" />
+        <span class="quoi">{{ t("systeme.etat.enJeu") }}</span>
+        <span class="titre">{{ titre }}</span>
+        <span v-if="duree" class="duree">{{ duree }}</span>
+      </button>
+      <button
+        v-else-if="presence"
         ref="bouton"
         class="presence"
-        :class="{ compacte: partie, ouvert: menuOuvert }"
+        :class="{ ouvert: menuOuvert }"
         aria-haspopup="menu"
         :aria-expanded="menuOuvert"
         :aria-label="t('systeme.etat.changer', { etat: presence.libelle })"
@@ -139,10 +155,16 @@ function ouvrirPartie() {
         @click.stop="menuOuvert = !menuOuvert"
       >
         <span class="pastille" :class="presence.classe" aria-hidden="true" />
-        <span v-if="!partie">{{ presence.libelle }}</span>
+        <span>{{ presence.libelle }}</span>
         <svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
       </button>
-      <div v-if="menuOuvert" class="menu" role="menu" :aria-label="t('amis.ceQueVoient')">
+      <div v-if="menuOuvert && presence" class="menu" role="menu" :aria-label="t('amis.ceQueVoient')">
+        <template v-if="partie && byId(partie.id)">
+          <button class="menu-choix" role="menuitem" @click="menuOuvert = false; ouvrirPartie()">
+            <span class="menu-nom">{{ t("systeme.etat.ouvrirFiche", { titre }) }}</span>
+          </button>
+          <hr class="menu-trait" />
+        </template>
         <p class="menu-tete">{{ t("amis.ceQueVoient") }}</p>
         <button
           v-for="m in MODES"
@@ -159,17 +181,6 @@ function ouvrirPartie() {
         </button>
       </div>
     </div>
-
-    <button
-      v-if="partie"
-      class="partie"
-      :title="t('systeme.etat.ouvrirFiche', { titre })"
-      @click="ouvrirPartie"
-    >
-      <span class="quoi">{{ t("systeme.etat.enJeu") }}</span>
-      <span class="titre">{{ titre }}</span>
-      <span v-if="duree" class="duree">{{ duree }}</span>
-    </button>
 
     <span v-if="loading" class="synchro" data-tauri-drag-region>
       <span class="rond" aria-hidden="true" />{{ t("systeme.etat.synchro") }}
@@ -194,7 +205,6 @@ function ouvrirPartie() {
   display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 8px; margin-left: -8px;
   border: none; border-radius: 7px; background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer;
 }
-.presence.compacte { gap: 4px; padding: 0 6px; }
 .presence:hover, .presence.ouvert { color: var(--text-dim); background: var(--surface-2); }
 .presence .caret { width: 11px; height: 11px; opacity: 0; transition: opacity 0.12s; }
 .presence:hover .caret, .presence.ouvert .caret, .presence:focus-visible .caret { opacity: 0.7; }
@@ -228,8 +238,12 @@ function ouvrirPartie() {
   background: color-mix(in srgb, #3ad07f 10%, transparent); color: var(--text-dim);
   font: inherit; cursor: pointer;
 }
-.partie:hover { color: var(--text); border-color: color-mix(in srgb, #3ad07f 60%, transparent); }
+.partie:hover, .partie.ouvert { color: var(--text); border-color: color-mix(in srgb, #3ad07f 60%, transparent); }
 .quoi { color: #3ad07f; font-weight: 700; white-space: nowrap; }
+/* Invisible pendant la partie : tes amis ne te voient pas jouer, la pastille perd son vert. */
+.partie.cache { border-color: var(--border); background: var(--surface-2); }
+.partie.cache .quoi { color: var(--text-faint); }
+.menu-trait { margin: 6px 4px; border: none; border-top: 1px solid var(--border); }
 .titre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
 .duree { font-family: var(--mono); font-size: 11px; color: var(--text-faint); white-space: nowrap; }
 
