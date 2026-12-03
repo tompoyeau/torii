@@ -136,21 +136,6 @@ pub fn owned_appids(cookie: &str) -> Option<std::collections::HashSet<u64>> {
     (!ids.is_empty()).then_some(ids)
 }
 
-/// Bibliothèque possédée via la **page communautaire des jeux** (XML) : uniquement
-/// des jeux (pas de DLC), avec leurs noms et le temps de jeu, en un seul appel.
-/// Nécessite le cookie de session du domaine `steamcommunity.com`.
-pub fn owned_from_community(steam_id: &str, cookie: &str) -> Vec<GameDto> {
-    // 1. Charge la page des jeux (authentifiée) pour en extraire le jeton WebAPI.
-    let page = format!("https://steamcommunity.com/profiles/{steam_id}/games/?tab=all");
-    let Some(html) = fetch_text(&page, cookie, "https://steamcommunity.com/") else {
-        return Vec::new();
-    };
-    let Some(token) = extract_webapi_token(&html) else {
-        return Vec::new();
-    };
-    library_with_token(steam_id, &token)
-}
-
 /// Bibliothèque nommée (jeux seuls, temps de jeu) à partir d'un jeton Web API, quelle que
 /// soit la page qui l'a fourni. Comme Playnite : on privilégie la **bibliothèque
 /// familiale** (tes jeux + ceux partagés par tes proches). Sinon, tes jeux possédés seuls.
@@ -162,36 +147,49 @@ pub fn library_with_token(steam_id: &str, token: &str) -> Vec<GameDto> {
     owned_via_api(steam_id, &format!("access_token={token}"))
 }
 
-/// Jeton Web API (JWT, ~24 h) tiré de la **session du magasin**, sans passer par la
-/// communauté : `pointssummary/ajaxgetasyncconfig` le renvoie dans un petit JSON.
+/// Jeton d'accès Web API tiré d'un cookie de session `steamLoginSecure=<steamid>||<jwt>` :
+/// le JWT du cookie est lui-même un jeton d'accès, que `api.steampowered.com` accepte en
+/// `access_token=` (bibliothèque familiale, `GetOwnedGames`, wishlist) quel que soit son
+/// domaine (`aud: web:store` ou `web:community`), vérifié le 03/12/2026. Aucun appel réseau.
+/// `None` si le cookie n'en porte pas ou s'il expire dans moins de 5 minutes : l'appelant
+/// régénère alors la session.
 ///
-/// 🔑 Il ouvre les mêmes API que celui de la page communautaire (bibliothèque familiale,
-/// `GetOwnedGames`, wishlist), vérifié le 28/11/2026. C'est la voie principale : la page
-/// des jeux de la communauté pèse plus d'un Mo et renvoie vers la connexion dès que son
-/// cookie manque (la reconnexion du 28/11/2026 n'en avait capté aucun). `None` si la
-/// session est anonyme ou expirée (Steam répond alors sans jeton).
-pub fn store_webapi_token(cookie: &str) -> Option<String> {
-    let body = fetch_text(
-        "https://store.steampowered.com/pointssummary/ajaxgetasyncconfig",
-        cookie,
-        "https://store.steampowered.com/",
-    )?;
-    parse_async_config(&body)
+/// 🔑 Ne plus chercher le jeton dans une page Steam : celles qui le donnaient ont disparu
+/// l'une après l'autre (page des jeux de la communauté fin novembre 2026, puis
+/// `pointssummary/ajaxgetasyncconfig` du magasin début décembre, qui renvoie désormais la
+/// page d'accueil). Les deux fois, la bibliothèque Steam est retombée en « App <id> ».
+pub fn session_access_token(cookie: &str) -> Option<String> {
+    let valeur = cookie
+        .split(';')
+        .find_map(|p| p.trim().strip_prefix("steamLoginSecure="))?;
+    let jwt = jwt_du_cookie(valeur)?;
+    let maintenant = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    (jwt_expiration(&jwt)? > maintenant + 300).then_some(jwt)
 }
 
-fn parse_async_config(body: &str) -> Option<String> {
-    let json: Value = serde_json::from_str(body).ok()?;
-    json["data"]["webapi_token"]
-        .as_str()
-        .map(str::trim)
-        .filter(|t| t.split('.').count() == 3)
-        .map(String::from)
+/// Date d'expiration (`exp`, secondes Unix) lue dans la charge utile d'un JWT. La signature
+/// n'est pas vérifiée : c'est Steam qui en juge, on veut seulement éviter un jeton périmé.
+fn jwt_expiration(jwt: &str) -> Option<u64> {
+    use base64::Engine;
+    let charge = jwt.split('.').nth(1)?;
+    let octets = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(charge.trim_end_matches('='))
+        .ok()?;
+    serde_json::from_slice::<Value>(&octets).ok()?["exp"].as_u64()
 }
 
 /// Le refresh token contenu dans le cookie `steamRefresh_steam` que Steam pose sur
 /// `login.steampowered.com` à la connexion (`<steamid>||<jwt>`, barres encodées ou non).
 /// Sert de capture de secours quand le script injecté n'a rien vu passer.
 pub fn refresh_token_from_cookie(value: &str) -> Option<String> {
+    jwt_du_cookie(value)
+}
+
+/// Le JWT d'une valeur de cookie Steam `<steamid>||<jwt>` (barres encodées ou non).
+fn jwt_du_cookie(value: &str) -> Option<String> {
     let decoded = value.replace("%7C", "|").replace("%7c", "|");
     let jwt = decoded.rsplit('|').next()?.trim();
     (jwt.starts_with("ey") && jwt.split('.').count() == 3).then(|| jwt.to_string())
@@ -258,18 +256,8 @@ fn parse_family_app(app: &Value, me: &str) -> Option<GameDto> {
     })
 }
 
-/// Récupère un **WebAPIToken** (JWT de session, ~24 h) à partir de NOTRE page
-/// communautaire des jeux. Réutilisable pour interroger l'API `IPlayerService` sans clé,
-/// y compris pour les profils d'amis (voir [`owned_with_token`]). Un seul appel réseau,
-/// à mutualiser entre plusieurs requêtes.
-pub fn web_api_token(my_steam_id: &str, cookie: &str) -> Option<String> {
-    let page = format!("https://steamcommunity.com/profiles/{my_steam_id}/games/?tab=all");
-    let html = fetch_text(&page, cookie, "https://steamcommunity.com/")?;
-    extract_webapi_token(&html)
-}
-
 /// Bibliothèque possédée d'un utilisateur **quelconque** (nous ou un ami) via
-/// `GetOwnedGames`, avec un token obtenu par [`web_api_token`]. ⚠️ Pour un ami, ne renvoie
+/// `GetOwnedGames`, avec NOTRE jeton de session ([`session_access_token`]). ⚠️ Pour un ami, ne renvoie
 /// des jeux que si son profil expose « Détails des jeux » (public, ou amis-seulement
 /// puisqu'on est amis) ; sinon liste vide = profil privé, indistinguable d'un compte sans jeu.
 pub fn owned_with_token(steam_id: &str, token: &str) -> Vec<GameDto> {
@@ -277,7 +265,7 @@ pub fn owned_with_token(steam_id: &str, token: &str) -> Vec<GameDto> {
 }
 
 /// Wishlist Steam via `IWishlistService/GetWishlist` — même auth sans clé que
-/// `GetOwnedGames` (le WebAPIToken de session). Renvoie les appids souhaités, triés par
+/// `GetOwnedGames` (le jeton de session). Renvoie les appids souhaités, triés par
 /// priorité. Les noms/jaquettes se résolvent ensuite via le CDN + enrichissement, comme
 /// les jeux possédés.
 pub fn wishlist(steam_id: &str, token: &str) -> Vec<u64> {
@@ -295,16 +283,6 @@ pub fn wishlist(steam_id: &str, token: &str) -> Vec<u64> {
         Some(p) => p,
     });
     items.iter().filter_map(|i| i["appid"].as_u64()).collect()
-}
-
-/// Extrait le jeton WebAPI (JWT) embarqué dans une page communautaire.
-/// La page contient  `\"WebAPIToken\":\"<jwt>\"`  (guillemets échappés une fois).
-fn extract_webapi_token(html: &str) -> Option<String> {
-    let after = &html[html.find("WebAPIToken")?..];
-    let start = after.find(":\\\"")? + 3;
-    let value = &after[start..];
-    let end = value.find("\\\"")?;
-    Some(value[..end].to_string())
 }
 
 /// Appelle `IPlayerService/GetOwnedGames` avec une clé (`key=…`) ou un jeton de
@@ -612,16 +590,37 @@ fn lire_page_succes(html: &str, appid: u64) -> Option<GameAchievements> {
 
 #[cfg(test)]
 mod tests {
-    use super::{extract_webapi_token, parse_friends_page, parse_profile};
+    use super::{parse_friends_page, parse_profile};
+
+    /// Un JWT factice dont la charge utile expire à `exp`.
+    fn jwt(exp: u64) -> String {
+        use base64::Engine;
+        let b64 = |s: &str| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(s);
+        let charge = format!(r#"{{"iss":"r:0","aud":["web:store"],"exp":{exp}}}"#);
+        format!("{}.{}.c2ln", b64(r#"{"typ":"JWT","alg":"EdDSA"}"#), b64(&charge))
+    }
 
     #[test]
-    fn lit_le_jeton_du_magasin() {
-        let ok = r#"{"success":1,"data":{"webapi_token":"eyAidHlwIjog.eyAiaXNzIjog.c2ln"}}"#;
-        assert_eq!(super::parse_async_config(ok).as_deref(), Some("eyAidHlwIjog.eyAiaXNzIjog.c2ln"));
-        // Session anonyme : pas de jeton, ou une chaîne vide.
-        assert!(super::parse_async_config(r#"{"success":1,"data":{"webapi_token":""}}"#).is_none());
-        assert!(super::parse_async_config(r#"{"success":1,"data":{}}"#).is_none());
-        assert!(super::parse_async_config("<html>connexion</html>").is_none());
+    fn tire_le_jeton_du_cookie_de_session() {
+        let maintenant = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let valide = jwt(maintenant + 86_400);
+        let cookie = format!("steamLoginSecure=76561198000000000%7C%7C{valide}");
+        assert_eq!(super::session_access_token(&cookie).as_deref(), Some(valide.as_str()));
+        // Barres non encodées, et d'autres cookies autour.
+        let cookie = format!("sessionid=abc; steamLoginSecure=76561198000000000||{valide}; x=1");
+        assert_eq!(super::session_access_token(&cookie).as_deref(), Some(valide.as_str()));
+        // Périmé, ou presque : on régénère plutôt que d'essuyer un 401.
+        let perime = format!("steamLoginSecure=76561198000000000%7C%7C{}", jwt(maintenant - 10));
+        assert!(super::session_access_token(&perime).is_none());
+        let presque = format!("steamLoginSecure=76561198000000000%7C%7C{}", jwt(maintenant + 60));
+        assert!(super::session_access_token(&presque).is_none());
+        // Pas de cookie de session, ou pas de JWT dedans.
+        assert!(super::session_access_token("sessionid=abc").is_none());
+        assert!(super::session_access_token("steamLoginSecure=76561198000000000").is_none());
+        assert!(super::session_access_token("steamLoginSecure=x||ey.pasdujson.sig").is_none());
     }
 
     #[test]
@@ -631,12 +630,6 @@ mod tests {
         assert_eq!(super::refresh_token_from_cookie(&format!("76561198000000000||{jwt}")).as_deref(), Some(jwt));
         assert!(super::refresh_token_from_cookie("76561198000000000").is_none());
         assert!(super::refresh_token_from_cookie("").is_none());
-    }
-
-    #[test]
-    fn extracts_webapi_token() {
-        let html = r#"...Data = ["{\"WebAPIToken\":\"eyABC.def-ghi_123\",\"other\":1}"]..."#;
-        assert_eq!(extract_webapi_token(html).as_deref(), Some("eyABC.def-ghi_123"));
     }
 
     // Bloc calqué sur la vraie page communautaire des amis (1 en jeu, 1 en ligne).

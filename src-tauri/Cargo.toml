@@ -40,6 +40,8 @@ tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = { version = "2", features = ["json"] }
+# Lecture de l'expiration du jeton de session Steam (JWT). Déjà compilée pour Tauri.
+base64 = "0.22"
 # Parsing du YAML embarqué dans le cache `configurations` d'Ubisoft Connect.
 yaml-rust2 = "0.10"
 tauri-plugin-dialog = "2.7.2"

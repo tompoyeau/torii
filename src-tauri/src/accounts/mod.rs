@@ -109,34 +109,27 @@ pub fn steam_achievements(config_dir: &Path, appid: u64) -> Option<steam::GameAc
     steam::achievements(&steam_id, appid, &fresh)
 }
 
-/// Jeton d'accès Web API (JWT tiré d'une page Steam connectée), avec régénération de la
-/// session si le cookie stocké est expiré. C'est l'auth de la bibliothèque, de la wishlist
-/// (lecture comme écriture) et des jeux en commun avec les amis.
+/// Jeton d'accès Web API : le JWT d'un cookie de session Steam encore valable, sinon celui
+/// d'une session régénérée par le refresh token. C'est l'auth de la bibliothèque, de la
+/// wishlist (lecture comme écriture) et des jeux en commun avec les amis.
 ///
-/// Par ordre de préférence : la session du magasin (petit JSON), la même régénérée, puis
-/// la page des jeux de la communauté (l'ancienne voie, gardée en secours).
+/// Par ordre de préférence : cookie du magasin stocké, cookie de la communauté stocké (sans
+/// réseau), puis magasin régénéré, communauté régénérée.
 pub(crate) fn steam_access_token(
     config_dir: &Path,
     creds: &secrets::Credentials,
     steam_id: &str,
 ) -> Option<String> {
-    creds
-        .steam_login_secure
-        .as_deref()
-        .and_then(steam::store_webapi_token)
+    let stocke = |cookie: &Option<String>| cookie.as_deref().and_then(steam::session_access_token);
+    stocke(&creds.steam_login_secure)
+        .or_else(|| stocke(&creds.steam_community))
         .or_else(|| {
             let fresh = refresh_store_session(config_dir, creds, steam_id)?;
-            steam::store_webapi_token(&fresh)
-        })
-        .or_else(|| {
-            creds
-                .steam_community
-                .as_deref()
-                .and_then(|c| steam::web_api_token(steam_id, c))
+            steam::session_access_token(&fresh)
         })
         .or_else(|| {
             let fresh = refresh_community_cookie(config_dir, creds, Some(steam_id))?;
-            steam::web_api_token(steam_id, &fresh)
+            steam::session_access_token(&fresh)
         })
 }
 
@@ -210,9 +203,9 @@ pub fn owned_online(config_dir: &Path) -> Vec<GameDto> {
     let mut games = Vec::new();
 
     // Steam, par ordre de préférence :
-    // 1) jeton Web API (session du magasin, sinon de la communauté, régénérées au besoin
-    //    via le refresh token) → bibliothèque familiale ou possédés : jeux seuls, noms,
-    //    temps de jeu ;
+    // 1) jeton Web API (JWT du cookie du magasin, sinon de la communauté, régénérés au
+    //    besoin via le refresh token) → bibliothèque familiale ou possédés : jeux seuls,
+    //    noms, temps de jeu ;
     // 2) dynamicstore via la session du magasin (liste d'appids sans noms, DLC compris —
     //    repli : les titres « App <id> » ne se résolvent qu'à l'ouverture de la fiche) ;
     // 3) clé API (chemin avancé).

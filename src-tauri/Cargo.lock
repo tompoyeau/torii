@@ -4391,6 +4391,7 @@ checksum = "7d56353a2a665ad0f41a421187180aab746c8c325620617ad883a99a1cbe66d2"
 name = "torii"
 version = "0.30.1"
 dependencies = [
+ "base64 0.22.1",
  "serde",
  "serde_json",
  "tauri",

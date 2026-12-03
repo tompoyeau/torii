@@ -2,7 +2,7 @@
 //!
 //! Pour chaque ami dont le profil expose « Détails des jeux » (public, ou amis-seulement
 //! puisqu'on est amis), on lit sa bibliothèque possédée via `GetOwnedGames` (même chemin
-//! sans clé que nos propres jeux : un WebAPIToken tiré de notre page communautaire). On
+//! sans clé que nos propres jeux : le jeton de notre session Steam). On
 //! croise ensuite avec NOTRE bibliothèque pour ne garder que les jeux qu'au moins un ami
 //! partage, en indiquant lesquels. Le frontend calcule l'intersection selon la sélection.
 //!

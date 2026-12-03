@@ -81,7 +81,7 @@ cargo run --example suggestions      # les jeux que « Trouvés sur ce PC » pro
   silencieux. L'écriture passe par `IWishlistService/AddToWishlist/v1` et
   `RemoveFromWishlist/v1` (form `access_token` + `appid`, réponse
   `{"response":{"wishlist_count":N}}`) — la même famille d'API que la lecture
-  `GetWishlist`, avec le même WebAPIToken (`accounts::steam_access_token`). Vérifié en
+  `GetWishlist`, avec le même jeton de session (`accounts::steam_access_token`). Vérifié en
   aller-retour réel : ajout 46→47, retrait 47→46.
 
 - 🔑 **La capsule Steam `library_600x900` n'existe PAS pour tout jeu** : mesuré sur une
@@ -148,14 +148,18 @@ cargo run --example suggestions      # les jeux que « Trouvés sur ce PC » pro
 - **`?xml=1` de la page de jeux est MORT** (302 login, même profil public). La page React
   n'embarque que ~8 jeux récents. **Solution retenue** : un JWT Web API, puis la Web API avec
   `access_token=<jwt>`.
-- 🔑 **Le jeton Web API vient d'abord du MAGASIN** : `store.steampowered.com/pointssummary/ajaxgetasyncconfig`
-  (petit JSON, `data.webapi_token`, `aud: web:store`, ~24 h) avec le cookie du magasin
-  (`steam::store_webapi_token`). Il ouvre la bibliothèque familiale, `GetOwnedGames` et la wishlist
-  (mesuré le 28/11/2026 : 476 jeux nommés). La page des jeux de la communauté (`extract_webapi_token`)
-  **n'embarque plus de `WebAPIToken`** depuis fin novembre 2026, même avec un cookie communauté
-  valide (vérifié le 29/11/2026) : c'est ce qui a vidé la bibliothèque Steam. Gardée en dernier
-  recours au cas où Steam la rétablirait. Ordre complet dans `accounts::steam_access_token` :
-  magasin → magasin régénéré → communauté → communauté régénérée.
+- 🔑 **Le jeton Web API, c'est le JWT du cookie `steamLoginSecure` lui-même**
+  (`<steamid>||<jwt>`, `steam::session_access_token`) : `api.steampowered.com` l'accepte en
+  `access_token=` pour la bibliothèque familiale, `GetOwnedGames` et la wishlist, que son `aud`
+  soit `web:store` ou `web:community` (vérifié le 03/12/2026). Aucun appel réseau : on lit son
+  `exp` et on régénère la session s'il expire dans moins de 5 minutes. Ordre dans
+  `accounts::steam_access_token` : magasin stocké → communauté stockée → magasin régénéré →
+  communauté régénérée.
+  **Ne plus chercher le jeton dans une page Steam** : la page des jeux de la communauté n'a plus
+  de `WebAPIToken` depuis fin novembre 2026, et `store.steampowered.com/pointssummary/ajaxgetasyncconfig`
+  renvoie la page d'accueil du magasin depuis début décembre 2026. Les deux fois, la bibliothèque
+  Steam est retombée sur `dynamicstore` (« App <id> », ni famille ni temps de jeu) et les jeux
+  des amis ne se sont plus mis à jour.
 - 🔑 **Un cookie par domaine, jamais l'un à la place de l'autre.** `steam_login_secure` = magasin,
   `steam_community` = communauté, chacun régénéré par son propre `settoken`
   (`refresh_store_cookie` / `refresh_web_cookie`). En novembre 2026, le renouvellement rangeait le

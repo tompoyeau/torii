@@ -29,13 +29,13 @@ y compris toute la **bibliothèque familiale Steam**.
 | **Epic installés** | manifestes JSON `ProgramData\Epic\…\*.item` | jeux installés |
 | **GOG installés** | registre `HKLM\…\GOG.com\Games` | jeux installés |
 | **Manuel** | `manual_games.json` (dossier config) | jeux ajoutés à la main |
-| **Steam possédés + famille** | login intégré → cookie → **WebAPIToken** → `GetSharedLibraryApps` | toute la biblio familiale (jeux, noms, temps de jeu) |
+| **Steam possédés + famille** | login intégré → cookie → **jeton de session** → `GetSharedLibraryApps` | toute la biblio familiale (jeux, noms, temps de jeu) |
 
 ### Connexion Steam (sans clé API)
 
 Le bouton « Se connecter avec Steam » ouvre la **fenêtre de login officielle** ; on récupère
-le cookie de session (store + communauté), on en extrait le jeton **WebAPIToken** (JWT) embarqué
-dans la page, puis on appelle la Web API Steam :
+le cookie de session (store + communauté), dont la valeur contient un **jeton d'accès** (JWT)
+que la Web API Steam accepte tel quel, puis on appelle cette API :
 
 1. `IFamilyGroupsService/GetFamilyGroupForUser` → identifiant du groupe familial,
 2. `IFamilyGroupsService/GetSharedLibraryApps` → **tous les jeux de la famille** (les tiens +
