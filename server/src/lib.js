@@ -12,10 +12,23 @@ export const CORS = {
 /** Instant Unix en secondes (toutes les dates du service sont dans cette unité). */
 export const now = () => Math.floor(Date.now() / 1000);
 
+/**
+ * En-têtes de toute réponse de l'API.
+ *
+ * 🔑 `no-store` : une réponse porte un compte (adresse, amis, présence). Aucun cache
+ * intermédiaire — proxy d'entreprise, navigateur partagé — ne doit en garder une copie qu'il
+ * resservirait à quelqu'un d'autre. `nosniff` : le JSON reste du JSON, jamais interprété
+ * comme une page.
+ */
+const SECURITE = {
+  "cache-control": "no-store",
+  "x-content-type-options": "nosniff",
+};
+
 export function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", ...CORS, ...headers },
+    headers: { "content-type": "application/json; charset=utf-8", ...SECURITE, ...CORS, ...headers },
   });
 }
 
@@ -103,10 +116,25 @@ export function randomToken() {
   return btoa(String.fromCharCode(...raw)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+/**
+ * Entier uniforme dans [0, n), tiré d'une source cryptographique.
+ *
+ * 🔑 Par rejet, pas par simple modulo : `aléa % n` favorise les petites valeurs dès que n ne
+ * divise pas l'étendue de l'aléa (un octet modulo 31 sort 0 à 7 une fois sur 8,2 au lieu de
+ * 8,9). On retire donc les tirages de la dernière tranche incomplète.
+ */
+export function uniforme(n) {
+  const plafond = Math.floor(0x1_0000_0000 / n) * n;
+  const tirage = new Uint32Array(1);
+  for (;;) {
+    crypto.getRandomValues(tirage);
+    if (tirage[0] < plafond) return tirage[0] % n;
+  }
+}
+
 /** Code de connexion à 6 chiffres, tiré d'une source cryptographique. */
 export function randomCode() {
-  const [n] = crypto.getRandomValues(new Uint32Array(1));
-  return String(n % 1_000_000).padStart(6, "0");
+  return String(uniforme(1_000_000)).padStart(6, "0");
 }
 
 /**
@@ -128,8 +156,7 @@ export function newId() {
  */
 const FRIEND_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTVWXYZ";
 export function newFriendCode() {
-  const raw = crypto.getRandomValues(new Uint8Array(8));
-  return [...raw].map((b) => FRIEND_ALPHABET[b % FRIEND_ALPHABET.length]).join("");
+  return Array.from({ length: 8 }, () => FRIEND_ALPHABET[uniforme(FRIEND_ALPHABET.length)]).join("");
 }
 
 /** Normalise une adresse pour qu'elle soit une identité stable (casse, espaces). */

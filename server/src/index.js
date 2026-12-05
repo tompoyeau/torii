@@ -16,12 +16,13 @@
  *                ⚠️ Phase de test uniquement : actif, il laisse entrer n'importe qui.
  *
  * Bindings (wrangler.toml) : RL_API, RL_CODE, RL_CODE_GLOBAL — les limites par IP, plus
- * le plafond d'envoi d'e-mails du service entier. Déclencheur cron : le ménage nocturne.
+ * le plafond d'envoi d'e-mails du service entier ; RL_COMPTE, RL_ECRITURE — les limites par
+ * compte, toutes requêtes et écritures. Déclencheur cron : le ménage nocturne.
  */
 
 import { CORS, fail, json } from "./lib.js";
 import {
-  authenticate, deleteMe, listSessions, logout, me, menage, requestCode,
+  authenticate, deleteMe, listSessions, logout, me, menage, remplirClesPseudos, requestCode,
   revokeOtherSessions, revokeSession, setHiddenStores, signup, updateMe, verifyCode,
 } from "./auth.js";
 import {
@@ -112,6 +113,26 @@ const DYNAMIC = [
   { method: "DELETE", pattern: /^\/v1\/me\/wishlist\/([0-9a-fA-F-]{8,40})$/, handler: removeFromWishlist },
 ];
 
+/**
+ * Limites par compte (cf. `wrangler.toml`), après l'authentification : un compte qui passe
+ * par plusieurs connexions échappe aux limites par IP, pas à celles-ci. Renvoie la réponse de
+ * refus, ou `null`.
+ *
+ * Le battement de présence n'est pas compté comme une écriture : c'est l'appel le plus
+ * fréquent d'un client normal, et il réécrit une seule ligne, au même endroit.
+ */
+async function limiterCompte(env, request, key, session) {
+  const compte = session.accountId;
+  if (!(await env.RL_COMPTE.limit({ key: compte })).success) {
+    return trop("Trop de requêtes pour ce compte. Réessaie dans une minute.");
+  }
+  const ecrit = request.method !== "GET" && key !== "PUT /v1/presence";
+  if (ecrit && !(await env.RL_ECRITURE.limit({ key: compte })).success) {
+    return trop("Trop de modifications pour ce compte. Réessaie dans une minute.");
+  }
+  return null;
+}
+
 /** 429 avec `Retry-After` : le client sait quand revenir au lieu de marteler. */
 function trop(message) {
   return json({ error: "trop_de_requetes", message }, 429, { "retry-after": "60" });
@@ -131,7 +152,7 @@ export default {
     if (!env.PEPPER) {
       return fail(500, "mal_configure", "Le serveur n'est pas configuré (PEPPER manquant).");
     }
-    if (!env.RL_API || !env.RL_CODE || !env.RL_CODE_GLOBAL) {
+    if (!env.RL_API || !env.RL_CODE || !env.RL_CODE_GLOBAL || !env.RL_COMPTE || !env.RL_ECRITURE) {
       return fail(500, "mal_configure", "Le serveur n'est pas configuré (limites absentes).");
     }
 
@@ -184,6 +205,8 @@ export default {
     if (guarded) {
       const session = await authenticate(request, env);
       if (!session) return fail(401, "non_connecte", "Session expirée ou absente.");
+      const refus = await limiterCompte(env, request, key, session);
+      if (refus) return refus;
       return await run(guarded, request, env, session);
     }
 
@@ -193,6 +216,8 @@ export default {
       if (!found) continue;
       const session = await authenticate(request, env);
       if (!session) return fail(401, "non_connecte", "Session expirée ou absente.");
+      const refus = await limiterCompte(env, request, key, session);
+      if (refus) return refus;
       return await run(route.handler, request, env, session, ...found.slice(1));
     }
 
@@ -212,6 +237,8 @@ export default {
     const releves = Promise.all([
       releverStats(env),
       releverGithub(env).catch((e) => console.error("relevé GitHub —", e)),
+      // Clés d'unicité des pseudos d'avant la migration 0009 (cf. `remplirClesPseudos`).
+      remplirClesPseudos(env).catch((e) => console.error("clés de pseudo —", e)),
     ]);
     ctx.waitUntil(releves);
     if (event.cron !== RELEVE_CRON) {

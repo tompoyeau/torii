@@ -19,6 +19,26 @@
  */
 
 import { body, clamp, fail, json, newFriendCode, now } from "./lib.js";
+import { texteAffichable } from "./pseudo.js";
+
+/**
+ * Demandes d'ami nouvelles par compte et par jour (UTC).
+ *
+ * 🔑 Sans plafond, un compte pouvait inonder qui il voulait : inviter, se faire refuser,
+ * réinviter aussitôt, à l'infini. Vingt par jour suffit largement à qui ajoute ses amis, et
+ * un refus bloque la même demande trente jours (`DELAI_APRES_REFUS`).
+ */
+const MAX_INVITATIONS_JOUR = 20;
+const DELAI_APRES_REFUS = 30 * 24 * 3600;
+
+const jourUtc = (instant = now()) => Math.floor(instant / 86400);
+
+/** Note qu'`addressee` a refusé la demande de `requester`. */
+const noterRefus = (env, requester, addressee) =>
+  env.DB.prepare(
+    `INSERT INTO refus_amis (requester_id, addressee_id, refuse_at) VALUES (?, ?, ?)
+     ON CONFLICT(requester_id, addressee_id) DO UPDATE SET refuse_at = excluded.refuse_at`,
+  ).bind(requester, addressee, now());
 
 /**
  * Durée de vie d'une présence, en secondes.
@@ -154,11 +174,32 @@ export async function invite(request, env, session) {
     return fail(409, "deja_envoyee", "Ta demande est déjà partie ; il faut qu'elle soit acceptée.");
   }
 
-  await env.DB.prepare(
-    "INSERT INTO friendships (requester_id, addressee_id, state, created_at) VALUES (?, ?, 'pending', ?)",
+  const refus = await env.DB.prepare(
+    "SELECT 1 FROM refus_amis WHERE requester_id = ? AND addressee_id = ? AND refuse_at > ?",
   )
-    .bind(session.accountId, target.id, now())
-    .run();
+    .bind(session.accountId, target.id, now() - DELAI_APRES_REFUS)
+    .first();
+  if (refus) {
+    return fail(429, "refusee_recemment", "Cette personne a décliné ta demande il y a moins de 30 jours.");
+  }
+  const compteur = await env.DB.prepare("SELECT jour, envoyees FROM invitations_jour WHERE account_id = ?")
+    .bind(session.accountId)
+    .first();
+  if (compteur?.jour === jourUtc() && compteur.envoyees >= MAX_INVITATIONS_JOUR) {
+    return fail(429, "trop_d_invitations", "Tu as envoyé beaucoup de demandes d'ami aujourd'hui. Réessaie demain.");
+  }
+
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO friendships (requester_id, addressee_id, state, created_at) VALUES (?, ?, 'pending', ?)",
+    ).bind(session.accountId, target.id, now()),
+    env.DB.prepare(
+      `INSERT INTO invitations_jour (account_id, jour, envoyees) VALUES (?, ?, 1)
+       ON CONFLICT(account_id) DO UPDATE SET
+         envoyees = CASE WHEN jour = excluded.jour THEN envoyees + 1 ELSE 1 END,
+         jour = excluded.jour`,
+    ).bind(session.accountId, jourUtc()),
+  ]);
   return json({ ok: true, state: "pending", friend: { id: target.id, displayName: target.display_name } });
 }
 
@@ -182,15 +223,27 @@ export async function respond(request, env, session) {
       .bind(from, session.accountId)
       .run();
   } else {
-    await env.DB.prepare("DELETE FROM friendships WHERE requester_id = ? AND addressee_id = ?")
-      .bind(from, session.accountId)
-      .run();
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM friendships WHERE requester_id = ? AND addressee_id = ?").bind(
+        from,
+        session.accountId,
+      ),
+      noterRefus(env, from, session.accountId),
+    ]);
   }
   return json({ ok: true });
 }
 
 /** `DELETE /v1/friends/{id}` — retire un ami ou annule une demande, dans les deux sens. */
 export async function removeFriend(request, env, session, id) {
+  // Supprimer une demande REÇUE, c'est la refuser : sans ça, ce chemin contournerait le
+  // délai qui suit un refus.
+  const recue = await env.DB.prepare(
+    "SELECT 1 FROM friendships WHERE requester_id = ? AND addressee_id = ? AND state = 'pending'",
+  )
+    .bind(id, session.accountId)
+    .first();
+  if (recue) await noterRefus(env, id, session.accountId).run();
   await env.DB.prepare(
     `DELETE FROM friendships
       WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)`,
@@ -267,8 +320,9 @@ export async function suggestions(request, env, session) {
 export async function publishPresence(request, env, session) {
   const data = (await body(request)) || {};
   const status = STATUSES.has(data.status) ? data.status : "online";
-  const gameKey = clamp(data.gameKey, 80) || null;
-  const gameTitle = clamp(data.gameTitle, 120) || null;
+  // Montrés aux amis : sans caractères invisibles ni retournement du sens d'écriture.
+  const gameKey = texteAffichable(data.gameKey, 80) || null;
+  const gameTitle = texteAffichable(data.gameTitle, 120) || null;
   // Une date de début fournie par le client ne peut pas être dans le futur : les
   // horloges des machines dérivent, et un « depuis 3 h » erroné est très visible.
   const since = Number.isFinite(data.since) ? Math.min(Math.floor(data.since), now()) : null;

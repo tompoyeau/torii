@@ -10,12 +10,17 @@
 //! ajouté, et un jeu qui diffère n'a changé que du côté qui ne ressemble plus à la base. Sans base
 //! (premier passage de ce PC sur ce compte), les deux listes s'additionnent.
 //!
-//! 🔑 CE QUI EST À CE PC N'EN SORT PAS POUR ÉCRASER UN AUTRE. Le chemin de l'exécutable, ses
-//! arguments et le dossier du jeu voyagent avec le jeu : un PC qui le découvre sur le compte le
-//! reçoit avec, et le retrouve installé si le disque est le même (Windows réinstallé, disque de
-//! jeux intact). Mais ils ne comptent pas pour dire si un jeu a changé, et ne remplacent jamais
-//! ceux d'un jeu déjà là : deux PC rangent le même jeu à deux endroits sans se le disputer.
-//! L'état installé et le marquage « désinstallé » ne voyagent pas du tout.
+//! 🔒 CE QUI SE LANCE NE VIENT JAMAIS DU COMPTE. Le chemin de l'exécutable, ses arguments et le
+//! dossier du jeu restent sur ce PC : ils ne partent pas au serveur, et un jeu découvert sur le
+//! compte arrive sans eux, « Non installé », à localiser. Sans ça, quiconque met la main sur la
+//! session (ou sur le serveur) glisse dans la bibliothèque un « jeu » qui lance `cmd.exe /c ...`
+//! au clic sur Jouer — ou un chemin réseau `\\machine\partage\...`, que la vérification de
+//! présence (toutes les 10 s) ouvrirait toute seule, en livrant à cette machine l'empreinte du
+//! mot de passe Windows. Les chemins ne disent d'ailleurs rien qui vaille d'un PC à l'autre, et
+//! « C:\Users\<nom>\... » n'a rien à faire sur un serveur.
+//!
+//! Les images n'arrivent qu'en `https://` : un `file:` ou un `asset:` y viserait un fichier de ce
+//! PC. L'état installé et le marquage « désinstallé » ne voyagent pas non plus.
 //!
 //! Sans session Torii, rien de tout cela ne se fait : les jeux restent sur l'appareil.
 
@@ -34,12 +39,6 @@ struct JeuSauve {
     id: String,
     title: String,
     #[serde(default)]
-    launch_target: String,
-    #[serde(default)]
-    launch_args: Option<String>,
-    #[serde(default)]
-    install_dir: Option<String>,
-    #[serde(default)]
     cover_url: Option<String>,
     #[serde(default)]
     hero_url: Option<String>,
@@ -57,7 +56,7 @@ struct JeuSauve {
 
 /// Mêmes bornes que le serveur.
 const MAX_TITRE: usize = 300;
-const MAX_CHEMIN: usize = 1_000;
+const MAX_ADRESSE: usize = 1_000;
 const MAX_COURT: usize = 200;
 const MAX_DESCRIPTION: usize = 4_000;
 const MAX_CAPTURES: usize = 20;
@@ -70,16 +69,18 @@ fn borne_opt(s: Option<&str>, max: usize) -> Option<String> {
     s.map(|t| borne(t, max)).filter(|t| !t.is_empty())
 }
 
+/// Une adresse d'image, si elle est en `https://` (cf. l'en-tête).
+fn image(s: Option<&str>) -> Option<String> {
+    borne_opt(s, MAX_ADRESSE).filter(|u| u.to_ascii_lowercase().starts_with("https://"))
+}
+
 impl JeuSauve {
     fn depuis(g: &GameDto) -> Self {
         Self {
             id: g.id.clone(),
             title: borne(&g.title, MAX_TITRE),
-            launch_target: borne(&g.launch_target, MAX_CHEMIN),
-            launch_args: borne_opt(g.launch_args.as_deref(), MAX_CHEMIN),
-            install_dir: borne_opt(g.install_dir.as_deref(), MAX_CHEMIN),
-            cover_url: borne_opt(g.cover_url.as_deref(), MAX_CHEMIN),
-            hero_url: borne_opt(g.hero_url.as_deref(), MAX_CHEMIN),
+            cover_url: image(g.cover_url.as_deref()),
+            hero_url: image(g.hero_url.as_deref()),
             genre: borne_opt(g.genre.as_deref(), MAX_COURT),
             description: borne_opt(g.description.as_deref(), MAX_DESCRIPTION),
             developer: borne_opt(g.developer.as_deref(), MAX_COURT),
@@ -87,43 +88,37 @@ impl JeuSauve {
             screenshots: g
                 .screenshots
                 .iter()
-                .map(|s| borne(s, MAX_CHEMIN))
-                .filter(|s| !s.is_empty())
+                .filter_map(|s| image(Some(s)))
                 .take(MAX_CAPTURES)
                 .collect(),
         }
     }
 
-    /// Ce qui dit si le jeu a changé : tout, sauf ce qui n'appartient qu'à un PC (cf. l'en-tête).
-    fn contenu(&self) -> JeuSauve {
-        JeuSauve { launch_target: String::new(), launch_args: None, install_dir: None, ..self.clone() }
-    }
-
     fn meme_contenu(&self, autre: &JeuSauve) -> bool {
-        self.contenu() == autre.contenu()
+        self == autre
     }
 
     /// Reporte sur un jeu de ce PC la fiche venue du compte, sans toucher à son exécutable.
+    /// Les images repassent par le filtre : la liste du compte n'est pas forcément passée par
+    /// [`JeuSauve::depuis`].
     fn appliquer_fiche(&self, g: &mut GameDto) {
-        g.title = self.title.clone();
-        g.cover_url = self.cover_url.clone();
-        g.hero_url = self.hero_url.clone();
+        g.title = borne(&self.title, MAX_TITRE);
+        g.cover_url = image(self.cover_url.as_deref());
+        g.hero_url = image(self.hero_url.as_deref());
         g.genre = self.genre.clone();
         g.description = self.description.clone();
         g.developer = self.developer.clone();
         g.year = self.year;
-        g.screenshots = self.screenshots.clone();
+        g.screenshots = self.screenshots.iter().filter_map(|s| image(Some(s))).take(MAX_CAPTURES).collect();
     }
 
-    /// Un jeu que ce PC ne connaissait pas, tel que la bibliothèque le gardera.
+    /// Un jeu que ce PC ne connaissait pas, tel que la bibliothèque le gardera : sans rien à
+    /// lancer, donc « Non installé » jusqu'à ce qu'on le localise (cf. l'en-tête).
     fn en_jeu(&self) -> GameDto {
         let mut g = GameDto {
             id: self.id.clone(),
             platform: if self.id.starts_with("detected:") { "detected" } else { "manual" }.into(),
             installed: true,
-            launch_target: self.launch_target.clone(),
-            launch_args: self.launch_args.clone(),
-            install_dir: self.install_dir.clone(),
             ..Default::default()
         };
         self.appliquer_fiche(&mut g);
@@ -188,7 +183,7 @@ fn fusion(local: &[JeuSauve], compte: &[JeuSauve], base: Option<&[JeuSauve]>) ->
     let mut plan = Plan::default();
     for l in local {
         match (la_bas.get(l.id.as_str()), avant.get(l.id.as_str())) {
-            // D'accord sur la fiche : le compte ne bouge pas (pas même pour le chemin de ce PC).
+            // D'accord sur la fiche : le compte ne bouge pas.
             (Some(c), _) if l.meme_contenu(c) => plan.finale.push((*c).clone()),
             // Inchangé ici depuis la dernière fois : c'est ailleurs qu'il a changé. Ou bien les
             // deux côtés l'ont eu chacun de leur côté (premier passage d'un PC réinstallé, dont la
@@ -292,10 +287,6 @@ mod tests {
         JeuSauve { id: id.into(), title: titre.into(), ..Default::default() }
     }
 
-    fn ici(id: &str, titre: &str, exe: &str) -> JeuSauve {
-        JeuSauve { launch_target: exe.into(), ..jeu(id, titre) }
-    }
-
     fn ids(v: &[JeuSauve]) -> Vec<&str> {
         v.iter().map(|j| j.id.as_str()).collect()
     }
@@ -323,25 +314,53 @@ mod tests {
 
     #[test]
     fn une_fiche_corrigee_ailleurs_arrive_ici_sans_toucher_a_l_exe() {
-        let base = [ici("detected:rdr2", "Rdr2", r"E:\Games\RDR2\RDR2.exe")];
-        let compte = [ici("detected:rdr2", "Red Dead Redemption 2", r"D:\Jeux\RDR2\RDR2.exe")];
+        let base = [jeu("detected:rdr2", "Rdr2")];
+        let compte = [jeu("detected:rdr2", "Red Dead Redemption 2")];
         let plan = fusion(&base, &compte, Some(&base));
         assert_eq!(plan.remplacer, compte);
         assert_eq!(plan.finale, compte, "le compte ne bouge pas");
 
         // Reporter la fiche garde l'exécutable de ce PC.
-        let mut g = JeuSauve::en_jeu(&base[0]);
+        let mut g = GameDto {
+            id: "detected:rdr2".into(),
+            launch_target: r"E:\Games\RDR2\RDR2.exe".into(),
+            launch_args: Some("-skipintro".into()),
+            ..Default::default()
+        };
         plan.remplacer[0].appliquer_fiche(&mut g);
         assert_eq!(g.title, "Red Dead Redemption 2");
         assert_eq!(g.launch_target, r"E:\Games\RDR2\RDR2.exe");
+        assert_eq!(g.launch_args.as_deref(), Some("-skipintro"));
     }
 
     #[test]
-    fn deux_pc_qui_rangent_le_jeu_ailleurs_ne_se_le_disputent_pas() {
-        let compte = [ici("manual:hades", "Hades", r"C:\Hades\Hades.exe")];
-        let local = [ici("manual:hades", "Hades", r"D:\Jeux\Hades\Hades.exe")];
-        let plan = fusion(&local, &compte, Some(&local));
-        assert_eq!(plan, Plan { finale: compte.to_vec(), ..Default::default() }, "rien à écrire, d'un côté comme de l'autre");
+    fn le_chemin_de_ce_pc_ne_part_pas_au_compte() {
+        let g = GameDto {
+            id: "manual:hades".into(),
+            title: "Hades".into(),
+            launch_target: r"C:\Users\moi\Hades\Hades.exe".into(),
+            launch_args: Some("--windowed".into()),
+            install_dir: Some(r"C:\Users\moi\Hades".into()),
+            ..Default::default()
+        };
+        let texte = serde_json::to_string(&JeuSauve::depuis(&g)).unwrap();
+        assert!(!texte.contains("Hades.exe") && !texte.contains("windowed") && !texte.contains("moi"), "{texte}");
+    }
+
+    #[test]
+    fn seules_les_images_https_passent() {
+        let g = GameDto {
+            id: "manual:a".into(),
+            title: "A".into(),
+            cover_url: Some("file:///C:/Windows/win.ini".into()),
+            hero_url: Some("HTTPS://images.igdb.com/h.jpg".into()),
+            screenshots: vec!["asset://localhost/C:/x.png".into(), "https://a/1.jpg".into()],
+            ..Default::default()
+        };
+        let j = JeuSauve::depuis(&g);
+        assert_eq!(j.cover_url, None);
+        assert_eq!(j.hero_url.as_deref(), Some("HTTPS://images.igdb.com/h.jpg"));
+        assert_eq!(j.screenshots, ["https://a/1.jpg"]);
     }
 
     #[test]
@@ -382,12 +401,16 @@ mod tests {
     }
 
     #[test]
-    fn un_jeu_du_compte_arrive_avec_son_executable() {
-        let c = ici("detected:rdr2", "Red Dead Redemption 2", r"E:\Games\RDR2\RDR2.exe");
-        let g = c.en_jeu();
+    fn un_jeu_du_compte_arrive_sans_rien_a_lancer() {
+        // Même si un serveur compromis en envoyait un : le champ n'existe plus, il est ignoré.
+        let recu: JeuSauve = serde_json::from_str(
+            r#"{"id":"detected:rdr2","title":"Red Dead Redemption 2","launchTarget":"C:\\Windows\\System32\\cmd.exe","launchArgs":"/c calc","installDir":"\\\\pirate\\partage"}"#,
+        )
+        .unwrap();
+        let g = recu.en_jeu();
         assert_eq!(g.platform, "detected");
-        assert!(g.installed, "pas marqué désinstallé : installé si l'exécutable est là");
-        assert_eq!(g.launch_target, r"E:\Games\RDR2\RDR2.exe");
+        assert!(g.launch_target.is_empty() && g.launch_args.is_none() && g.install_dir.is_none());
+        assert!(!crate::platforms::hors_launcher::montre(g).installed, "« Non installé », à localiser");
         assert_eq!(jeu("manual:x", "X").en_jeu().platform, "manual");
     }
 }

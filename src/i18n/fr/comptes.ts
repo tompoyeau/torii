@@ -59,7 +59,18 @@ export default {
     valider: "Valider",
     pseudoIntro: "C'est le nom que verront tes amis. Choisis-le maintenant : ton compte sera créé avec.",
     pseudo: "Ton pseudo",
-    pseudoAide: "Deux caractères minimum. Modifiable à tout moment dans les réglages.",
+    pseudoAide:
+      "2 à 40 caractères : lettres, chiffres, espaces et - _ . ' (pas d'emoji). Il se change ensuite une fois par mois, dans les réglages.",
+    // Les refus du serveur, que la version web affiche dans la langue de l'interface (cf. `lib/web.ts`).
+    pseudoErreur: {
+      longueur: "Un pseudo compte de 2 à 40 caractères, dont au moins 2 lettres ou chiffres.",
+      caracteres: "Lettres, chiffres, espaces et - _ . ' seulement (pas d'emoji).",
+      alphabets: "Un pseudo ne mélange pas les alphabets (latin, cyrillique, grec...).",
+      reserve: "Ce pseudo est réservé : il ferait passer ton compte pour l'équipe de Torii.",
+      refuse: "Ce pseudo n'est pas accepté. Choisis-en un autre.",
+      pris: "Ce pseudo est déjà pris. Choisis-en un autre.",
+      tropTot: "Tu ne peux changer de pseudo qu'une fois tous les 30 jours.",
+    },
     creation: "Création…",
     creer: "Créer mon compte",
     verrou:

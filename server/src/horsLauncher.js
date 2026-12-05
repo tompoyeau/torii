@@ -12,8 +12,13 @@
  * si une autre est passée entre-temps, elle est refusée (`applique: false`) et le PC refait sa
  * fusion sur la liste à jour.
  *
- * Personne d'autre que le titulaire du compte ne lit cette liste : les chemins d'exécutable
- * y sont, et n'ont rien à faire chez les amis (qui voient la bibliothèque, cf. `library.js`).
+ * Personne d'autre que le titulaire du compte ne lit cette liste.
+ *
+ * 🔒 CE QUI SE LANCE N'EST PAS ICI. Chemin de l'exécutable, arguments et dossier du jeu restent
+ * sur chaque PC, et ce qu'un ancien client enverrait encore est jeté (`normaliserJeux`) : une
+ * liste qui dirait au PC quoi exécuter ferait d'une session volée, ou de ce serveur, de quoi
+ * lancer n'importe quel programme chez la personne. Les images ne sont gardées qu'en
+ * `https://` : un `file:` viserait un fichier du PC qui la reçoit.
  */
 
 import { body, clamp, fail, json, now } from "./lib.js";
@@ -23,7 +28,7 @@ export const MAX_JEUX = 2_000;
 /** Une ligne D1 plafonne vers 2 Mo : on reste en dessous, descriptions comprises. */
 const MAX_CORPS = 1_500_000;
 const MAX_TITRE = 300;
-const MAX_CHEMIN = 1_000;
+const MAX_ADRESSE = 1_000;
 const MAX_COURT = 200;
 const MAX_DESCRIPTION = 4_000;
 const MAX_CAPTURES = 20;
@@ -39,6 +44,12 @@ function texte(valeur, max) {
   return clamp(valeur, max) || null;
 }
 
+/** Une adresse d'image en `https://`, ou `null`. */
+function image(valeur) {
+  const adresse = clamp(valeur, MAX_ADRESSE);
+  return adresse.toLowerCase().startsWith("https://") ? adresse : null;
+}
+
 /** Une année plausible, ou `null`. */
 function annee(valeur) {
   return Number.isInteger(valeur) && valeur >= 1950 && valeur <= 2100 ? valeur : null;
@@ -49,7 +60,8 @@ function annee(valeur) {
  * id valable ou sans titre est écarté : rien à afficher, rien à retrouver.
  *
  * Les champs sont ceux d'un jeu hors launcher sur le PC (`GameDto`), sans ce qui ne vaut que
- * pour un appareil : installé ou non, favori, masqué, dernière partie.
+ * pour un appareil : de quoi le lancer (cf. l'en-tête), installé ou non, favori, masqué,
+ * dernière partie.
  */
 export function normaliserJeux(liste) {
   const vus = new Set();
@@ -62,19 +74,14 @@ export function normaliserJeux(liste) {
     jeux.push({
       id,
       title,
-      launchTarget: clamp(brut?.launchTarget, MAX_CHEMIN),
-      launchArgs: texte(brut?.launchArgs, MAX_CHEMIN),
-      installDir: texte(brut?.installDir, MAX_CHEMIN),
-      // Une jaquette peut être un fichier du PC (choisie sur le disque) : ce n'est pas une
-      // adresse à afficher ailleurs, juste ce que le PC retrouvera.
-      coverUrl: texte(brut?.coverUrl, MAX_CHEMIN),
-      heroUrl: texte(brut?.heroUrl, MAX_CHEMIN),
+      coverUrl: image(brut?.coverUrl),
+      heroUrl: image(brut?.heroUrl),
       genre: texte(brut?.genre, MAX_COURT),
       description: texte(brut?.description, MAX_DESCRIPTION),
       developer: texte(brut?.developer, MAX_COURT),
       year: annee(brut?.year),
       screenshots: (Array.isArray(brut?.screenshots) ? brut.screenshots : [])
-        .map((s) => clamp(s, MAX_CHEMIN))
+        .map(image)
         .filter(Boolean)
         .slice(0, MAX_CAPTURES),
     });
@@ -105,7 +112,8 @@ export async function readHorsLauncher(request, env, session) {
     .first();
   return json({
     accountId: session.accountId,
-    items: ligne ? lire(ligne.items) : [],
+    // Repassée au filtre : rien de ce qui a pu être stocké avant ne ressort tel quel.
+    items: ligne ? normaliserJeux(lire(ligne.items)) : [],
     version: ligne?.version ?? 0,
   });
 }

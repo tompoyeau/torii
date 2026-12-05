@@ -57,7 +57,17 @@ const en: Forme<typeof fr> = {
     valider: "Confirm",
     pseudoIntro: "This is the name your friends will see. Choose it now: your account is created with it.",
     pseudo: "Your display name",
-    pseudoAide: "At least two characters. You can change it anytime in settings.",
+    pseudoAide:
+      "2 to 40 characters: letters, digits, spaces and - _ . ' (no emoji). You can then change it once a month, in settings.",
+    pseudoErreur: {
+      longueur: "A display name has 2 to 40 characters, including at least 2 letters or digits.",
+      caracteres: "Letters, digits, spaces and - _ . ' only (no emoji).",
+      alphabets: "A display name can't mix alphabets (Latin, Cyrillic, Greek...).",
+      reserve: "This name is reserved: it would make your account look like the Torii team.",
+      refuse: "This display name isn't allowed. Choose another one.",
+      pris: "This display name is already taken. Choose another one.",
+      tropTot: "You can only change your display name once every 30 days.",
+    },
     creation: "Creating…",
     creer: "Create my account",
     verrou:

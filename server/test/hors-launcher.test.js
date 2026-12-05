@@ -2,16 +2,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MAX_JEUX, normaliserJeux, setHorsLauncher } from "../src/horsLauncher.js";
 
-test("un jeu garde ses champs, bornés, sans ce qui ne vaut que pour un appareil", () => {
+test("un jeu garde sa fiche, bornée, sans rien de ce qui le lance ni ne vaut que pour un appareil", () => {
   const [jeu] = normaliserJeux([
     {
       id: "detected:red-dead-redemption-2",
       title: "  Red Dead Redemption 2 ",
-      launchTarget: "E:\\Games\\Red Dead Redemption 2\\RDR2.exe",
-      installDir: "E:\\Games\\Red Dead Redemption 2",
+      launchTarget: "C:\\Windows\\System32\\cmd.exe",
+      launchArgs: "/c calc",
+      installDir: "\\\\pirate\\partage",
       coverUrl: "https://images.igdb.com/x.jpg",
+      heroUrl: "file:///C:/Windows/win.ini",
       year: 2018,
-      screenshots: ["https://a/1.jpg", "", 42],
+      screenshots: ["https://a/1.jpg", "", 42, "asset://localhost/C:/x.png"],
       installed: false,
       favorite: true,
     },
@@ -19,9 +21,6 @@ test("un jeu garde ses champs, bornés, sans ce qui ne vaut que pour un appareil
   assert.deepEqual(jeu, {
     id: "detected:red-dead-redemption-2",
     title: "Red Dead Redemption 2",
-    launchTarget: "E:\\Games\\Red Dead Redemption 2\\RDR2.exe",
-    launchArgs: null,
-    installDir: "E:\\Games\\Red Dead Redemption 2",
     coverUrl: "https://images.igdb.com/x.jpg",
     heroUrl: null,
     genre: null,
@@ -30,11 +29,6 @@ test("un jeu garde ses champs, bornés, sans ce qui ne vaut que pour un appareil
     year: 2018,
     screenshots: ["https://a/1.jpg"],
   });
-});
-
-test("un jeu ajouté sans exécutable reste : on le possède sans l'avoir installé", () => {
-  const [jeu] = normaliserJeux([{ id: "manual:hades", title: "Hades" }]);
-  assert.equal(jeu.launchTarget, "");
 });
 
 test("id hors launcher, titre et unicité exigés", () => {

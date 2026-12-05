@@ -14,6 +14,11 @@ import {
 } from "./lib.js";
 import { captchaValide, depuisUnePage } from "./captcha.js";
 import { forgetAllLibraries } from "./library.js";
+import { clePseudo, DELAI_CHANGEMENT, pseudoParDefaut, verifierPseudo } from "./pseudo.js";
+
+/** Les colonnes d'un compte que lisent `publicAccount` et les routes connectées. */
+const COLONNES_COMPTE = `id, email, display_name, friend_code, steam_id, steam_discoverable, share_library,
+       hidden_stores, display_name_changed_at`;
 
 /** Validité d'un code de connexion. Assez court pour limiter la fenêtre d'attaque. */
 const CODE_TTL = 10 * 60;
@@ -26,6 +31,43 @@ const SEND_WINDOW = 3600;
 const MAX_ATTEMPTS = 5;
 /** Validité du laissez-passer d'inscription : le temps de choisir un pseudo, pas plus. */
 const SIGNUP_TTL = 15 * 60;
+
+/**
+ * Codes faux tolérés par adresse sur `FENETRE_ECHECS`, tous codes confondus.
+ *
+ * 🔑 `MAX_ATTEMPTS` borne les essais d'UN code, mais on peut en redemander cinq par heure :
+ * sans plafond global, c'étaient 600 essais par jour sur une adresse, soit une chance sur
+ * 1 700 environ de deviner son code chaque jour. Dix échecs par jour la ramènent à une sur
+ * cent mille. Au-delà, l'adresse ne reçoit plus de code jusqu'à la fin de la fenêtre.
+ *
+ * ⚠️ Le revers, assumé : quelqu'un qui connaît l'adresse peut la bloquer un jour en tapant
+ * des codes faux. Il lui faut d'abord en faire envoyer, ce que la boîte visée voit passer.
+ */
+const MAX_ECHECS = 10;
+const FENETRE_ECHECS = 24 * 3600;
+
+/** L'adresse a-t-elle épuisé ses essais ? */
+async function adresseBloquee(env, email) {
+  const ligne = await env.DB.prepare("SELECT echecs, depuis FROM login_echecs WHERE email = ?")
+    .bind(email)
+    .first();
+  return !!ligne && now() - ligne.depuis < FENETRE_ECHECS && ligne.echecs >= MAX_ECHECS;
+}
+
+/** Compte un code faux. La fenêtre repart de zéro une fois écoulée. */
+async function noterEchec(env, email) {
+  const instant = now();
+  await env.DB.prepare(
+    `INSERT INTO login_echecs (email, echecs, depuis) VALUES (?, 1, ?)
+     ON CONFLICT(email) DO UPDATE SET
+       echecs = CASE WHEN depuis < ? THEN 1 ELSE echecs + 1 END,
+       depuis = CASE WHEN depuis < ? THEN excluded.depuis ELSE depuis END`,
+  )
+    .bind(email, instant, instant - FENETRE_ECHECS, instant - FENETRE_ECHECS)
+    .run();
+}
+
+const ADRESSE_BLOQUEE = "Trop de codes faux pour cette adresse. Réessaie demain.";
 
 /**
  * Durée de vie d'une session, comptée depuis la **dernière utilisation**.
@@ -108,6 +150,12 @@ export async function requestCode(request, env) {
     if (!(await captchaValide(env, data.captcha, ip))) {
       return fail(403, "captcha_refuse", "La vérification anti-robot n'a pas abouti. Réessaie.");
     }
+  }
+
+  // Inutile d'envoyer un code qui serait refusé, quel qu'il soit. Ne révèle rien : le
+  // blocage vaut pour une adresse, qu'elle ait un compte ou non.
+  if (await adresseBloquee(env, email)) {
+    return fail(429, "adresse_bloquee", ADRESSE_BLOQUEE);
   }
 
   const existing = await env.DB.prepare(
@@ -228,20 +276,25 @@ export async function verifyCode(request, env) {
   if (row.attempts >= MAX_ATTEMPTS) {
     return fail(429, "trop_d_essais", "Trop d'essais. Demande un nouveau code.");
   }
+  if (await adresseBloquee(env, email)) {
+    return fail(429, "adresse_bloquee", ADRESSE_BLOQUEE);
+  }
   if (!sameHash(await hash(code, env.PEPPER), row.code_hash)) {
     await env.DB.prepare("UPDATE login_codes SET attempts = attempts + 1 WHERE email = ?")
       .bind(email)
       .run();
+    await noterEchec(env, email);
     return fail(400, "code_incorrect", "Code incorrect.");
   }
 
-  // Le code a servi : il disparaît immédiatement, il ne peut pas être rejoué.
-  await env.DB.prepare("DELETE FROM login_codes WHERE email = ?").bind(email).run();
+  // Le code a servi : il disparaît immédiatement, il ne peut pas être rejoué. Les échecs
+  // passés avec : c'est bien la personne.
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM login_codes WHERE email = ?").bind(email),
+    env.DB.prepare("DELETE FROM login_echecs WHERE email = ?").bind(email),
+  ]);
 
-  let account = await env.DB.prepare(
-    `SELECT id, email, display_name, friend_code, steam_id, steam_discoverable, share_library, hidden_stores
-       FROM accounts WHERE email = ?`,
-  )
+  let account = await env.DB.prepare(`SELECT ${COLONNES_COMPTE} FROM accounts WHERE email = ?`)
     .bind(email)
     .first();
 
@@ -271,25 +324,58 @@ export async function verifyCode(request, env) {
   }
 
   if (!account) {
-    account = {
-      id: newId(),
-      email,
-      display_name: email.split("@")[0].slice(0, 40),
-      friend_code: newFriendCode(),
-      steam_id: null,
-      steam_discoverable: 0,
-      share_library: 0,
-    };
-    await env.DB.prepare(
-      `INSERT INTO accounts (id, email, display_name, friend_code, created_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    )
-      .bind(account.id, account.email, account.display_name, account.friend_code, now())
-      .run();
+    // Ancien client, qui ne demande pas de pseudo : un nom neutre (cf. `pseudoParDefaut`),
+    // que le premier changement, libre, remplacera.
+    account = await creerCompte(env, email, () => pseudoParDefaut());
+    if (!account) throw new Error("trois pseudos par défaut déjà pris de suite");
   }
 
   const token = await ouvrirSession(env, account.id, device);
   return json({ token, created, account: publicAccount(account) });
+}
+
+/** Le pseudo est-il pris par un autre compte que `sauf` ? */
+async function pseudoPris(env, cle, sauf = "") {
+  return !!(await env.DB.prepare("SELECT 1 FROM accounts WHERE display_name_key = ? AND id <> ?")
+    .bind(cle, sauf)
+    .first());
+}
+
+const estDoublonDePseudo = (e) => String(e).includes("display_name_key");
+const PSEUDO_PRIS = "Ce pseudo est déjà pris. Choisis-en un autre.";
+
+/**
+ * Crée un compte. `pseudo()` fournit le pseudo, déjà vérifié ; il est rappelé si l'index
+ * d'unicité refuse le premier — ce qui n'arrive qu'au pseudo tiré au hasard d'un ancien
+ * client, celui de l'inscription ayant été contrôlé juste avant. Renvoie `null` si le
+ * pseudo est pris.
+ */
+async function creerCompte(env, email, pseudo, essais = 3) {
+  for (let i = 0; i < essais; i++) {
+    const nom = pseudo();
+    const account = {
+      id: newId(),
+      email,
+      display_name: nom,
+      friend_code: newFriendCode(),
+      steam_id: null,
+      steam_discoverable: 0,
+      share_library: 0,
+      display_name_changed_at: null,
+    };
+    try {
+      await env.DB.prepare(
+        `INSERT INTO accounts (id, email, display_name, display_name_key, friend_code, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+        .bind(account.id, account.email, nom, clePseudo(nom), account.friend_code, now())
+        .run();
+      return account;
+    } catch (e) {
+      if (!estDoublonDePseudo(e)) throw e;
+    }
+  }
+  return null;
 }
 
 /**
@@ -322,9 +408,9 @@ export async function signup(request, env) {
     return fail(403, "compte_inexistant", "Un compte Torii se crée dans Torii sur ton PC.");
   }
   const data = (await body(request)) || {};
-  const displayName = clamp(data.displayName, 40).trim();
   const device = clamp(data.device, 60) || "inconnu";
-  if (!displayName) return fail(400, "pseudo_manquant", "Choisis un pseudo.");
+  const verdict = verifierPseudo(data.displayName);
+  if (!verdict.ok) return fail(400, verdict.code, verdict.message);
 
   const email = await lireLaissezPasser(data.signupToken, env);
   if (!email) {
@@ -333,30 +419,16 @@ export async function signup(request, env) {
 
   // Un laissez-passer rejoué, ou deux fenêtres ouvertes en même temps : le compte déjà
   // créé l'emporte, et on se contente d'ouvrir une session dessus. Jamais de doublon.
-  let account = await env.DB.prepare(
-    `SELECT id, email, display_name, friend_code, steam_id, steam_discoverable, share_library, hidden_stores
-       FROM accounts WHERE email = ?`,
-  )
+  let account = await env.DB.prepare(`SELECT ${COLONNES_COMPTE} FROM accounts WHERE email = ?`)
     .bind(email)
     .first();
   const created = !account;
 
   if (!account) {
-    account = {
-      id: newId(),
-      email,
-      display_name: displayName,
-      friend_code: newFriendCode(),
-      steam_id: null,
-      steam_discoverable: 0,
-      share_library: 0,
-    };
-    await env.DB.prepare(
-      `INSERT INTO accounts (id, email, display_name, friend_code, created_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    )
-      .bind(account.id, account.email, account.display_name, account.friend_code, now())
-      .run();
+    if (await pseudoPris(env, verdict.cle)) return fail(409, "pseudo_pris", PSEUDO_PRIS);
+    // L'index d'unicité tranche la course que le contrôle ci-dessus ne voit pas.
+    account = await creerCompte(env, email, () => verdict.pseudo, 1);
+    if (!account) return fail(409, "pseudo_pris", PSEUDO_PRIS);
   }
 
   const token = await ouvrirSession(env, account.id, device);
@@ -391,6 +463,9 @@ export async function deleteMe(request, env, session) {
     env.DB.prepare("DELETE FROM hors_launcher WHERE account_id = ?").bind(id),
     // Les deux sens : une amitié est une seule ligne, orientée par qui a demandé.
     env.DB.prepare("DELETE FROM friendships WHERE requester_id = ? OR addressee_id = ?").bind(id, id),
+    env.DB.prepare("DELETE FROM refus_amis WHERE requester_id = ? OR addressee_id = ?").bind(id, id),
+    env.DB.prepare("DELETE FROM invitations_jour WHERE account_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM login_echecs WHERE email = ?").bind(email),
     // Toutes les sessions, pas seulement celle-ci : les autres appareils doivent tomber.
     env.DB.prepare("DELETE FROM sessions WHERE account_id = ?").bind(id),
     // Un code en cours de route ne doit pas ressusciter l'adresse.
@@ -481,7 +556,41 @@ export async function menage(env) {
     env.DB.prepare("DELETE FROM login_codes WHERE expires_at < ?").bind(instant - 3600),
     env.DB.prepare("DELETE FROM sessions WHERE last_seen_at < ?").bind(instant - SESSION_TTL),
     env.DB.prepare("DELETE FROM presence WHERE expires_at < ?").bind(instant - 30 * 24 * 3600),
+    env.DB.prepare("DELETE FROM login_echecs WHERE depuis < ?").bind(instant - FENETRE_ECHECS),
+    env.DB.prepare("DELETE FROM refus_amis WHERE refuse_at < ?").bind(instant - 30 * 24 * 3600),
+    env.DB.prepare("DELETE FROM invitations_jour WHERE jour < ?").bind(Math.floor(instant / 86400)),
   ]);
+}
+
+/**
+ * Pose la clé d'unicité des pseudos qui n'en ont pas encore : ceux d'avant la migration
+ * 0009. Elle se calcule en JavaScript, pas en SQL — d'où ce rattrapage au passage du cron
+ * plutôt que dans la migration.
+ *
+ * 🔑 Deux comptes qui portaient déjà le même pseudo gardent tous deux le leur : on ne
+ * renomme personne d'autorité. Le second reçoit une clé propre à son compte (`ancien:<id>`),
+ * qui ne gêne personne et ne sera plus jamais recalculée ; il devra choisir un pseudo libre
+ * à son prochain changement. Même chose pour un ancien pseudo sans aucune lettre.
+ */
+export async function remplirClesPseudos(env, lot = 500) {
+  const { results } = await env.DB.prepare(
+    "SELECT id, display_name FROM accounts WHERE display_name_key IS NULL LIMIT ?",
+  )
+    .bind(lot)
+    .all();
+  for (const { id, display_name: nom } of results || []) {
+    const cle = clePseudo(nom || "");
+    const poser = (valeur) =>
+      env.DB.prepare("UPDATE accounts SET display_name_key = ? WHERE id = ? AND display_name_key IS NULL")
+        .bind(valeur, id)
+        .run();
+    try {
+      await poser(cle || `ancien:${id}`);
+    } catch (e) {
+      if (!estDoublonDePseudo(e)) throw e;
+      await poser(`ancien:${id}`);
+    }
+  }
 }
 
 /**
@@ -496,7 +605,8 @@ export async function authenticate(request, env) {
   const tokenHash = await hash(token, env.PEPPER);
   const row = await env.DB.prepare(
     `SELECT s.token_hash, s.account_id, s.last_seen_at, a.id, a.email, a.display_name,
-            a.friend_code, a.steam_id, a.steam_discoverable, a.share_library, a.hidden_stores
+            a.friend_code, a.steam_id, a.steam_discoverable, a.share_library, a.hidden_stores,
+            a.display_name_changed_at
        FROM sessions s JOIN accounts a ON a.id = s.account_id
       WHERE s.token_hash = ?`,
   )
@@ -547,10 +657,27 @@ export async function updateMe(request, env, session) {
   const values = [];
 
   if (typeof data.displayName === "string") {
-    const name = clamp(data.displayName, 40);
-    if (!name) return fail(400, "nom_vide", "Le nom affiché ne peut pas être vide.");
-    patch.push("display_name = ?");
-    values.push(name);
+    const verdict = verifierPseudo(data.displayName);
+    if (!verdict.ok) return fail(400, verdict.code, verdict.message);
+    // Renvoyer le pseudo qu'on porte déjà ne change rien, et ne coûte pas le changement du
+    // mois : les clients envoient le profil entier, pseudo compris.
+    if (verdict.pseudo !== session.account.display_name) {
+      // 🔑 Contrôlé ICI, pas dans l'application : un ancien Torii ou un script passerait à
+      // côté d'une règle qui ne vivrait que dans l'interface.
+      const libre = prochainChangement(session.account.display_name_changed_at);
+      if (libre) {
+        return json(
+          { error: "pseudo_trop_tot", message: PSEUDO_TROP_TOT, changeableAt: libre },
+          429,
+          { "retry-after": String(libre - now()) },
+        );
+      }
+      if (await pseudoPris(env, verdict.cle, session.accountId)) {
+        return fail(409, "pseudo_pris", PSEUDO_PRIS);
+      }
+      patch.push("display_name = ?", "display_name_key = ?", "display_name_changed_at = ?");
+      values.push(verdict.pseudo, verdict.cle, now());
+    }
   }
   if ("steamId" in data) {
     const steamId = clamp(data.steamId, 20);
@@ -596,8 +723,9 @@ export async function updateMe(request, env, session) {
       .bind(...values)
       .run();
   } catch (e) {
-    // L'index unique tranche les courses que le contrôle ci-dessus ne peut pas voir :
-    // deux requêtes parties en même temps pour le même SteamID.
+    // Les index uniques tranchent les courses que les contrôles ci-dessus ne peuvent pas
+    // voir : deux requêtes parties en même temps pour le même pseudo ou le même SteamID.
+    if (estDoublonDePseudo(e)) return fail(409, "pseudo_pris", PSEUDO_PRIS);
     if (String(e).includes("UNIQUE")) {
       return fail(
         409,
@@ -608,13 +736,23 @@ export async function updateMe(request, env, session) {
     throw e;
   }
 
-  const fresh = await env.DB.prepare(
-    `SELECT id, email, display_name, friend_code, steam_id, steam_discoverable, share_library, hidden_stores
-       FROM accounts WHERE id = ?`,
-  )
+  const fresh = await env.DB.prepare(`SELECT ${COLONNES_COMPTE} FROM accounts WHERE id = ?`)
     .bind(session.accountId)
     .first();
   return json({ account: publicAccount(fresh) });
+}
+
+const PSEUDO_TROP_TOT = "Tu ne peux changer de pseudo qu'une fois tous les 30 jours.";
+
+/**
+ * Quand le pseudo pourra de nouveau changer (instant Unix), ou `null` s'il le peut déjà.
+ * Jamais changé (`null`) : le premier changement est libre — corriger une faute juste
+ * après l'inscription, ou quitter le pseudo par défaut des anciennes versions.
+ */
+export function prochainChangement(changeAt, instant = now()) {
+  if (!changeAt) return null;
+  const libre = changeAt + DELAI_CHANGEMENT;
+  return libre > instant ? libre : null;
 }
 
 /** Vue d'un compte destinée à son propriétaire (camelCase, comme le reste du front). */
@@ -630,6 +768,8 @@ export function publicAccount(row) {
     // elle-même, qui est une préférence locale du client (cf. src/library.js).
     shareLibrary: !!row.share_library,
     hiddenStores: lireRevendeurs(row.hidden_stores),
+    // Quand le pseudo pourra de nouveau changer (instant Unix), `null` s'il le peut déjà.
+    displayNameChangeableAt: prochainChangement(row.display_name_changed_at),
   };
 }
 

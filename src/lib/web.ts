@@ -1,4 +1,4 @@
-import { t } from "../i18n";
+import { t, type Cle } from "../i18n";
 import { fusionnerAppareils } from "./libraries";
 import { CLE_A_ENVOYER, CLE_COMPTE } from "./revendeurs";
 import type {
@@ -116,8 +116,22 @@ async function appel<T>(base: string, chemin: string, init: RequestInit = {}): P
   // Le serveur n'écrit qu'en français : ces deux-là s'affichent sur le web, dans la langue de l'interface.
   if (corps?.error === "compte_inexistant") throw new Error(t("web.pasDeCompte"));
   if (corps?.error === "captcha_refuse") throw new Error(t("web.captcha.refuse"));
+  const refusDePseudo = REFUS_DE_PSEUDO[corps?.error as string];
+  if (refusDePseudo) throw new Error(t(refusDePseudo));
   throw new Error(corps?.message ?? t("web.injoignable"));
 }
+
+/** Les refus d'un pseudo (`server/src/pseudo.js`, `auth.js`), dans la langue de l'interface. */
+const REFUS_DE_PSEUDO: Record<string, Cle> = {
+  pseudo_manquant: "comptes.torii.pseudoErreur.longueur",
+  pseudo_longueur: "comptes.torii.pseudoErreur.longueur",
+  pseudo_caracteres: "comptes.torii.pseudoErreur.caracteres",
+  pseudo_alphabets: "comptes.torii.pseudoErreur.alphabets",
+  pseudo_reserve: "comptes.torii.pseudoErreur.reserve",
+  pseudo_refuse: "comptes.torii.pseudoErreur.refuse",
+  pseudo_pris: "comptes.torii.pseudoErreur.pris",
+  pseudo_trop_tot: "comptes.torii.pseudoErreur.tropTot",
+};
 
 const api = <T>(chemin: string, init?: RequestInit) => appel<T>(API, chemin, init);
 

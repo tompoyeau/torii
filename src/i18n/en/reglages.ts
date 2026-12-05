@@ -175,8 +175,10 @@ const en: Forme<typeof fr> = {
     pseudo: {
       titre: "Your display name",
       sous:
-        "The name your friends see.",
+        "The name your friends see. It can be changed once every 30 days.",
       misAJour: "Display name updated.",
+      bloque: "You can change it again on {date}.",
+      confirmation: "You won't be able to change it again before {date}.",
     },
 
     code: {

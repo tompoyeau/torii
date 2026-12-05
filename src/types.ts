@@ -561,6 +561,11 @@ export interface ToriiAccount {
   shareLibrary: boolean;
   /** Revendeurs masqués du comparatif. Absent : le serveur ne connaît pas encore cette liste. */
   hiddenStores?: string[];
+  /**
+   * Quand le pseudo pourra de nouveau changer (instant Unix, en secondes) : un changement tous
+   * les 30 jours. `null` ou absent : il peut changer maintenant.
+   */
+  displayNameChangeableAt?: number | null;
 }
 
 /**

@@ -1435,12 +1435,14 @@ entière (`GET` / `PUT /v1/me/hors-launcher`, `server/src/horsLauncher.js`) ; le
 d'un coup, avec la **version** qu'il a lue : un autre PC passé entre-temps fait refuser
 l'écriture (`applique: false`), et la fusion se refait sur la liste à jour.
 
-- 🔑 **Exécutable, arguments et dossier voyagent mais ne se disputent pas.** Un jeu reçu
-  du compte arrive avec eux (même disque après une réinstallation : il est installé
-  d'emblée), mais ils ne comptent pas pour dire si un jeu a changé et ne remplacent jamais
-  ceux d'un jeu déjà là. Sans ça, deux PC qui rangent le même jeu à deux endroits se
-  renverraient leur chemin à chaque passage. Installé, marqué désinstallé, favori, masqué :
-  rien de tout ça ne voyage.
+- 🔒 **Ce qui se lance ne vient jamais du compte.** Exécutable, arguments et dossier du jeu
+  restent sur le PC : ils ne partent pas au serveur, qui jette ce qu'un ancien client
+  enverrait encore, et un jeu reçu arrive « Non installé », à localiser. Sinon une session
+  volée (ou le serveur) pourrait glisser un « jeu » qui lance `cmd.exe /c …` au clic sur
+  Jouer, ou un chemin vers une autre machine du réseau que la vérification de présence (toutes
+  les 10 s) ouvrirait seule, en livrant l'empreinte du mot de passe Windows. Les images ne
+  passent qu'en `https://` (un `file:` viserait un fichier du PC). Installé, marqué
+  désinstallé, favori, masqué : rien de tout ça ne voyage non plus.
 - Un jeu présent des deux côtés sans être dans la base (premier passage d'un PC) prend la
   fiche du **compte**, déjà revue par IGDB, plutôt que le titre deviné par la détection.
 - Un jeu détecté oublié ailleurs est oublié ici aussi (`detected::forget`) ; un jeu reçu du
@@ -1709,6 +1711,38 @@ Poser une limite sans corriger ça aurait transformé chaque 429 en dégât perm
 - Déclencheur cron `17 4 * * *` → `menage()`. `presence` n'est purgée qu'au bout d'un mois :
   une ligne par compte, réécrite au même endroit, donc elle ne croît pas — l'effacer plus
   tôt coûterait une écriture pour la recréer au retour de la personne.
+
+### Deuxième passe (migration `0009`) — pseudos, connexion, amis, quotas
+
+- **Pseudos** (`server/src/pseudo.js`, seule porte d'entrée : inscription, `PATCH /v1/me`,
+  compte d'un ancien client). 🔑 **Liste blanche** : lettres, chiffres, espace, `- _ . '`,
+  2 à 40 caractères ; tout le reste est refusé (emoji, invisibles, U+202E, accents
+  empilés). On refuse, on ne corrige pas en silence. Pas deux alphabets dans un pseudo
+  (« а » cyrillique = sosie du « a » latin), sauf latin + écritures d'Asie de l'Est (règle
+  très restrictive de l'UTS #39). Noms de l'équipe réservés, insultes refusées, même
+  déguisés (« t0r11 ») ; ⚠️ les mots courts ou ambigus ne sont cherchés que comme mot
+  entier, pour laisser vivre « Badminton » ou « Scunthorpe ».
+- **Pseudo unique** : colonne `display_name_key` (sans casse, accents ni séparateurs) sous
+  index unique. Les pseudos d'avant reçoivent leur clé au passage horaire du cron
+  (`remplirClesPseudos`, le calcul est en JS) ; deux comptes qui portaient déjà le même la
+  gardent tous deux, le second avec une clé `ancien:<id>`.
+- **Un changement tous les 30 jours**, contrôlé par le serveur (`display_name_changed_at`) ;
+  le premier est libre, renvoyer le même pseudo ne coûte rien. Le compte expose
+  `displayNameChangeableAt`, l'appli grise le champ et fait confirmer le changement.
+- Le pseudo d'office d'un **ancien client** n'est plus le début de l'adresse e-mail (que
+  les amis voyaient) mais « Joueur 123456 ».
+- **Connexion** : 10 codes faux en 24 h par adresse, tous codes confondus
+  (`login_echecs`), puis plus aucun code jusqu'au lendemain. Avant, redemander un code
+  remettait le compteur à zéro : 600 essais par jour, une chance sur 1 700 de tomber juste.
+- **Demandes d'ami** : 20 nouvelles par jour (`invitations_jour`), et 30 jours sans pouvoir
+  redemander après un refus (`refus_amis`) — supprimer une demande reçue compte comme un refus.
+- **Limites par compte** (`RL_COMPTE` 120/min, `RL_ECRITURE` 30/min pour tout ce qui
+  écrit, battement de présence excepté) : les limites par IP ne voient pas un compte qui
+  change de connexion, et un seul compte qui boucle épuiserait les quotas gratuits.
+- Texte montré aux amis (titre du jeu en cours) nettoyé des caractères invisibles
+  (`texteAffichable`). Réponses `no-store` et `nosniff`. Codes de connexion et codes d'ami
+  tirés **sans biais de modulo** (`uniforme`). Site web : HSTS d'un an avec sous-domaines,
+  `Cross-Origin-Opener-Policy`.
 
 ## Accessibilité (fait) — langue, contrastes, focus, modales
 

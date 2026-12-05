@@ -6,6 +6,7 @@ import { useScrollLock } from "../composables/useScrollLock";
 import { useFocusTrap } from "../composables/useFocusTrap";
 import { showToast } from "../composables/useToast";
 import { MODE_WEB } from "../lib/mode";
+import { erreurPseudo, normaliserPseudo, PSEUDO_MAX } from "../lib/pseudo";
 import { t } from "../i18n";
 import CaptchaTurnstile from "./CaptchaTurnstile.vue";
 
@@ -69,7 +70,9 @@ watch([signInOpen, etape], async () => {
 const emailValide = computed(() => /\S+@\S+\.\S+/.test(email.value.trim()));
 const peutEnvoyer = computed(() => emailValide.value && (!MODE_WEB || captcha.value !== null));
 const codeValide = computed(() => code.value.trim().length === 6);
-const pseudoValide = computed(() => pseudo.value.trim().length >= 2);
+/** Ce qui cloche dans la saisie, vu en tapant (cf. `lib/pseudo.ts`) ; le serveur tranche le reste. */
+const pseudoInvalide = computed(() => erreurPseudo(pseudo.value));
+const pseudoValide = computed(() => !!normaliserPseudo(pseudo.value) && !pseudoInvalide.value);
 
 function fermer() {
   if (verrouille.value) return;
@@ -119,7 +122,7 @@ async function onPseudo() {
   busy.value = true;
   error.value = null;
   try {
-    const nom = pseudo.value.trim();
+    const nom = normaliserPseudo(pseudo.value);
     await completeSignup(nom);
     closeSignIn();
     showToast(t("comptes.torii.bienvenue", { nom }));
@@ -225,11 +228,13 @@ onBeforeUnmount(() => {
         <label class="field">
           <span>{{ t("comptes.torii.pseudo") }}</span>
           <input
-            ref="champ" v-model="pseudo" maxlength="40" :placeholder="t('comptes.torii.pseudo')"
+            ref="champ" v-model="pseudo" :maxlength="PSEUDO_MAX" :placeholder="t('comptes.torii.pseudo')"
             spellcheck="false" autocomplete="off"
           />
         </label>
-        <p class="hint">{{ t("comptes.torii.pseudoAide") }}</p>
+        <p class="hint" :class="{ invalide: pseudoInvalide }" :role="pseudoInvalide ? 'alert' : undefined">
+          {{ pseudoInvalide ? t(pseudoInvalide) : t("comptes.torii.pseudoAide") }}
+        </p>
         <div class="actions">
           <button type="submit" class="btn-primary" :disabled="!pseudoValide || busy">
             {{ busy ? t("comptes.torii.creation") : t("comptes.torii.creer") }}
@@ -285,6 +290,7 @@ onBeforeUnmount(() => {
 
 .hint { margin: -4px 0 0; font-size: 12px; color: var(--text-faint); line-height: 1.5; }
 .hint a { color: var(--accent); }
+.hint.invalide { color: #ff6b6b; }
 .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
 .btn-primary {

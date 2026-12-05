@@ -68,6 +68,23 @@ name = "RL_CODE_GLOBAL"
 namespace_id = "2003"
 simple = { limit = 20, period = 60 }
 
+# Par COMPTE, toutes routes connectées. Les limites par IP ne voient pas un même compte qui
+# passe par plusieurs connexions (proxys, VPN) ; celle-ci le suit où qu'il soit. Un client
+# normal en fait 2 à 3 par minute.
+[[ratelimits]]
+name = "RL_COMPTE"
+namespace_id = "2004"
+simple = { limit = 120, period = 60 }
+
+# Par compte, les seules requêtes qui ÉCRIVENT (tout sauf GET et le battement de présence).
+# 🔑 Ce sont elles qui consomment les quotas gratuits (100 000 écritures D1 par jour, les
+# dépôts R2) : un seul compte qui boucle les épuiserait, et le service tomberait pour tout
+# le monde. Une synchronisation complète en fait moins de dix.
+[[ratelimits]]
+name = "RL_ECRITURE"
+namespace_id = "2005"
+simple = { limit = 30, period = 60 }
+
 # Deux déclencheurs, deux métiers.
 #
 # « 17 4 * * * » — ménage nocturne : codes de connexion périmés et sessions abandonnées.

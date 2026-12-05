@@ -51,6 +51,10 @@ pub struct Account {
     /// d'un serveur plus ancien : le front s'en tient alors à la liste locale.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden_stores: Option<Vec<String>>,
+    /// Quand le pseudo pourra de nouveau changer (instant Unix) : un changement tous les
+    /// 30 jours, que le serveur fait respecter. `None` : il peut changer maintenant.
+    #[serde(default)]
+    pub display_name_changeable_at: Option<i64>,
 }
 
 /// Un ami et sa présence. `status` vaut `in-game`, `online`, `away` ou `offline` —
@@ -193,6 +197,20 @@ fn message_serveur(message: &str) -> String {
         "Un code vient d'être envoyé. Réessaie dans une minute." => "A code was just sent. Try again in a minute.",
         "Cette bibliothèque dépasse la taille acceptée." => "This library is larger than the accepted size.",
         "Cette requête dépasse la taille acceptée." => "This request is larger than the accepted size.",
+        "Trop de codes faux pour cette adresse. Réessaie demain." => "Too many wrong codes for this address. Try again tomorrow.",
+        "Un pseudo compte de 2 à 40 caractères." => "A display name has 2 to 40 characters.",
+        "Un pseudo compte au moins 2 lettres ou chiffres." => "A display name has at least 2 letters or digits.",
+        "Un pseudo n'a que des lettres, des chiffres, des espaces et - _ . ' (pas d'emoji)." => "A display name only has letters, digits, spaces and - _ . ' (no emoji).",
+        "Un pseudo ne mélange pas les alphabets (latin, cyrillique, grec...)." => "A display name can't mix alphabets (Latin, Cyrillic, Greek...).",
+        "Ce pseudo est réservé : il ferait passer ton compte pour l'équipe de Torii." => "This name is reserved: it would make your account look like the Torii team.",
+        "Ce pseudo n'est pas accepté. Choisis-en un autre." => "This display name isn't allowed. Choose another one.",
+        "Ce pseudo est déjà pris. Choisis-en un autre." => "This display name is already taken. Choose another one.",
+        "Tu ne peux changer de pseudo qu'une fois tous les 30 jours." => "You can only change your display name once every 30 days.",
+        "Cette personne a décliné ta demande il y a moins de 30 jours." => "This person declined your request less than 30 days ago.",
+        "Tu as envoyé beaucoup de demandes d'ami aujourd'hui. Réessaie demain." => "You've sent a lot of friend requests today. Try again tomorrow.",
+        "Trop de requêtes pour ce compte. Réessaie dans une minute." => "Too many requests for this account. Try again in a minute.",
+        "Trop de modifications pour ce compte. Réessaie dans une minute." => "Too many changes for this account. Try again in a minute.",
+        "Trop de requêtes depuis cette connexion. Réessaie dans une minute." => "Too many requests from this connection. Try again in a minute.",
         autre => autre,
     };
     traduit.to_string()

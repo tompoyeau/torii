@@ -32,8 +32,15 @@ CREATE TABLE IF NOT EXISTS accounts (
   created_at         INTEGER NOT NULL,
   -- Revendeurs masqués du comparatif de prix, en liste JSON : le même choix sur tous les
   -- appareils. Le compte en est la référence dès qu'on est connecté.
-  hidden_stores      TEXT NOT NULL DEFAULT '[]'
+  hidden_stores      TEXT NOT NULL DEFAULT '[]',
+  -- Clé d'unicité du pseudo (cf. src/pseudo.js) : sans casse, sans accents, sans
+  -- séparateurs. NULL pour un ancien doublon, qui garde son pseudo jusqu'au prochain changement.
+  display_name_key   TEXT,
+  -- Dernier changement de pseudo, un par mois au plus. NULL = jamais : le premier est libre.
+  display_name_changed_at INTEGER
 );
+CREATE UNIQUE INDEX IF NOT EXISTS accounts_display_name_key
+  ON accounts(display_name_key) WHERE display_name_key IS NOT NULL;
 -- 🔑 UNIQUE, et pas seulement un index de recherche. Deux comptes Torii portant le même
 -- SteamID rendaient les suggestions ambiguës (deux propositions pour une personne), la
 -- fusion côté client arbitraire (le premier arrivé absorbe l'identité Steam, le second
@@ -57,6 +64,14 @@ CREATE TABLE IF NOT EXISTS login_codes (
   -- jamais, seul quelqu'un qui n'arrive pas à se connecter fait monter le compteur.
   sends        INTEGER NOT NULL DEFAULT 1,
   window_start INTEGER NOT NULL
+);
+
+-- Codes faux par adresse, sur 24 h. `attempts` ci-dessus borne les essais d'UN code ;
+-- celle-ci borne leur somme, sinon redemander un code remettrait le compteur à zéro.
+CREATE TABLE IF NOT EXISTS login_echecs (
+  email  TEXT PRIMARY KEY,
+  echecs INTEGER NOT NULL,
+  depuis INTEGER NOT NULL
 );
 
 -- Sessions ouvertes. Une par appareil : le PC et (plus tard) le mobile coexistent, et
@@ -89,6 +104,21 @@ CREATE TABLE IF NOT EXISTS friendships (
   PRIMARY KEY (requester_id, addressee_id)
 );
 CREATE INDEX IF NOT EXISTS friendships_addressee ON friendships(addressee_id, state);
+
+-- Demandes d'ami envoyées par compte et par jour (UTC) : un plafond quotidien.
+CREATE TABLE IF NOT EXISTS invitations_jour (
+  account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  jour       INTEGER NOT NULL,
+  envoyees   INTEGER NOT NULL
+);
+
+-- Demandes refusées : la même personne ne peut pas redemander avant 30 jours.
+CREATE TABLE IF NOT EXISTS refus_amis (
+  requester_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  addressee_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  refuse_at    INTEGER NOT NULL,
+  PRIMARY KEY (requester_id, addressee_id)
+);
 
 -- Présence courante. Une ligne par compte, écrasée à chaque battement de cœur.
 -- `expires_at` fait tout le travail : plus de battement (Torii fermé, PC endormi,

@@ -17,6 +17,7 @@ import { appVersion, clearCaches, forgottenGames, getAutostart, getSettings, get
 import { etiquetteIntl, LANGUES, langueCourante, t } from "../i18n";
 import { deviseAttendue, instantGamingPertinent, nomDeRegion, regionDuSysteme } from "../i18n/regions";
 import { ilYA } from "../lib/format";
+import { erreurPseudo, normaliserPseudo, PSEUDO_MAX } from "../lib/pseudo";
 import { gradientFor } from "../lib/covers";
 import type { JeuOublie } from "../lib/tauri";
 import PlatformIcon from "./PlatformIcon.vue";
@@ -127,23 +128,49 @@ const onRevokeOthers = () =>
 /** Pseudo en cours d'édition (non enregistré tant qu'on ne valide pas). */
 const pseudoDraft = ref("");
 const pseudoBusy = ref(false);
+/** Refus du serveur (pseudo pris, réservé...), affiché sous le champ. */
+const pseudoRefus = ref<string | null>(null);
+/** 🔑 Deux temps : un changement de pseudo engage pour 30 jours, il se confirme. */
+const pseudoConfirme = ref(false);
 /** Rien à enregistrer si le champ est vide ou identique à ce qui est déjà en place. */
 const pseudoDirty = computed(() => {
-  const v = pseudoDraft.value.trim();
+  const v = normaliserPseudo(pseudoDraft.value);
   return !!v && v !== toriiAccount.value?.displayName;
 });
+/** Ce qui cloche dans la saisie, vu avant l'envoi (cf. `lib/pseudo.ts`). */
+const pseudoInvalide = computed(() => (pseudoDirty.value ? erreurPseudo(pseudoDraft.value) : null));
+
+const dateEnLettres = (ms: number) =>
+  new Intl.DateTimeFormat(etiquetteIntl.value, { day: "numeric", month: "long", year: "numeric" }).format(ms);
+/** Le jour où le pseudo pourra de nouveau changer, s'il ne le peut pas encore. */
+const pseudoBloqueJusqua = computed(() => {
+  const s = toriiAccount.value?.displayNameChangeableAt;
+  return s && s * 1000 > Date.now() ? dateEnLettres(s * 1000) : null;
+});
+
 watch(
   toriiAccount,
   (a) => { if (a && !pseudoDirty.value) pseudoDraft.value = a.displayName; },
   { immediate: true },
 );
+watch(pseudoDraft, () => {
+  pseudoConfirme.value = false;
+  pseudoRefus.value = null;
+});
 async function onSavePseudo() {
-  if (!pseudoDirty.value || pseudoBusy.value) return;
+  if (!pseudoDirty.value || pseudoInvalide.value || pseudoBusy.value || pseudoBloqueJusqua.value) return;
+  if (!pseudoConfirme.value) {
+    pseudoConfirme.value = true;
+    return;
+  }
   pseudoBusy.value = true;
   try {
-    await setDisplayName(pseudoDraft.value.trim());
+    await setDisplayName(normaliserPseudo(pseudoDraft.value));
     showToast(t("reglages.torii.pseudo.misAJour"));
+  } catch (e) {
+    pseudoRefus.value = e instanceof Error ? e.message : String(e);
   } finally {
+    pseudoConfirme.value = false;
     pseudoBusy.value = false;
   }
 }
@@ -878,15 +905,40 @@ async function remettre(o: JeuOublie) {
               <div class="pref">
                 <div class="row-text">
                   <span class="row-title">{{ t("reglages.torii.pseudo.titre") }}</span>
-                  <span class="row-sub">{{ t("reglages.torii.pseudo.sous") }}</span>
+                  <span class="row-sub">
+                    {{ pseudoBloqueJusqua
+                      ? t("reglages.torii.pseudo.bloque", { date: pseudoBloqueJusqua })
+                      : t("reglages.torii.pseudo.sous") }}
+                  </span>
                 </div>
                 <div class="row-actions" style="margin-top: 0">
-                  <input v-model="pseudoDraft" class="pseudo-input" maxlength="40" spellcheck="false" />
-                  <button class="ghost-btn" :disabled="!pseudoDirty || pseudoBusy" @click="onSavePseudo">
-                    {{ pseudoBusy ? t("commun.enCours") : t("commun.enregistrer") }}
+                  <input
+                    v-model="pseudoDraft" class="pseudo-input" :maxlength="PSEUDO_MAX" spellcheck="false"
+                    :disabled="!!pseudoBloqueJusqua"
+                  />
+                  <template v-if="pseudoConfirme">
+                    <button class="ghost-btn" :disabled="pseudoBusy" @click="onSavePseudo">
+                      {{ pseudoBusy ? t("commun.enCours") : t("commun.confirmer") }}
+                    </button>
+                    <button class="ghost-btn" :disabled="pseudoBusy" @click="pseudoConfirme = false">
+                      {{ t("commun.annuler") }}
+                    </button>
+                  </template>
+                  <button
+                    v-else class="ghost-btn"
+                    :disabled="!pseudoDirty || !!pseudoInvalide || pseudoBusy || !!pseudoBloqueJusqua"
+                    @click="onSavePseudo"
+                  >
+                    {{ t("commun.enregistrer") }}
                   </button>
                 </div>
               </div>
+              <p v-if="pseudoConfirme" class="confirm-lead pseudo-note">
+                {{ t("reglages.torii.pseudo.confirmation", { date: dateEnLettres(Date.now() + 30 * 86_400_000) }) }}
+              </p>
+              <p v-else-if="pseudoInvalide || pseudoRefus" class="row-error pseudo-note" role="alert">
+                {{ pseudoInvalide ? t(pseudoInvalide) : pseudoRefus }}
+              </p>
 
               <!-- Sur le web : le pseudo, les appareils et la déconnexion. Le reste (présence, amis,
                    synchronisation, jeux en silence) se règle sur le PC, où cela a un effet. -->
@@ -1362,6 +1414,8 @@ async function remettre(o: JeuOublie) {
   background: var(--bg); border: 1px solid var(--border); color: var(--text);
 }
 .pseudo-input:focus { border-color: var(--accent); }
+.pseudo-input:disabled { opacity: 0.6; cursor: not-allowed; }
+.pseudo-note { margin: 6px 0 0; text-align: right; }
 
 .friend-code {
   font-family: var(--mono); font-size: 15px; letter-spacing: 0.16em; font-weight: 600;

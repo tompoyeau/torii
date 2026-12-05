@@ -181,8 +181,10 @@ export default {
     pseudo: {
       titre: "Ton pseudo",
       sous:
-        "Le nom que voient tes amis.",
+        "Le nom que voient tes amis. Il se change une fois tous les 30 jours.",
       misAJour: "Pseudo mis à jour.",
+      bloque: "Tu pourras le changer à nouveau le {date}.",
+      confirmation: "Tu ne pourras plus le changer avant le {date}.",
     },
 
     code: {

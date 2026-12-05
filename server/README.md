@@ -155,7 +155,12 @@ npx wrangler d1 execute torii --remote --file=migrations/0005_drop_hits.sql
 npx wrangler d1 execute torii --remote --file=migrations/0006_hidden_stores.sql
 npx wrangler d1 execute torii --remote --file=migrations/0007_wishlist.sql
 npx wrangler d1 execute torii --remote --file=migrations/0008_hors_launcher.sql
+npx wrangler d1 execute torii --remote --file=migrations/0009_securite.sql
 ```
+
+`0009` ajoute la clé d'unicité et la date de changement des pseudos, le plafond d'échecs de
+connexion par adresse et les bornes des demandes d'ami. La clé des pseudos existants est
+calculée par le Worker au passage horaire suivant le déploiement (`remplirClesPseudos`).
 
 `0004` crée le relevé des téléchargements GitHub (`github_releve`) et la table `hits` de
 l'ancien compteur du site, que `0005` supprime (l'audience du site passe par Umami depuis le
