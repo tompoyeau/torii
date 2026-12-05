@@ -81,8 +81,9 @@ function onMarkUninstalled() {
 async function onUninstall() {
   if (!game.value) return;
   const g = game.value;
+  // Décidé sur `g` : `closeContext` vide `ctx.game`, et `isManual` avec.
   closeContext();
-  if (isManual.value) await removeManual(g.id);
+  if (estHorsLauncher(g.platform)) await removeManual(g.id);
   else await uninstallGame(g);
 }
 function onDetail() {
