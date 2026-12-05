@@ -37,7 +37,7 @@ fn main() {
         lib.iter().filter(|g| g.playtime_minutes.is_some()).count()
     );
     println!("Possédés seuls : {}", steam::owned_with_token(&steam_id, &token).len());
-    println!("Wishlist : {} jeux", steam::wishlist(&steam_id, &token).len());
+    println!("Wishlist : {} jeux", steam::wishlist(&steam_id, &token).map_or(0, |w| w.len()));
     if let Some(c) = communaute.as_deref().or(creds.steam_community.as_deref()) {
         println!("Amis : {}", steam::friends(&steam_id, c).len());
     }

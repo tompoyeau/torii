@@ -5,7 +5,7 @@ fn main() {
     let appdata = std::env::var("APPDATA").expect("APPDATA introuvable");
     let dir = std::path::Path::new(&appdata).join("com.tompo.ludo");
 
-    let appids = torii_lib::accounts::steam_wishlist_appids(&dir);
+    let appids = torii_lib::accounts::steam_wishlist_appids(&dir).unwrap_or_default();
     println!("Wishlist : {} appids\n", appids.len());
     if appids.is_empty() {
         println!("(vide — Steam non connecté ou wishlist inaccessible)");

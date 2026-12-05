@@ -1011,16 +1011,42 @@ export async function wishlistIds(): Promise<string[]> {
 }
 
 /**
- * Ajoute un jeu à la wishlist Torii (et à Steam en bonus si le jeu y existe).
- * Renvoie `true` si le push vers Steam a réussi. No-op → false hors Tauri.
+ * Une commande de la wishlist sur le web, où le compte en est la seule copie : un échec se
+ * dit (`null`), au lieu de laisser croire au cœur qu'il a été retenu.
  */
-export async function wishlistAdd(id: string, title: string, coverUrl?: string | null): Promise<boolean> {
-  return await call<boolean>("wishlist_add", { id, title, coverUrl: coverUrl ?? null }, false);
+async function wishlistWeb<T>(cmd: string, args: Args): Promise<T | null> {
+  try {
+    return await commandeWeb<T>(cmd, args);
+  } catch (err) {
+    console.error(`[torii] échec de ${cmd}`, err);
+    return null;
+  }
 }
 
-/** Retire un jeu de la wishlist Torii (et de Steam si applicable). */
-export async function wishlistRemove(id: string): Promise<void> {
+/**
+ * Ajoute un jeu à la wishlist Torii (et à Steam en bonus si le jeu y existe).
+ * Renvoie `true` si le push vers Steam a réussi. No-op → false hors Tauri. `null` si le web
+ * n'a pas pu l'enregistrer sur le compte.
+ */
+export async function wishlistAdd(id: string, title: string, coverUrl?: string | null): Promise<boolean | null> {
+  const args = { id, title, coverUrl: coverUrl ?? null };
+  if (MODE_WEB) return await wishlistWeb<boolean>("wishlist_add", args);
+  return await call<boolean>("wishlist_add", args, false);
+}
+
+/** Retire un jeu de la wishlist Torii (et de Steam si applicable). `false` si le web n'a pas pu. */
+export async function wishlistRemove(id: string): Promise<boolean> {
+  if (MODE_WEB) return (await wishlistWeb<unknown>("wishlist_remove", { id })) !== null;
   await call<void>("wishlist_remove", { id }, undefined);
+  return true;
+}
+
+/**
+ * Aligne la wishlist de ce PC et celle du compte Torii (`wishlist_compte.rs`). `true` si celle
+ * du PC a changé. Rien à faire sur le web, où le compte est la wishlist.
+ */
+export async function wishlistSync(): Promise<boolean> {
+  return await call<boolean>("wishlist_sync", undefined, false);
 }
 
 // --- Steam (amis, profil, succès) -----------------------------------------------

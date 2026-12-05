@@ -134,16 +134,16 @@ pub(crate) fn steam_access_token(
 }
 
 /// Appids de la wishlist Steam, via le WebAPIToken (avec régénération de session au besoin,
-/// comme les jeux possédés / les amis). Vide si Steam non connecté ou wishlist inaccessible.
-pub fn steam_wishlist_appids(config_dir: &Path) -> Vec<u64> {
+/// comme les jeux possédés / les amis).
+///
+/// `Some(vec![])` sans compte Steam : il n'y a pas de wishlist Steam. `None` si Steam est relié
+/// mais n'a pas pu répondre (session expirée, réseau) : on ne sait pas, ce qui n'est pas « vide ».
+pub fn steam_wishlist_appids(config_dir: &Path) -> Option<Vec<u64>> {
     let creds = secrets::load(config_dir);
     let Some(steam_id) = creds.steam_id.clone().or_else(steam::detect_steam_id) else {
-        return Vec::new();
+        return Some(Vec::new());
     };
-    match steam_access_token(config_dir, &creds, &steam_id) {
-        Some(t) => steam::wishlist(&steam_id, &t),
-        None => Vec::new(),
-    }
+    steam::wishlist(&steam_id, &steam_access_token(config_dir, &creds, &steam_id)?)
 }
 
 /// Pousse (ou retire) un jeu vers la **vraie wishlist Steam** (bonus). Best-effort :

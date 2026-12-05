@@ -1,4 +1,5 @@
 import { computed, ref } from "vue";
+import { MODE_WEB } from "../lib/mode";
 import { getSettings, modeDemo, wishlistAll } from "../lib/tauri";
 import type { WishlistItem } from "../types";
 
@@ -6,13 +7,14 @@ import type { WishlistItem } from "../types";
 const items = ref<WishlistItem[]>([]);
 const loading = ref(false);
 const loaded = ref(false);
-const steamConnected = ref(false);
+/** Sur le web, la wishlist ne dépend pas de Steam : elle vit sur le compte Torii. */
+const steamConnected = ref(MODE_WEB);
 /** Le dernier rafraîchissement a échoué (comparateur ou Steam injoignable). */
 const indisponible = ref(false);
 
 let reqToken = 0;
 
-/** Charge (ou recharge) la wishlist enrichie de prix. Source unique : Steam. */
+/** Charge (ou recharge) la wishlist enrichie de prix : Steam et les jeux suivis dans Torii. */
 async function refresh() {
   loading.value = true;
   const token = ++reqToken;

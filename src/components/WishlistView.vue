@@ -9,6 +9,7 @@ import { gradientFor } from "../lib/covers";
 import type { WishlistItem } from "../types";
 import { ouvrirPage } from "../composables/usePageWeb";
 import ChampRecherche from "./ChampRecherche.vue";
+import { MODE_WEB } from "../lib/mode";
 
 const { items, loading, loaded, steamConnected, indisponible, onSaleCount, refresh } = useWishlist();
 const { openProduct } = useStore();
@@ -107,7 +108,11 @@ function atLow(it: WishlistItem): boolean {
 
     <!-- Vide -->
     <div v-else-if="loaded && !items.length" class="empty">
-      <p>{{ t("boutique.wishlist.vide") }}</p>
+      <template v-if="MODE_WEB">
+        <p>{{ t("boutique.wishlist.videWeb") }}</p>
+        <p class="dim">{{ t("boutique.wishlist.videWebAide") }}</p>
+      </template>
+      <p v-else>{{ t("boutique.wishlist.vide") }}</p>
     </div>
 
     <div v-else-if="!visibles.length" class="empty">

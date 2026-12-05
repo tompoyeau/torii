@@ -9,6 +9,7 @@ dans `CHANGELOG.en.md`**, qui alimente la page anglaise des notes de version.
 - **Tes jeux Steam reviennent pour de bon.** Steam a encore changé une de ses pages début décembre : la bibliothèque repassait en « App 2567870 », sans les jeux de la famille ni le temps de jeu, et les jeux de tes amis ne se mettaient plus à jour. Torii ne dépend plus de cette page. Rien à faire de ton côté : pas besoin de reconnecter Steam.
 - **Une désinstallation propre.** En désinstallant Torii, une question te propose d'effacer aussi tes données de ce PC (comptes de launchers connectés, réglages, favoris, caches). Le désinstalleur parle maintenant français, et rien n'est effacé pendant une mise à jour.
 - **Un seul installeur.** Torii ne se publie plus en .msi, dont le désinstalleur laissait tout derrière lui. Si tu l'avais installé avec le .msi, la mise à jour passe sur l'installeur normal et retire l'ancienne version (Windows peut te demander ton autorisation).
+- **Ta wishlist sur la version web.** Elle suit ton compte Torii : un cœur posé sur le téléphone se retrouve sur le PC, et Torii l'ajoute aussi à ta wishlist Steam quand tu le rouvres. La version web montre aussi ta wishlist Steam, telle que Torii l'a lue la dernière fois sur ton PC.
 - **La vedette de la Boutique ne saute plus.** Sa hauteur ne change plus d'un jeu à l'autre : un titre long tient sur deux lignes, et les tags et le prix sur une seule.
 
 ## 0.30.1

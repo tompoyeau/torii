@@ -2,7 +2,7 @@ import { t } from "../i18n";
 import { fusionnerAppareils } from "./libraries";
 import { CLE_A_ENVOYER, CLE_COMPTE } from "./revendeurs";
 import type {
-  GameDto, GameMeta, LibGame, LibraryIndex, LibrarySnapshot, OwnedGameSheet, PlatformId, StatsJeu, ToriiAccount, ToriiDevice, ToriiSignIn,
+  GameDto, GameMeta, LibGame, LibraryIndex, LibrarySnapshot, OwnedGameSheet, PlatformId, StatsJeu, ToriiAccount, ToriiDevice, ToriiSignIn, WishlistItem,
 } from "../types";
 
 /**
@@ -235,6 +235,78 @@ async function bibliotheque(): Promise<GameDto[]> {
   return fusionnerAppareils(instantanes).flatMap((jeu) => versDtos(jeu, parCle.get(jeu.key)));
 }
 
+// --- La wishlist ----------------------------------------------------------------------
+
+/** Ce que rend `GET /v1/me/wishlist` (`server/src/wishlist.js`). */
+interface WishlistCompte {
+  items: { gameId: string; steamAppid: number | null; title: string; coverUrl: string | null }[];
+  steam: { items: { appId: number; gameId: string; title: string; coverFallbackUrl: string | null }[]; updatedAt: number } | null;
+}
+
+/** Les prix d'un jeu, tels que les rend `/v1/prices` (`store/src/wishlist.js`). */
+type PrixWishlist = Pick<WishlistItem, "price" | "normalPrice" | "savings" | "storeName" | "buyUrl" | "historyLow" | "currency">;
+
+/** Une tranche d'ITAD par appel au Worker : sa limite, et une adresse qui reste courte. */
+const TRANCHE_PRIX = 200;
+
+const capsule = (appId: number) => `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/library_600x900.jpg`;
+
+/** Un jeu de la wishlist, encore sans prix : comme `metadata::store` dans l'application. */
+function sansPrix(appId: number, gameId: string, title: string, coverUrl: string, coverFallbackUrl: string | null): WishlistItem {
+  return {
+    appId,
+    gameId,
+    title,
+    coverUrl,
+    coverFallbackUrl,
+    price: null,
+    normalPrice: null,
+    savings: 0,
+    storeName: "",
+    buyUrl: "",
+    historyLow: null,
+  };
+}
+
+/**
+ * La wishlist complète, comme `wishlist_all` dans l'application : la wishlist Steam (la copie
+ * déposée par le PC, dans l'ordre de Steam), puis les jeux suivis dans Torii qu'elle n'a pas
+ * déjà, le tout avec ses prix.
+ *
+ * Si le comparateur ne répond pas, la liste s'affiche sans prix plutôt que pas du tout.
+ */
+async function wishlistComplete(): Promise<WishlistItem[]> {
+  const compte = await api<WishlistCompte>("/v1/me/wishlist");
+  const steam = compte.steam?.items ?? [];
+  const jeuxSteam = new Set(steam.map((j) => j.gameId).filter(Boolean));
+  const appsSteam = new Set(steam.map((j) => j.appId));
+
+  const items = [
+    ...steam.map((j) => sansPrix(j.appId, j.gameId, j.title, capsule(j.appId), j.coverFallbackUrl)),
+    ...compte.items
+      .filter((j) => !jeuxSteam.has(j.gameId) && !(j.steamAppid && appsSteam.has(j.steamAppid)))
+      .map((j) =>
+        // Un jeu aussi sur Steam : sa capsule d'abord, la jaquette retenue en repli.
+        j.steamAppid
+          ? sansPrix(j.steamAppid, j.gameId, j.title, capsule(j.steamAppid), j.coverUrl)
+          : sansPrix(0, j.gameId, j.title, j.coverUrl ?? "", null),
+      ),
+  ];
+
+  const ids = [...new Set(items.map((i) => i.gameId).filter(Boolean))];
+  const prix: Record<string, PrixWishlist> = {};
+  for (let i = 0; i < ids.length; i += TRANCHE_PRIX) {
+    const tranche = ids.slice(i, i + TRANCHE_PRIX);
+    try {
+      Object.assign(prix, (await boutique<{ prices: Record<string, PrixWishlist> }>("/v1/prices", { ids: tranche.join(",") })).prices);
+    } catch (err) {
+      console.error("[torii] prix de la wishlist indisponibles", err);
+      break;
+    }
+  }
+  return items.map((it) => (prix[it.gameId] ? { ...it, ...prix[it.gameId] } : it));
+}
+
 // --- Les commandes ------------------------------------------------------------------
 
 const COMMANDES: Record<string, (a: Args) => Promise<unknown>> = {
@@ -318,6 +390,15 @@ const COMMANDES: Record<string, (a: Args) => Promise<unknown>> = {
   clear_excluded_stores: async () => ecrireExclus([]),
   replace_excluded_stores: async ({ stores }) => ecrireExclus(stores as string[]),
   torii_set_hidden_stores: ({ stores }) => envoyer("/v1/me/hidden-stores", { stores }, "PUT"),
+
+  // Wishlist : le compte est la wishlist. Steam suit quand le PC repasse (`wishlist_compte.rs`).
+  wishlist_all: () => wishlistComplete(),
+  wishlist_ids: async () => (await api<WishlistCompte>("/v1/me/wishlist")).items.map((j) => j.gameId),
+  wishlist_add: async ({ id, title, coverUrl }) => {
+    await envoyer(`/v1/me/wishlist/${encodeURIComponent(String(id))}`, { title, coverUrl }, "PUT");
+    return false; // Pas Steam : c'est le PC qui l'y ajoutera.
+  },
+  wishlist_remove: ({ id }) => api(`/v1/me/wishlist/${encodeURIComponent(String(id))}`, { method: "DELETE" }),
 };
 
 /** Cette commande existe-t-elle sur le web ? */

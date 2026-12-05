@@ -251,6 +251,9 @@ export default {
     retire: "« {titre} » retiré de ta wishlist",
     ajouteSteam: "« {titre} » ajouté à ta wishlist, Steam compris",
     ajoute: "« {titre} » ajouté à ta wishlist",
+    echec: "Ta wishlist n'a pas pu être modifiée. Réessaie dans un instant.",
+    videWeb: "Ta wishlist est vide.",
+    videWebAide: "Le cœur d'un jeu de la Boutique l'y ajoute. Ta wishlist Steam s'affiche ici dès que Torii l'a lue sur ton PC.",
   },
 
   notifications: {

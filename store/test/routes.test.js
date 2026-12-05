@@ -261,3 +261,49 @@ test("une erreur interne ne décrit rien au client", async () => {
   assert.equal(r.status, 500);
   assert.ok(!(await r.text()).includes("détail interne"));
 });
+
+test("prix d'une wishlist : les identifiants sont filtrés, et un jeu absent d'ITAD n'a pas de prix", async () => {
+  repartirDeZero();
+  const corps = [];
+  const { proxy } = installerReseau(async (url, init) => {
+    if (url.includes("games/prices/v3")) {
+      corps.push(JSON.parse(init.body));
+      return reponseJson([
+        {
+          id: "018d937f-0000-7000-8000-000000000001",
+          historyLow: { all: { amount: 9.99, currency: "EUR" } },
+          deals: [
+            { shop: { name: "Revendeur" }, price: { amount: 7, currency: "EUR" }, regular: { amount: 20 }, cut: 65, url: "https://r" },
+            { shop: { name: "Steam" }, price: { amount: 10, currency: "EUR" }, regular: { amount: 20 }, cut: 50, url: "https://s" },
+          ],
+        },
+      ]);
+    }
+  });
+  const env = environnement({ PROXY: proxy });
+  const ids = "018D937F-0000-7000-8000-000000000001,pas-un-id!,018d937f-0000-7000-8000-000000000002";
+  const reponse = await appeler(env, `/v1/prices?region=FR&exclus=Revendeur&ids=${ids}`);
+  assert.equal(reponse.status, 200);
+  assert.deepEqual(corps, [["018d937f-0000-7000-8000-000000000001", "018d937f-0000-7000-8000-000000000002"]]);
+  assert.deepEqual(await reponse.json(), {
+    prices: {
+      "018d937f-0000-7000-8000-000000000001": {
+        price: 10,
+        normalPrice: 20,
+        savings: 50,
+        storeName: "Steam",
+        buyUrl: "https://s",
+        historyLow: 9.99,
+        currency: "EUR",
+      },
+    },
+  });
+});
+
+test("prix d'une wishlist vide : aucune question au comparateur", async () => {
+  repartirDeZero();
+  const { appels, proxy } = installerReseau(async () => reponseJson([]));
+  const reponse = await appeler(environnement({ PROXY: proxy }), "/v1/prices?ids=");
+  assert.deepEqual(await reponse.json(), { prices: {} });
+  assert.equal(appels.length, 0);
+});

@@ -32,6 +32,7 @@ import {
   forgetAll, forgetLibrary, forgetStats, libraryIndex, readLibrary, readStats, uploadLibrary, uploadStats,
 } from "./library.js";
 import { releverGithub, releverStats } from "./releves.js";
+import { addToWishlist, readWishlist, removeFromWishlist, setSteamWishlist } from "./wishlist.js";
 import { relayerVersUmami } from "./umami.js";
 
 /**
@@ -67,6 +68,8 @@ const PRIVATE = {
   "PATCH /v1/me": updateMe,
   "DELETE /v1/me": deleteMe,
   "PUT /v1/me/hidden-stores": setHiddenStores,
+  "GET /v1/me/wishlist": readWishlist,
+  "PUT /v1/me/wishlist/steam": setSteamWishlist,
   "POST /v1/auth/logout": logout,
   "GET /v1/sessions": listSessions,
   "DELETE /v1/sessions": revokeOtherSessions,
@@ -101,6 +104,9 @@ const DYNAMIC = [
   },
   { method: "DELETE", pattern: /^\/v1\/library\/([A-Za-z0-9_-]{1,40})$/, handler: forgetLibrary },
   { method: "GET", pattern: /^\/v1\/library-stats\/([A-Za-z0-9_-]{1,40})$/, handler: readStats },
+  // Un identifiant ITAD (uuid) : « steam », route fixe ci-dessus, n'y ressemble pas.
+  { method: "PUT", pattern: /^\/v1\/me\/wishlist\/([0-9a-fA-F-]{8,40})$/, handler: addToWishlist },
+  { method: "DELETE", pattern: /^\/v1\/me\/wishlist\/([0-9a-fA-F-]{8,40})$/, handler: removeFromWishlist },
 ];
 
 /** 429 avec `Retry-After` : le client sait quand revenir au lieu de marteler. */

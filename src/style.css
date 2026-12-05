@@ -287,9 +287,9 @@ button { font-family: inherit; cursor: pointer; }
 .wish-dot:hover { background: rgba(28, 20, 38, 0.9); }
 .wish-dot.on { opacity: 1; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 .wish-dot svg { width: 16px; height: 16px; }
-/* La wishlist vit encore sur le PC de chacun : pas de cœur sur le web, plutôt qu'un cœur
-   qui ne retient rien. */
-html.web .wish-dot { display: none; }
+/* Sans survol (écran tactile), un cœur invisible se toucherait par mégarde en ouvrant le jeu :
+   seul un cœur déjà coché reste, et la fiche du jeu garde son bouton « Ajouter à la wishlist ». */
+@media (hover: none) { .wish-dot:not(.on) { display: none; } }
 /* En-tête de rayon : titre, sous-titre, actions à droite. */
 .rayon-tete { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
 .rayon-tete h2 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }

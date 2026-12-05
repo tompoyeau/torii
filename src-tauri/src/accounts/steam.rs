@@ -268,21 +268,28 @@ pub fn owned_with_token(steam_id: &str, token: &str) -> Vec<GameDto> {
 /// `GetOwnedGames` (le jeton de session). Renvoie les appids souhaités, triés par
 /// priorité. Les noms/jaquettes se résolvent ensuite via le CDN + enrichissement, comme
 /// les jeux possédés.
-pub fn wishlist(steam_id: &str, token: &str) -> Vec<u64> {
+///
+/// `None` si Steam n'a pas répondu : à ne pas confondre avec une wishlist vide, que Steam
+/// rend sans le champ `items`. La copie déposée sur le compte (`wishlist_compte`) en dépend :
+/// une panne passagère ne doit pas la vider.
+pub fn wishlist(steam_id: &str, token: &str) -> Option<Vec<u64>> {
     let url = format!(
         "https://api.steampowered.com/IWishlistService/GetWishlist/v1/\
          ?access_token={token}&steamid={steam_id}"
     );
-    let Some(mut items) = get_json(&url).and_then(|j| j["response"]["items"].as_array().cloned())
-    else {
-        return Vec::new();
+    let reponse = get_json(&url)?;
+    if !reponse["response"].is_object() {
+        return None;
+    }
+    let Some(mut items) = reponse["response"]["items"].as_array().cloned() else {
+        return Some(Vec::new());
     };
     // Tri par priorité croissante (0 = pas de priorité définie → en dernier).
     items.sort_by_key(|i| match i["priority"].as_u64() {
         Some(0) | None => u64::MAX,
         Some(p) => p,
     });
-    items.iter().filter_map(|i| i["appid"].as_u64()).collect()
+    Some(items.iter().filter_map(|i| i["appid"].as_u64()).collect())
 }
 
 /// Appelle `IPlayerService/GetOwnedGames` avec une clé (`key=…`) ou un jeton de

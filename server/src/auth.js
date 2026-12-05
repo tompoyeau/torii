@@ -386,6 +386,8 @@ export async function deleteMe(request, env, session) {
 
   await env.DB.batch([
     env.DB.prepare("DELETE FROM presence WHERE account_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM wishlist WHERE account_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM wishlist_steam WHERE account_id = ?").bind(id),
     // Les deux sens : une amitié est une seule ligne, orientée par qui a demandé.
     env.DB.prepare("DELETE FROM friendships WHERE requester_id = ? OR addressee_id = ?").bind(id, id),
     // Toutes les sessions, pas seulement celle-ci : les autres appareils doivent tomber.

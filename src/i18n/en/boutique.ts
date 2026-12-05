@@ -250,6 +250,9 @@ const en: Forme<typeof fr> = {
     retire: "“{titre}” removed from your wishlist",
     ajouteSteam: "“{titre}” added to your wishlist, Steam included",
     ajoute: "“{titre}” added to your wishlist",
+    echec: "Your wishlist couldn't be changed. Try again in a moment.",
+    videWeb: "Your wishlist is empty.",
+    videWebAide: "The heart on a Store game adds it here. Your Steam wishlist shows up once Torii has read it on your PC.",
   },
 
   notifications: {

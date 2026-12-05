@@ -2265,7 +2265,28 @@ synchronisée et la Boutique, depuis n'importe quel navigateur.
   rencontre entre un appareil et un compte additionne les deux listes ; ensuite le compte a raison,
   sauf changement local pas encore parti. Sur le web, la liste part au Worker à chaque appel (`exclus`).
 - **Pas sur le web, faute de PC** : lancer ou installer un jeu, connecter un launcher, ajouter un jeu.
-  **Pas encore** : wishlist (les cœurs sont masqués par `html.web`), amis, favoris, jeux masqués.
+  **Pas encore** : amis, favoris, jeux masqués.
+- **La wishlist suit le compte**, sur le PC comme sur le web (`server/src/wishlist.js`, migration 0007).
+  Deux listes : la wishlist **Torii** (table `wishlist`, un jeu par ligne, écrite cœur par cœur en
+  `PUT`/`DELETE` : deux appareils ne s'effacent pas l'un l'autre) et une **copie de la wishlist Steam**
+  (`wishlist_steam`), que le PC dépose à chaque lecture (`wishlist_all`, notification des promos toutes
+  les 6 h) : le web ne peut pas lire Steam, la session Steam ne quitte pas le PC. ⚠️ Seulement si
+  Steam a répondu (`steam_wishlist_appids` rend `None` en cas de panne) : une panne ne vide pas la copie.
+- 🔑 **Sur le PC, fusion à trois** (`wishlist_compte.rs`) : le fichier local reste ce que lit
+  l'interface, et `wishlist_compte.json` retient la liste sur laquelle PC et compte étaient d'accord.
+  Comparé à elle, un jeu absent d'un côté y a été retiré, un jeu en plus y a été ajouté ; sans elle
+  (premier passage d'un PC sur un compte), les deux listes s'additionnent. Synchro à la connexion et au
+  retour sur la fenêtre (une fois par minute au plus, `suivreWishlistDuCompte`), et chaque cœur du PC
+  part aussitôt au compte. Hors ligne, la base ne bouge pas : la synchro suivante renvoie le changement.
+- 🔑 **Le PC suit** : un jeu ajouté ou retiré sur le web passe, à la synchro, par le même chemin qu'un
+  clic sur le PC (`ajouter_ici`, `retirer_ici`) : il est aussi ajouté à la vraie wishlist Steam, ou
+  retiré. Sur le web, `wishlist_add` rend donc toujours `false` (pas encore sur Steam). Un retrait
+  enlève aussi le jeu de la copie Steam côté serveur, sinon il y resterait jusqu'au passage du PC.
+- **Sur le web, le compte est la wishlist** (`lib/web.ts`) : la page se compose de la copie Steam puis
+  des jeux Torii qu'elle n'a pas (même jeu ITAD ou même appid), et les prix viennent de `/v1/prices`
+  du Worker Boutique, qui reste public et sans état. Un échec d'enregistrement se dit et remet le cœur
+  comme avant (`wishlistAdd` rend `null`). Sur écran tactile (`hover: none`), seul un cœur coché reste
+  sur les jaquettes : un cœur invisible s'y toucherait par mégarde.
 - **Sur téléphone, sous 820 px** : les onglets de la barre du haut cèdent la place à
   `BarreMobile.vue` (Boutique, Bibliothèque, Paramètres) ; les filtres (`FiltresBibliotheque`,
   sur les compteurs de `useFiltresBibliotheque`) passent à la ligne. `--barre-mobile` (`style.css`) vaut sa hauteur, 0 ailleurs : fiches,

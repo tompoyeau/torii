@@ -26,6 +26,7 @@ import { fichePossede, joueursEnCeMoment } from "./possede.js";
 import { deals, search, suggest, triItad } from "./offres.js";
 import { game } from "./produit.js";
 import { extras, home, idPourSteam, parcourir, rayonValide, shelf, tagsBoutique, valeurTri } from "./vitrine.js";
+import { MAX_PRIX, prixWishlist } from "./wishlist.js";
 
 const MAX_ID = 4_294_967_295;
 const MAX_DLC = 50;
@@ -74,6 +75,15 @@ function entiers(valeur, max) {
     .filter((v) => /^\d{1,10}$/.test(v))
     .map(Number)
     .slice(0, max);
+}
+
+/** Des identifiants ITAD séparés par des virgules, sans doublon, triés, `max` au plus. */
+function jeux(valeur, max) {
+  const ids = (valeur ?? "")
+    .split(",")
+    .filter((v) => JEU.test(v))
+    .map((v) => v.toLowerCase());
+  return [...new Set(ids)].sort().slice(0, max);
 }
 
 /** Un entier positif borné ; `defaut` s'il est absent ou illisible. */
@@ -156,6 +166,13 @@ const ROUTES = {
     return servir(ctx, "meta", [appId ?? "", appId === null ? titre.toLowerCase() : ""], UN_JOUR, async () => ({
       meta: appId === null ? await metaTitre(ctx, titre) : await metaSteam(ctx, appId),
     }), { parRegion: false, parExclus: false });
+  },
+
+  // Les prix d'une wishlist : le front sait quels jeux, ce Worker ne sait que leurs prix.
+  "/v1/prices": (ctx, q) => {
+    const ids = jeux(q.get("ids"), MAX_PRIX);
+    if (!ids.length) return json({ prices: {} });
+    return servir(ctx, "prices", [ids.join()], DIX_MINUTES, () => prixWishlist(ctx, ids), { parLangue: false });
   },
 
   "/v1/share": (ctx, q) => {

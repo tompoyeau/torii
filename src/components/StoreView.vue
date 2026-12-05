@@ -10,7 +10,6 @@ import { useImagesWishlist } from "../composables/useImagesWishlist";
 import { useUi } from "../composables/useUi";
 import { gradientFor } from "../lib/covers";
 import { formatPrix } from "../lib/format";
-import { MODE_WEB } from "../lib/mode";
 import { etiquetteIntl, t } from "../i18n";
 import type { StoreBrowseSort, StoreItem, StoreSuggestion } from "../types";
 import MenuCategories, { type OptionCategorie } from "./MenuCategories.vue";
@@ -247,9 +246,9 @@ function onCoverError(url: string | null) {
           @effacer="cats.effacer()"
         />
         <!-- La wishlist n'a plus son onglet : elle s'ouvre d'ici, et l'onglet Boutique reste allumé. -->
-        <button v-if="!MODE_WEB" class="chip store-wl" @click="showWishlist()">
+        <button class="chip store-wl" :aria-label="t('boutique.wishlist.titre')" @click="showWishlist()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20s-7-4.3-7-9.3A3.7 3.7 0 0 1 12 8a3.7 3.7 0 0 1 7 2.7c0 5-7 9.3-7 9.3Z" /></svg>
-          {{ t("boutique.wishlist.titre") }}
+          <span class="wl-libelle">{{ t("boutique.wishlist.titre") }}</span>
         </button>
       </div>
     </div>
@@ -337,7 +336,7 @@ function onCoverError(url: string | null) {
         </StoreRow>
 
         <!-- Les promos de sa wishlist, juste sous celles du moment et sous la même forme. -->
-        <StoreWishlistDeals v-if="!MODE_WEB" />
+        <StoreWishlistDeals />
 
         <div id="rayon-classements" class="duo">
           <StoreRanking :ventes="home?.topSellers ?? []" :etat-ventes="homeEtat" />
@@ -593,6 +592,9 @@ function onCoverError(url: string | null) {
   .store-search { padding-right: 6px; }
   .store-search .go { display: none; }
   .store-cats :deep(.cat-libelle), .store-cats :deep(.caret) { display: none; }
+  /* Comme les catégories : l'icône seule, sinon le bouton sort de l'écran. */
+  .store-wl { padding: 0 12px; }
+  .store-wl .wl-libelle { display: none; }
   .accueil { gap: 28px; }
   .accueil > *, #rayon-offerts { scroll-margin-top: 12px; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }

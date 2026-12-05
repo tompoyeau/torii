@@ -10,6 +10,7 @@ pub mod social;
 pub mod page_web;
 pub mod toast;
 pub mod platforms;
+pub mod wishlist_compte;
 
 use models::{GameDto, GameMeta};
 use platforms::manual::ManualInput;
@@ -1244,9 +1245,16 @@ async fn wishlist_all(app: tauri::AppHandle) -> Result<Vec<metadata::store::Wish
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     let excluded = excluded_stores(&app);
     tauri::async_runtime::spawn_blocking(move || {
-        let steam_appids = accounts::steam_wishlist_appids(&dir);
+        let lue = accounts::steam_wishlist_appids(&dir);
+        let steam_appids = lue.clone().unwrap_or_default();
         let steam_set: std::collections::HashSet<u64> = steam_appids.iter().copied().collect();
         let mut items = metadata::store::wishlist(&steam_appids, &excluded);
+        // La version web montre la wishlist Steam par cette copie. Seulement si Steam a répondu
+        // (une panne ne doit pas la vider), et à côté : l'affichage n'attend pas le dépôt.
+        if lue.is_some() {
+            let (dir, copie) = (dir.clone(), items.clone());
+            std::thread::spawn(move || wishlist_compte::deposer_steam(&dir, &copie));
+        }
         let extra: Vec<(String, u64, String, Option<String>)> = platforms::wishlist::load(&dir)
             .into_iter()
             .filter(|e| e.steam_appid.map_or(true, |a| !steam_set.contains(&a)))
@@ -1271,7 +1279,7 @@ fn wishlist_ids(app: tauri::AppHandle) -> Vec<String> {
 
 /// Ajoute un jeu à la wishlist Torii (universelle). L'appid Steam est résolu automatiquement
 /// (via ITAD) : si le jeu existe sur Steam, il est **en bonus** ajouté à la vraie wishlist
-/// Steam. Renvoie `true` si le push Steam a réussi.
+/// Steam. Renvoie `true` si le push Steam a réussi. Le compte Torii suit (`wishlist_compte`).
 #[tauri::command]
 async fn wishlist_add(
     app: tauri::AppHandle,
@@ -1281,18 +1289,22 @@ async fn wishlist_add(
 ) -> Result<bool, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        let steam_appid = metadata::store::steam_appid_for(&id);
-        let _ = platforms::wishlist::add(
-            &dir,
-            platforms::wishlist::WishEntry { id, steam_appid, title, cover_url },
-        );
-        match steam_appid {
-            Some(a) => accounts::steam_set_wishlist(&dir, a, true),
-            None => false,
-        }
+        let (entree, sur_steam) = wishlist_compte::ajouter_ici(&dir, id, title, cover_url, None);
+        wishlist_compte::envoyer_ajout(&dir, &entree);
+        sur_steam
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+/// Aligne la wishlist de ce PC et celle du compte Torii, dans les deux sens. `true` si celle
+/// du PC a changé (un cœur posé ou retiré ailleurs) : l'interface la relit alors.
+#[tauri::command]
+async fn wishlist_sync(app: tauri::AppHandle) -> Result<bool, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || wishlist_compte::synchroniser(&dir))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Retire un jeu de la wishlist Torii (et de Steam si le jeu y était, via l'appid mémorisé).
@@ -1300,14 +1312,8 @@ async fn wishlist_add(
 async fn wishlist_remove(app: tauri::AppHandle, id: String) -> Result<(), String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        let appid = platforms::wishlist::load(&dir)
-            .into_iter()
-            .find(|e| e.id == id)
-            .and_then(|e| e.steam_appid);
-        let _ = platforms::wishlist::remove(&dir, &id);
-        if let Some(a) = appid {
-            accounts::steam_set_wishlist(&dir, a, false);
-        }
+        wishlist_compte::retirer_ici(&dir, &id);
+        wishlist_compte::envoyer_retrait(&dir, &id);
     })
     .await
     .map_err(|e| e.to_string())
@@ -2457,6 +2463,7 @@ pub fn run() {
             wishlist_all,
             wishlist_ids,
             wishlist_add,
+            wishlist_sync,
             wishlist_remove,
             friends_common,
             set_steam_key,

@@ -357,7 +357,7 @@ const detailOffre = (p: StorePrice) =>
               </button>
             </div>
             <button
-              v-if="product && !MODE_WEB"
+              v-if="product"
               class="wish"
               :class="{ on: isWishlisted(product.gameId) }"
               @click="toggleWishlist({ gameId: product.gameId, title: product.title, coverUrl: product.coverUrl })"
