@@ -14,7 +14,7 @@
       d'être revisité.
     -->
     <title>Torii release notes — every change, version by version</title>
-    <meta name="description" content="Every new feature and fix in Torii, version by version. Latest: 0.30.1, released November 29, 2026. A unified game library for Windows, free, in English and French." />
+    <meta name="description" content="Every new feature and fix in Torii, version by version. Latest: 0.31.0. A unified game library for Windows, free, in English and French." />
     <link rel="canonical" href="https://torii-app.fr/en/release-notes/" />
     <!-- Réciproques sur les deux pages, comme partout ailleurs sur le site. -->
     <link rel="alternate" hreflang="fr" href="https://torii-app.fr/notes-de-version/" />
@@ -63,11 +63,32 @@
       </div>
 
       <div class="notes">
+        <article class="note-version" id="v0-31-0">
+          <header>
+            <h2><a href="#v0-31-0">Version 0.31.0</a></h2>
+            <span class="etiquette">Latest version</span>
+          </header>
+          <ul>
+            <li><strong>Your Steam games are back for good.</strong> Steam changed another of its pages in early December: your library went back to “App 2567870”, without your family's games or your playtime, and your friends' games stopped updating. Torii no longer depends on that page. Nothing to do on your side: no need to reconnect Steam.</li>
+            <li><strong>A clean uninstall.</strong> When you uninstall Torii, a question offers to also erase your data from this PC (connected launcher accounts, settings, favorites, caches). The uninstaller now speaks French too, and nothing is erased during an update.</li>
+            <li><strong>A single installer.</strong> Torii is no longer published as an .msi, whose uninstaller left everything behind. If you installed it with the .msi, the update switches to the regular installer and removes the old version (Windows may ask for your permission).</li>
+            <li><strong>Your wishlist on the web version.</strong> It follows your Torii account: a heart added on your phone shows up on your PC, and Torii adds it to your Steam wishlist too the next time you open it. The web version also shows your Steam wishlist, as Torii last read it on your PC.</li>
+            <li><strong>Your games outside launchers no longer disappear.</strong> A game you added yourself or that Torii found stays in your library when you uninstall it, as “Not installed”, like a Steam game. “Locate game…” gives it its executable back, and it becomes installed again on its own when you reinstall it in the same place. The menu offers “Mark as uninstalled”, and “Not a game, forget it” for what isn't one.</li>
+            <li><strong>Add a game you haven't installed.</strong> In “Add a game”, the executable is now optional: a game you own without having it on this PC is added as “Not installed”.</li>
+            <li><strong>Bring back a game forgotten by mistake.</strong> Settings (Hidden games) lists the games you told Torii to forget, with a button to bring them back to your library, even uninstalled.</li>
+            <li><strong>Your games outside launchers follow your Torii account.</strong> After reinstalling Windows or on another PC, sign in: they come back with their details, as “Not installed”. “Locate game…” gives them back their executable. For safety, what launches a game (its path, its arguments) never leaves your PC.</li>
+            <li><strong>One display name a month.</strong> Your display name can be changed once every 30 days (the first change is free), and it's unique: two players can no longer share one. It uses letters, digits, spaces and - _ . ': no more emoji, invisible characters or reversed text, and names posing as the Torii team are refused, as are insults. Display names already chosen stay as they are.</li>
+            <li><strong>Your Torii account, better protected.</strong> After 10 wrong sign-in codes in a day, your address gets no more codes until the next day. An account can't send more than 20 friend requests a day, and the service protects itself from accounts flooding it with requests.</li>
+            <li><strong>Know when someone wants to be your friend.</strong> A “Name wants to be your friend” banner shows at the top right of the screen, and clicking it opens the Friends page; a request that arrived while Torii was closed is announced the next time it starts. The Contacts tab shows how many requests are waiting. The banner can be turned off in Settings › Torii network.</li>
+            <li><strong>Accept, decline or block.</strong> Declining the same person three times stops them from asking again for 10 days. Blocking (from a request, or from a friend's profile) ends the friendship: they can no longer invite you or see your profile, and they aren't told. Your blocked accounts are listed in Settings › Torii network, where you can unblock them.</li>
+            <li><strong>An installer in Torii's colors</strong>, with its logo instead of the default one. Torii now keeps its data under its own name: it moves over by itself the first time Torii starts, without signing you out.</li>
+            <li><strong>The Store's featured banner no longer jumps.</strong> Its height stays the same from one game to the next: a long title fits on two lines, tags and price on one.</li>
+          </ul>
+        </article>
         <article class="note-version" id="v0-30-1">
           <header>
             <h2><a href="#v0-30-1">Version 0.30.1</a></h2>
             <time datetime="2026-11-29">November 29, 2026</time>
-            <span class="etiquette">Latest version</span>
           </header>
           <ul>
             <li><strong>Your Steam games are back, with their names.</strong> Steam changed one of its pages in late November: your Steam library could vanish, then come back as “App 2567870” instead of the real titles. Torii now reads your library another way, and gets it back on its own in most cases.</li>

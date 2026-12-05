@@ -50,6 +50,8 @@
         font-size: 12.5px; color: var(--text-dim); line-height: 1.3;
         display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
       }
+      body.cliquable { cursor: pointer; }
+      body.cliquable:hover .carte { background: #221e2c; }
       @media (prefers-reduced-motion: reduce) { body { animation: none; } }
     </style>
   </head>
@@ -78,6 +80,14 @@
       var t = window.__TOAST__ || {};
       document.getElementById("titre").textContent = t.titre || "Torii";
       document.getElementById("corps").textContent = t.corps || "";
+      // Bandeau cliquable (demande d'ami) : le clic ouvre Torii au bon endroit. Rust
+      // vérifie l'action contre une liste fermée (`toast::action_connue`).
+      if (t.action && window.__TAURI_INTERNALS__) {
+        document.body.classList.add("cliquable");
+        document.body.addEventListener("click", function () {
+          window.__TAURI_INTERNALS__.invoke("toast_action", { action: t.action });
+        });
+      }
     </script>
   </body>
 </html>
