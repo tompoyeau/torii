@@ -1,6 +1,7 @@
 pub mod detected;
 pub mod epic;
 pub mod gog;
+pub mod hors_launcher;
 pub mod id_set;
 pub mod library_cache;
 pub mod manual;
@@ -65,6 +66,10 @@ pub fn scan_installed() -> Vec<GameDto> {
 pub struct ReleveLocal {
     installes: Vec<GameDto>,
     possedes: Vec<GameDto>,
+    /// Jeux hors launcher (manuels, détectés) et leur présence sur le disque : un
+    /// exécutable qui disparaît ou revient change la bibliothèque comme un jeu de launcher
+    /// qu'on désinstalle ou réinstalle (cf. [`hors_launcher`]).
+    hors_launcher: Vec<(String, bool, String)>,
 }
 
 /// Résumé d'un [`ReleveLocal`] : quels jeux, installés ou non, et où. Deux relevés de
@@ -74,10 +79,16 @@ pub type Empreinte = Vec<(String, bool, String)>;
 impl ReleveLocal {
     pub fn lire(config_dir: Option<&Path>) -> Self {
         let mut possedes = ubisoft::owned();
+        let mut hors_launcher = Vec::new();
         if let Some(dir) = config_dir {
             possedes.extend(crate::accounts::owned_local(dir));
+            hors_launcher = manual::scan(dir)
+                .into_iter()
+                .chain(detected::scan(dir))
+                .map(|g| (g.id.clone(), hors_launcher::installe(&g), normalize(&g.launch_target)))
+                .collect();
         }
-        Self { installes: scan_installed(), possedes }
+        Self { installes: scan_installed(), possedes, hors_launcher }
     }
 
     pub fn empreinte(&self) -> Empreinte {
@@ -86,6 +97,7 @@ impl ReleveLocal {
             .iter()
             .chain(&self.possedes)
             .map(|g| (g.id.clone(), g.installed, g.install_dir.as_deref().map(normalize).unwrap_or_default()))
+            .chain(self.hors_launcher.iter().cloned())
             .collect();
         e.sort();
         e
@@ -117,9 +129,11 @@ pub fn assembler(local: ReleveLocal, en_ligne: &[GameDto], config_dir: Option<&P
     }
 
     if let Some(dir) = config_dir {
-        // 3. Jeux ajoutés manuellement.
+        // 3. Jeux ajoutés manuellement. Comme les détectés plus bas, ils restent dans la
+        //    bibliothèque quand leur exécutable disparaît : « Pas installé », comme un jeu de
+        //    launcher désinstallé (cf. `hors_launcher::installe`).
         for game in manual::scan(dir) {
-            map.insert(game.id.clone(), game);
+            map.insert(game.id.clone(), hors_launcher::montre(game));
         }
         // 4. Jeux détectés hors launcher (surveillant de process).
         //
@@ -142,7 +156,7 @@ pub fn assembler(local: ReleveLocal, en_ligne: &[GameDto], config_dir: Option<&P
                 sosies.push(game.id.clone());
                 continue;
             }
-            map.insert(game.id.clone(), game);
+            map.insert(game.id.clone(), hors_launcher::montre(game));
         }
         if !sosies.is_empty() {
             detected::purger(dir, &sosies);

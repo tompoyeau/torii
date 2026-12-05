@@ -108,5 +108,13 @@ export default {
     modifier: "Modifier les informations",
     retirer: "Retirer de la bibliothèque",
     desinstaller: "Désinstaller",
+    marquerDesinstalle: "Marquer comme désinstallé",
+    oublier: "Ce n’est pas un jeu, l’oublier",
+  },
+  // Un jeu hors launcher non installé : Torii le garde, et on lui retrouve son exécutable.
+  localiser: {
+    bouton: "Localiser le jeu…",
+    titre: "Où est l’exécutable de {titre} ?",
+    fait: "{titre} est de nouveau installé.",
   },
 } as const;

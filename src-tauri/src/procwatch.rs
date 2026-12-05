@@ -586,10 +586,16 @@ fn tick(
 
     for (id, started) in launched {
         let at = match app.path().app_config_dir() {
-            Ok(dir) => match started {
-                Some(ts) => playhistory::record_at(&dir, &id, ts).unwrap_or_default(),
-                None => playhistory::record(&dir, &id).unwrap_or_default(),
-            },
+            Ok(dir) => {
+                // Un jeu hors launcher qu'on avait dit désinstallé : on y joue, il est donc là.
+                if crate::platforms::hors_launcher::remis_en_service(&dir, &id) {
+                    crate::libwatch::hors_launcher_modifie(app);
+                }
+                match started {
+                    Some(ts) => playhistory::record_at(&dir, &id, ts).unwrap_or_default(),
+                    None => playhistory::record(&dir, &id).unwrap_or_default(),
+                }
+            }
             Err(_) => 0,
         };
         let _ = app.emit("game-launched", GameLaunched { id, at });

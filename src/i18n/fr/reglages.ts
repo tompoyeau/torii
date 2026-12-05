@@ -155,6 +155,17 @@ export default {
     aucun: "Aucun jeu masqué.",
   },
 
+  // Jeux détectés refusés (« Ce n'est pas un jeu, l'oublier »), qu'on peut remettre.
+  oublies: {
+    titre: "Jeux oubliés",
+    sous: "Les jeux détectés que tu as oubliés : Torii ne les reprend plus. Remets ceux qui sont de vrais jeux, même désinstallés : ils reviennent dans ta bibliothèque.",
+    remettre: "Remettre",
+    absent: "Plus sur le disque · {exe}",
+    aucun: "Aucun jeu oublié.",
+    remis: "{titre} est de retour dans ta bibliothèque.",
+    remisNonInstalle: "{titre} est de retour dans ta bibliothèque, non installé.",
+  },
+
   revendeurs: {
     sous: "Les boutiques que tu ne veux plus voir dans les prix.",
     reafficher: "Réafficher",

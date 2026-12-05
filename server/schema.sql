@@ -175,3 +175,13 @@ CREATE TABLE IF NOT EXISTS wishlist_steam (
   items      TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 );
+
+-- Jeux hors launcher (ajoutés à la main, détectés) : la liste entière, en JSON, et sa version.
+-- Chaque PC la fusionne avec la sienne et la réécrit d'un coup, à condition qu'elle en soit
+-- toujours à la version qu'il a lue (cf. src/horsLauncher.js).
+CREATE TABLE IF NOT EXISTS hors_launcher (
+  account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  items      TEXT NOT NULL,
+  version    INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);

@@ -150,6 +150,16 @@ const en: Forme<typeof fr> = {
     aucun: "No hidden games.",
   },
 
+  oublies: {
+    titre: "Forgotten games",
+    sous: "Detected games you told Torii to forget: it no longer picks them up. Bring back the ones that are real games, even uninstalled: they return to your library.",
+    remettre: "Bring back",
+    absent: "No longer on disk · {exe}",
+    aucun: "No forgotten games.",
+    remis: "{titre} is back in your library.",
+    remisNonInstalle: "{titre} is back in your library, not installed.",
+  },
+
   revendeurs: {
     sous: "Stores you no longer want to see in prices.",
     reafficher: "Show again",

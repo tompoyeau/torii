@@ -154,6 +154,7 @@ npx wrangler d1 execute torii --remote --file=migrations/0004_audience.sql
 npx wrangler d1 execute torii --remote --file=migrations/0005_drop_hits.sql
 npx wrangler d1 execute torii --remote --file=migrations/0006_hidden_stores.sql
 npx wrangler d1 execute torii --remote --file=migrations/0007_wishlist.sql
+npx wrangler d1 execute torii --remote --file=migrations/0008_hors_launcher.sql
 ```
 
 `0004` crée le relevé des téléchargements GitHub (`github_releve`) et la table `hits` de
@@ -266,6 +267,8 @@ Les routes privées attendent `Authorization: Bearer <jeton>`.
 | `PUT /v1/me/wishlist/{id}` | `{ title, coverUrl?, steamAppid? }` : ajoute un jeu (id ITAD), ou le complète. Un appid ou une jaquette connus ne sont jamais effacés. 2 000 jeux au plus. |
 | `DELETE /v1/me/wishlist/{id}` | Retire un jeu, de la copie Steam aussi. Rejouable. |
 | `PUT /v1/me/wishlist/steam` | `{ items: [{ appId, gameId, title, coverFallbackUrl }] }` : la copie de la wishlist Steam, en entier (3 000 jeux au plus). |
+| `GET /v1/me/hors-launcher` | `{ accountId, items, version }` : les jeux hors launcher du compte (ajoutés à la main, détectés), avec leur exécutable sur le PC qui les a envoyés. `version` 0 : jamais écrite. |
+| `PUT /v1/me/hors-launcher` | `{ items, version }` : remplace la liste si elle en est toujours à `version`. Réponse `{ applique, version }` : `applique: false` (pas une erreur) si un autre PC a écrit entre-temps, le PC relit et refusionne. 2 000 jeux au plus. |
 | `GET /v1/friends` | Amis (avec présence), demandes reçues, demandes envoyées. |
 | `POST /v1/friends/invite` | `{ friendCode }`. Inviter quelqu'un qui nous a déjà invité vaut acceptation. |
 | `POST /v1/friends/respond` | `{ accountId, accept }`. |

@@ -187,8 +187,9 @@ fn verifier_local(app: &AppHandle) {
 
 /// Un jeu hors launcher vient d'être ajouté, corrigé ou retiré à la main.
 ///
-/// 🔑 Ces jeux ne font pas partie de l'empreinte locale : la veille ne voit pas leur
-/// fichier changer. Sans cet appel, le jeu ajouté n'était connu ni du surveillant de
+/// 🔑 Ces jeux n'entrent dans l'empreinte locale que par leur id, leur cible et la présence
+/// de celle-ci sur le disque : la veille voit un exécutable disparaître ou revenir, pas un
+/// titre ou une fiche corrigés. Sans cet appel, le jeu ajouté n'était connu ni du surveillant de
 /// process (pas de session, pas de « Récemment joué », pas de présence) ni de
 /// l'enrichissement IGDB avant le relevé en ligne suivant — jusqu'à une demi-heure.
 ///
@@ -197,11 +198,22 @@ fn verifier_local(app: &AppHandle) {
 /// dans un fil à part (la commande, elle, répond sans délai) et on publie par-dessus, en
 /// prévenant cette fois l'interface, à qui ce relevé a pu rendre une liste sans le jeu.
 pub fn hors_launcher_modifie(app: &AppHandle) {
+    hors_launcher_recompose(app, false);
+}
+
+/// Des jeux hors launcher viennent d'arriver d'ailleurs (le compte Torii, cf.
+/// `hors_launcher_compte`) : comme [`hors_launcher_modifie`], mais l'interface, qui n'a rien
+/// demandé, reçoit la bibliothèque recomposée.
+pub fn hors_launcher_recus(app: &AppHandle) {
+    hors_launcher_recompose(app, true);
+}
+
+fn hors_launcher_recompose(app: &AppHandle, vers_l_interface: bool) {
     match RELEVE.try_lock() {
-        Ok(_verrou) => recomposer(app, false),
+        Ok(_verrou) => recomposer(app, vers_l_interface),
         Err(TryLockError::Poisoned(p)) => {
             let _verrou = p.into_inner();
-            recomposer(app, false)
+            recomposer(app, vers_l_interface)
         }
         Err(TryLockError::WouldBlock) => {
             let app = app.clone();

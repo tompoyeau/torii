@@ -6,6 +6,7 @@ import { useNavigation } from "./composables/useNavigation";
 import { installerRaccourcis } from "./composables/useRaccourcis";
 import { suivreRevendeursDuCompte } from "./composables/useRevendeursCompte";
 import { suivreWishlistDuCompte } from "./composables/useToriiWishlist";
+import { suivreJeuxHorsLauncherDuCompte } from "./composables/useHorsLauncherCompte";
 import { useTuto } from "./composables/useTuto";
 import { onGameDetected, onGameExited, onGameLaunched, onLibraryUpdated, tutoAFaire } from "./lib/tauri";
 import { startWishlistNotifier } from "./composables/useWishlistNotifier";
@@ -85,6 +86,7 @@ onMounted(async () => {
   retirerRaccourcis = installerRaccourcis();
   suivreRevendeursDuCompte();
   suivreWishlistDuCompte();
+  suivreJeuxHorsLauncherDuCompte();
   // L'écran de démarrage le recouvre le temps de tout charger.
   void tutoAFaire().then((aFaire) => {
     if (aFaire) demarrerTuto();

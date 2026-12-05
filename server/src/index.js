@@ -33,6 +33,7 @@ import {
 } from "./library.js";
 import { releverGithub, releverStats } from "./releves.js";
 import { addToWishlist, readWishlist, removeFromWishlist, setSteamWishlist } from "./wishlist.js";
+import { readHorsLauncher, setHorsLauncher } from "./horsLauncher.js";
 import { relayerVersUmami } from "./umami.js";
 
 /**
@@ -70,6 +71,8 @@ const PRIVATE = {
   "PUT /v1/me/hidden-stores": setHiddenStores,
   "GET /v1/me/wishlist": readWishlist,
   "PUT /v1/me/wishlist/steam": setSteamWishlist,
+  "GET /v1/me/hors-launcher": readHorsLauncher,
+  "PUT /v1/me/hors-launcher": setHorsLauncher,
   "POST /v1/auth/logout": logout,
   "GET /v1/sessions": listSessions,
   "DELETE /v1/sessions": revokeOtherSessions,

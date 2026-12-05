@@ -776,6 +776,34 @@ export async function removeManualGame(id: string): Promise<GameDto[] | null> {
   return await call<GameDto[] | null>("remove_manual_game", { id }, null);
 }
 
+/** « Marquer comme désinstallé » un jeu hors launcher : il reste, non installé. */
+export async function markGameUninstalled(id: string): Promise<GameDto | null> {
+  return await call<GameDto | null>("mark_game_uninstalled", { id }, null);
+}
+
+/** « Localiser le jeu… » : sa nouvelle cible. L'erreur (fichier introuvable) remonte. */
+export async function locateGame(id: string, path: string): Promise<GameDto> {
+  return await callOrThrow<GameDto>("locate_game", { id, path });
+}
+
+/** Un exécutable refusé (« Ce n'est pas un jeu, l'oublier »), cf. `platforms::detected::JeuOublie`. */
+export interface JeuOublie {
+  exe: string;
+  titre: string;
+  /** L'exécutable est encore sur le disque. */
+  present: boolean;
+}
+
+/** Les jeux détectés qu'on a oubliés, pour revenir sur un refus (Réglages). */
+export async function forgottenGames(): Promise<JeuOublie[]> {
+  return await call<JeuOublie[]>("forgotten_games", {}, []);
+}
+
+/** Remet un jeu oublié dans la bibliothèque, et le rend. */
+export async function restoreForgottenGame(exe: string): Promise<GameDto | null> {
+  return await call<GameDto | null>("restore_forgotten_game", { exe }, null);
+}
+
 // --- Sélecteurs de fichiers natifs ----------------------------------------------
 
 interface PickFilter {
@@ -1047,6 +1075,15 @@ export async function wishlistRemove(id: string): Promise<boolean> {
  */
 export async function wishlistSync(): Promise<boolean> {
   return await call<boolean>("wishlist_sync", undefined, false);
+}
+
+/**
+ * Aligne les jeux hors launcher de ce PC et ceux du compte Torii (`hors_launcher_compte.rs`).
+ * `true` si ceux du PC ont changé : la bibliothèque recomposée arrive alors par
+ * `library-updated`. Rien à faire sur le web, qui voit ces jeux dans la bibliothèque déposée.
+ */
+export async function horsLauncherSync(): Promise<boolean> {
+  return await call<boolean>("hors_launcher_sync", undefined, false);
 }
 
 // --- Steam (amis, profil, succès) -----------------------------------------------

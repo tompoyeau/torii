@@ -1351,9 +1351,12 @@ les amis. Le surveillant l'adopte désormais tout seul.
 - **Cycle de vie** : entrée `detected:<slug>` dans `detected_games.json` (plateforme
   `detected`, « Hors launcher » côté front), reprise par `scan_all`. L'id ne change
   jamais, même quand IGDB corrige le titre (favoris / masqués / historique / présence en
-  dépendent). « Retirer de la bibliothèque » range l'exécutable dans
-  `detected_ignored.json` — sans quoi la partie suivante le ferait revenir. Édition
-  possible : `update_manual_game` / `remove_manual_game` routent sur le préfixe de l'id.
+  dépendent). « Ce n'est pas un jeu, l'oublier » range l'exécutable dans
+  `detected_ignored.json` — sans quoi la partie suivante le ferait revenir. Les Réglages
+  (Jeux masqués → Jeux oubliés) reviennent sur un refus : `forgotten_games` /
+  `restore_forgotten_game` → `detected::oublies` / `remettre` (titre retrouvé par la Game
+  Bar, qui se souvient des jeux désinstallés, sinon tiré du chemin ; même id qu'avant).
+  Édition possible : `update_manual_game` / `remove_manual_game` routent sur le préfixe de l'id.
 - Événement `game-detected` (DTO complet) émis deux fois — à la découverte puis après
   IGDB ; `useLibrary.noteDetected` insère/rafraîchit la carte sans re-scanner.
 - **Sursis** (`SURSIS`, `MAX_SURSIS` dans `procwatch`) : Windows n'inscrit un jeu dans sa
@@ -1396,6 +1399,59 @@ Plateforme, un seul libellé sur les cartes, une seule icône et une seule coule
 - ⚠️ Ce qu'on perd, assumé : l'icône radar disait « Torii l'a trouvé tout seul ». C'est une
   information sur la mécanique de Torii, pas sur le jeu — et deux icônes de couleurs
   différentes dans une catégorie unique se lisaient comme un défaut d'affichage.
+
+### 🔑 Possédé n'est pas installé — `platforms/hors_launcher.rs`
+
+Un jeu de launcher désinstallé reste dans la bibliothèque, parce que le compte du launcher
+dit qu'on l'a. Un jeu hors launcher n'a que Torii pour s'en souvenir : il reste donc lui
+aussi, **« Non installé »**, quand son exécutable disparaît. Seul « l'oublier » (détecté)
+ou « Retirer de la bibliothèque » (manuel) le fait partir.
+
+- **Installé = cible présente ET pas marqué désinstallé** (`hors_launcher::installe`). La
+  présence (fichier existant, ou adresse `steam://…`, invérifiable donc présente) est
+  relue à chaque composition, jamais enregistrée. Le champ `installed` des fichiers ne
+  retient plus que le marquage « Marquer comme désinstallé » : un dossier laissé par un
+  désinstalleur ne ramène pas un jeu qu'on a dit parti. Il tombe avec « Localiser le
+  jeu… » (`locate_game`) ou dès qu'une partie démarre (`remis_en_service`, appelé par
+  `procwatch`).
+- `assembler` passe chaque jeu hors launcher par `hors_launcher::montre` (installé relu,
+  `owned = true`), et les commandes qui les modifient rendent la même chose : jamais
+  l'état brut du fichier à l'interface.
+- `ReleveLocal` y ajoute **id, cible et présence** de ces jeux : la veille (10 s) voit un
+  exécutable disparaître ou revenir (disque débranché, jeu réinstallé au même endroit)
+  sans scan.
+- Un jeu manuel peut être ajouté **sans exécutable** (« Je l'ai, mais il n'est pas
+  installé sur ce PC ») : `launch_target` vide, pas de contrôle de doublon (deux jeux sans
+  cible ne lancent rien de commun).
+- Front : pour un jeu hors launcher non installé, `launchOrInstall` ouvre « Localiser le
+  jeu… » au lieu d'une installation par launcher (fiche, vedette, clic droit, menu
+  multi-source).
+
+### Les jeux hors launcher suivent le compte — `hors_launcher_compte.rs`
+
+Retrouvés après une réinstallation de Windows ou sur un autre PC. Le compte garde la liste
+entière (`GET` / `PUT /v1/me/hors-launcher`, `server/src/horsLauncher.js`) ; le PC fusionne
+à trois comme pour la wishlist (base `hors_launcher_compte.json`) et réécrit le résultat
+d'un coup, avec la **version** qu'il a lue : un autre PC passé entre-temps fait refuser
+l'écriture (`applique: false`), et la fusion se refait sur la liste à jour.
+
+- 🔑 **Exécutable, arguments et dossier voyagent mais ne se disputent pas.** Un jeu reçu
+  du compte arrive avec eux (même disque après une réinstallation : il est installé
+  d'emblée), mais ils ne comptent pas pour dire si un jeu a changé et ne remplacent jamais
+  ceux d'un jeu déjà là. Sans ça, deux PC qui rangent le même jeu à deux endroits se
+  renverraient leur chemin à chaque passage. Installé, marqué désinstallé, favori, masqué :
+  rien de tout ça ne voyage.
+- Un jeu présent des deux côtés sans être dans la base (premier passage d'un PC) prend la
+  fiche du **compte**, déjà revue par IGDB, plutôt que le titre deviné par la détection.
+- Un jeu détecté oublié ailleurs est oublié ici aussi (`detected::forget`) ; un jeu reçu du
+  compte quitte la liste des refusés (`detected::deposer`).
+- `JeuSauve::depuis` reprend les **bornes du serveur** (titre, description…) : un texte
+  tronqué là-bas passerait sinon ici pour un changement, à chaque fois.
+- Déclencheurs (`useHorsLauncherCompte`, PC seulement) : connexion au compte, retour sur
+  la fenêtre (une fois par minute au plus), et 3 s après une modification ici (ajout,
+  correction, localisation, oubli, jeu détecté). Si le PC a changé,
+  `libwatch::hors_launcher_recus` recompose et envoie `library-updated`.
+- Le web n'en a pas besoin : il voit ces jeux dans la bibliothèque déposée par le PC.
 
 ### 🔑 Le sosie : un jeu de launcher pris pour un jeu hors launcher
 

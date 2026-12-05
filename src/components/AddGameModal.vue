@@ -85,7 +85,8 @@ let tour = 0;
 /** Adresse d'une jaquette qui n'a pas pu s'afficher : l'aperçu retombe sur le dégradé. */
 const jaquetteRatee = ref<string | null>(null);
 
-const canSave = computed(() => title.value.trim() !== "" && launchTarget.value.trim() !== "");
+/** Sans exécutable, le jeu entre « Pas installé » : on le possède sans l'avoir sur ce PC. */
+const canSave = computed(() => title.value.trim() !== "");
 /**
  * ⚠️ Le bouton n'est PAS désactivé pendant la recherche (c'est `chercher` qui ignore un
  * second clic) : un bouton désactivé perd le focus, qui retombait alors sur la page.
@@ -176,6 +177,13 @@ async function saisirALaMain() {
   etape.value = "fiche";
   await nextTick();
   champCible.value?.focus();
+}
+
+/** Un jeu qu'on possède sans l'avoir installé ici : le titre suffit, l'exécutable viendra plus tard. */
+async function sansFichier() {
+  etape.value = "fiche";
+  await nextTick();
+  champTitre.value?.focus();
 }
 
 /** Choix du dossier d'installation. */
@@ -484,6 +492,7 @@ onBeforeUnmount(() => nePlusEcouter?.());
           {{ analyse ? t("comptes.ajout.analyse") : t("comptes.ajout.choisirFichier") }}
         </button>
         <button type="button" class="lien" @click="saisirALaMain">{{ t("comptes.ajout.saisirALaMain") }}</button>
+        <button type="button" class="lien" @click="sansFichier">{{ t("comptes.ajout.sansFichier") }}</button>
         <p v-if="error" class="modal-error" role="alert">{{ error }}</p>
       </div>
 
@@ -624,12 +633,12 @@ onBeforeUnmount(() => nePlusEcouter?.());
             </div>
 
             <label class="field">
-              <span class="field-label">{{ t("comptes.ajout.executable") }} <em>*</em></span>
+              <span class="field-label">{{ t("comptes.ajout.executable") }} <i>{{ t("comptes.ajout.optionnel") }}</i></span>
               <div class="field-row">
                 <input ref="champCible" v-model="launchTarget" type="text" :placeholder="t('comptes.ajout.executableExemple')" spellcheck="false" />
                 <button type="button" class="btn-browse" :disabled="analyse" @click="browseExe">{{ t("comptes.ajout.parcourir") }}</button>
               </div>
-              <span class="field-hint">{{ t("comptes.ajout.executableAide") }}</span>
+              <span class="field-hint">{{ launchTarget.trim() ? t("comptes.ajout.executableAide") : t("comptes.ajout.executableVide") }}</span>
             </label>
 
             <button type="button" class="repli" :aria-expanded="avance" aria-controls="ajout-avance" @click="avance = !avance">
@@ -716,6 +725,7 @@ onBeforeUnmount(() => nePlusEcouter?.());
   font-size: 12.5px; color: var(--text-dim); text-decoration: underline; text-underline-offset: 3px;
 }
 .lien:hover { color: var(--text); }
+.depot .lien + .lien { margin-top: -8px; }
 .depot .modal-error { align-self: stretch; text-align: left; }
 
 /* Étape 1 : les jeux trouvés sur ce PC. */

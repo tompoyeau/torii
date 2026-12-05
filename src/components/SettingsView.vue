@@ -13,10 +13,12 @@ import { useNavigation } from "../composables/useNavigation";
 import { listeRaccourcis } from "../composables/useRaccourcis";
 import { useUpdater } from "../composables/useUpdater";
 import { platformName } from "../data/platforms";
-import { appVersion, clearCaches, getAutostart, getSettings, getWindowPrefs, openExternal, openLog, relaunchApp, setAutostart, setWindowPrefs } from "../lib/tauri";
+import { appVersion, clearCaches, forgottenGames, getAutostart, getSettings, getWindowPrefs, openExternal, openLog, relaunchApp, setAutostart, setWindowPrefs } from "../lib/tauri";
 import { etiquetteIntl, LANGUES, langueCourante, t } from "../i18n";
 import { deviseAttendue, instantGamingPertinent, nomDeRegion, regionDuSysteme } from "../i18n/regions";
 import { ilYA } from "../lib/format";
+import { gradientFor } from "../lib/covers";
+import type { JeuOublie } from "../lib/tauri";
 import PlatformIcon from "./PlatformIcon.vue";
 import AccountsSettings from "./AccountsSettings.vue";
 import ToriiPanel from "./ToriiPanel.vue";
@@ -25,7 +27,7 @@ import { useFriends } from "../composables/useFriends";
 import { showToast } from "../composables/useToast";
 import { MODE_WEB } from "../lib/mode";
 
-const { games, setHidden } = useLibrary();
+const { games, setHidden, remettreOublie } = useLibrary();
 const { prefs } = usePreferences();
 const { excludedStores, toggleStoreExcluded, clearExcludedStores } = useStore();
 const {
@@ -467,6 +469,31 @@ const hiddenGames = computed(() =>
 function unhide(id: string) {
   void setHidden(id, false);
 }
+
+// --- Jeux oubliés -----------------------------------------------------------
+// « Ce n'est pas un jeu, l'oublier » sur un jeu détecté : son exécutable n'est plus jamais
+// repris. Ici, on revient sur un refus fait par erreur (un vrai jeu, désinstallé depuis).
+const oublies = ref<JeuOublie[]>([]);
+const remise = ref<string | null>(null);
+watch(
+  () => settingsOpen.value && settingsCategory.value === "hidden",
+  async (visible) => {
+    if (visible && !MODE_WEB) oublies.value = await forgottenGames();
+  },
+  { immediate: true },
+);
+async function remettre(o: JeuOublie) {
+  if (remise.value) return;
+  remise.value = o.exe;
+  try {
+    const jeu = await remettreOublie(o.exe);
+    if (!jeu) return;
+    oublies.value = oublies.value.filter((x) => x.exe !== o.exe);
+    showToast(t(jeu.installed ? "reglages.oublies.remis" : "reglages.oublies.remisNonInstalle", { titre: jeu.title }));
+  } finally {
+    remise.value = null;
+  }
+}
 </script>
 
 <template>
@@ -806,6 +833,22 @@ function unhide(id: string) {
               </div>
             </div>
             <p v-else class="empty">{{ t("reglages.masques.aucun") }}</p>
+
+            <template v-if="!MODE_WEB">
+              <h3 class="sub-title oublies-titre">{{ t("reglages.oublies.titre") }}</h3>
+              <p class="pane-hint">{{ t("reglages.oublies.sous") }}</p>
+              <div v-if="oublies.length" class="items">
+                <div v-for="o in oublies" :key="o.exe" class="item">
+                  <div class="thumb" :style="{ background: gradientFor(o.exe) }" />
+                  <div class="item-text">
+                    <span class="item-title">{{ o.titre }}</span>
+                    <span class="item-sub chemin" :title="o.exe">{{ o.present ? o.exe : t("reglages.oublies.absent", { exe: o.exe }) }}</span>
+                  </div>
+                  <button class="ghost-btn" :aria-busy="remise === o.exe" @click="remettre(o)">{{ t("reglages.oublies.remettre") }}</button>
+                </div>
+              </div>
+              <p v-else class="empty">{{ t("reglages.oublies.aucun") }}</p>
+            </template>
           </template>
 
           <!-- Revendeurs masqués -->
@@ -1350,6 +1393,8 @@ function unhide(id: string) {
 .item-title { font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item-sub { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text-faint); }
 .item-sub :deep(.platform-icon) { width: 13px; height: 13px; }
+.item-sub.chemin { display: block; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oublies-titre { margin-top: 28px; }
 .ghost-btn {
   flex: none; padding: 7px 14px; border-radius: 9px; border: 1px solid var(--border);
   background: var(--surface-2); color: var(--text-dim); font-size: 12.5px; font-weight: 600; cursor: pointer;

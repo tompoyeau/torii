@@ -2,7 +2,7 @@
 import { computed, watch } from "vue";
 import { useLibrary } from "../composables/useLibrary";
 import { useUi } from "../composables/useUi";
-import { platformName } from "../data/platforms";
+import { estHorsLauncher, platformName } from "../data/platforms";
 import { t } from "../i18n";
 import { useImageCascade } from "../lib/images";
 const { spotlight, launchOrInstall, ensureEnriched } = useLibrary();
@@ -56,7 +56,7 @@ const { src: heroSrc, onError: onHeroError } = useImageCascade(() => [game.value
       <button class="btn-play" @click="play()">
         <svg v-if="game.installed" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
         <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M5 21h14" /></svg>
-        {{ game.installed ? t("bibliotheque.jouer") : t("bibliotheque.installer") }}
+        {{ game.installed ? t("bibliotheque.jouer") : estHorsLauncher(game.platform) ? t("bibliotheque.localiser.bouton") : t("bibliotheque.installer") }}
       </button>
       <button class="btn-ghost" @click="openGame(game.id)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" /><path d="M12 8v.01M11 12h1v4h1" /></svg>{{ t("bibliotheque.vedette.details") }}

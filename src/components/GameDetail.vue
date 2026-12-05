@@ -29,7 +29,7 @@ import { etiquetteIntl, langueCourante, t } from "../i18n";
 import { useImageCascade } from "../lib/images";
 import { MODE_WEB } from "../lib/mode";
 
-const { games, byId, ensureEnriched, refreshInfo, enrichingId, setFavorite, markPlayed, launchOrInstall, removeManual } = useLibrary();
+const { games, byId, ensureEnriched, refreshInfo, enrichingId, setFavorite, markPlayed, launchOrInstall, removeManual, marquerDesinstalle, localiser } = useLibrary();
 const { charger: chargerFiche, entree: entreeFiche } = useFichePossede();
 const { friends, ensureLoaded, ownersOf } = useFriendsCommon();
 const { openForTitle } = useStore();
@@ -169,6 +169,9 @@ function playFrom(s: GameSource) {
   if (s.installed) {
     markPlayed(game.value.id);
     launchSource(s.platform, s.launchTarget, s.launchArgs);
+  } else if (estHorsLauncher(s.platform)) {
+    // Pas de launcher pour l'installer : on retrouve son exécutable.
+    void localiser({ id: s.id ?? game.value.id, title: game.value.title });
   } else {
     installSource(s.platform, s.launchTarget);
   }
@@ -209,17 +212,45 @@ async function onToggleMuted() {
   uninstallMenuOpen.value = false;
 }
 
-/** Un jeu que Torii est seul à connaître (ajouté à la main ou repéré hors launcher) :
- *  « désinstaller » = le retirer d'ici, et sa fiche se corrige à la main. */
+/** Un jeu que Torii est seul à connaître (ajouté à la main ou repéré hors launcher) : pas
+ *  de launcher pour le désinstaller, on le dit désinstallé ou on l'oublie ; et sa fiche se
+ *  corrige à la main. */
 const isManual = computed(() =>
   estHorsLauncher(game.value?.platform),
 );
+
+/** Un jeu hors launcher non installé : le bouton principal lui retrouve son exécutable. */
+const aLocaliser = computed(() => !!game.value && isManual.value && !game.value.installed && !multiSource.value);
+
+/** « Marquer comme désinstallé » : le jeu reste, non installé. */
+async function onMarkUninstalled() {
+  const g = game.value;
+  if (!g) return;
+  await marquerDesinstalle(g.id);
+  uninstallMenuOpen.value = false;
+}
+
+/** « Localiser le jeu… », depuis le menu d'options (un jeu déplacé, encore installé ou non). */
+async function onLocate() {
+  const g = game.value;
+  uninstallMenuOpen.value = false;
+  if (g) await localiser(g);
+}
 
 /** Édite les informations saisies à la main (titre, exécutable, dossier, jaquette). */
 function onEdit() {
   if (game.value) openEditGame(game.value.id);
   uninstallMenuOpen.value = false;
 }
+
+/** Le bouton rouge : désinstaller par le launcher ; pour un jeu hors launcher, l'oublier (un
+ *  jeu détecté rejoint les refusés, cf. Réglages) ou le retirer (ajouté à la main). */
+const retirerLibelle = computed(() => {
+  const plateforme = game.value?.platform;
+  if (plateforme === "detected") return t("bibliotheque.menu.oublier");
+  if (plateforme === "manual") return t("bibliotheque.menu.retirer");
+  return t("bibliotheque.menu.desinstaller");
+});
 
 /** Retire un jeu manuel de la bibliothèque et referme sa fiche. */
 async function onRemoveManual() {
@@ -622,8 +653,9 @@ function retour() {
             <div v-else class="play-wrap">
               <button class="btn-play big" @click.stop="onPlay">
                 <svg v-if="game.installed" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
+                <svg v-else-if="aLocaliser" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5" /><path d="M20.5 20.5 16 16" /></svg>
                 <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M5 21h14" /></svg>
-                {{ game.installed ? t("bibliotheque.jouer") : t("bibliotheque.installer") }}
+                {{ game.installed ? t("bibliotheque.jouer") : aLocaliser ? t("bibliotheque.localiser.bouton") : t("bibliotheque.installer") }}
                 <svg v-if="multiSource" class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6" /></svg>
               </button>
               <div v-if="multiSource && launchMenuOpen" class="launch-menu" @click.stop>
@@ -691,8 +723,16 @@ function retour() {
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17Z" /><path d="M14.5 7.5 16.5 9.5" /></svg>
                   <span>{{ t("bibliotheque.menu.modifier") }}</span>
                 </button>
+                <button v-if="isManual" class="settings-opt" @click="onLocate">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5" /><path d="M20.5 20.5 16 16" /></svg>
+                  <span>{{ t("bibliotheque.localiser.bouton") }}</span>
+                </button>
+                <button v-if="isManual && game.installed" class="settings-opt" @click="onMarkUninstalled">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M5 21h14" /><path d="M4 4l16 16" /></svg>
+                  <span>{{ t("bibliotheque.menu.marquerDesinstalle") }}</span>
+                </button>
                 <button
-                  v-if="game.installed"
+                  v-if="game.installed || isManual"
                   class="settings-opt danger"
                   :disabled="uninstalling"
                   @click="isManual ? onRemoveManual() : onUninstall()"
@@ -701,7 +741,7 @@ function retour() {
                   <span>
                     {{ uninstalling
                       ? (isManual ? t("fiche.retrait") : t("fiche.desinstallation"))
-                      : (isManual ? t("bibliotheque.menu.retirer") : t("bibliotheque.menu.desinstaller")) }}
+                      : retirerLibelle }}
                   </span>
                 </button>
               </div>

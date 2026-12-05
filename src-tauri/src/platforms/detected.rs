@@ -148,13 +148,20 @@ pub fn is_ignored(config_dir: &Path, exe: &str) -> bool {
 
 /// Enregistre un jeu fraîchement détecté (ou rafraîchit celui qui porte le même id).
 /// Renvoie `false` si l'exécutable est sur la liste des refusés.
+///
+/// Un jeu déjà connu ne prend que le nouvel exécutable et son dossier, et redevient installé :
+/// son titre corrigé et sa fiche restent (le titre neuf n'est qu'une devinette).
 pub fn remember(config_dir: &Path, game: &GameDto) -> bool {
     if ignored(config_dir).contains(&normalize(&game.launch_target)) {
         return false;
     }
     let mut games = scan(config_dir);
     match games.iter_mut().find(|g| g.id == game.id) {
-        Some(existing) => *existing = game.clone(),
+        Some(existing) => {
+            existing.launch_target = game.launch_target.clone();
+            existing.install_dir = game.install_dir.clone();
+            existing.installed = true;
+        }
         None => games.push(game.clone()),
     }
     let _ = persist(config_dir, &games);
@@ -278,6 +285,110 @@ pub fn forget(config_dir: &Path, id: &str) -> Result<Vec<GameDto>, String> {
     }
     persist(config_dir, &games)?;
     Ok(games)
+}
+
+/// Un exécutable refusé (« Ce n'est pas un jeu, l'oublier »), tel que les Réglages le montrent
+/// pour qu'on puisse revenir sur un refus.
+#[derive(serde::Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct JeuOublie {
+    /// Chemin de l'exécutable, avec sa casse d'origine quand Windows la connaît encore.
+    pub exe: String,
+    pub titre: String,
+    /// L'exécutable est-il encore sur le disque ?
+    pub present: bool,
+}
+
+/// Les exécutables refusés, triés par titre.
+///
+/// La liste des refusés ne garde que des chemins en minuscules : la Game Bar, qui se souvient
+/// des jeux même désinstallés, rend la casse d'origine (et un meilleur titre) quand elle peut.
+pub fn oublies(config_dir: &Path) -> Vec<JeuOublie> {
+    let refuses = ignored(config_dir);
+    if refuses.is_empty() {
+        return Vec::new();
+    }
+    let casse: HashMap<String, String> = executables_de_la_game_bar()
+        .into_iter()
+        .map(|exe| (normalize(&exe), exe))
+        .collect();
+    let mut jeux: Vec<JeuOublie> = refuses
+        .into_iter()
+        .map(|cle| {
+            let exe = casse.get(&cle).cloned().unwrap_or(cle);
+            let titre = reconstituer(&exe).title;
+            let present = Path::new(&exe).is_file();
+            JeuOublie { exe, titre, present }
+        })
+        .collect();
+    jeux.sort_by(|a, b| a.titre.to_lowercase().cmp(&b.titre.to_lowercase()).then_with(|| a.exe.cmp(&b.exe)));
+    jeux
+}
+
+/// Revient sur un refus : l'exécutable quitte la liste des refusés et le jeu rentre dans la
+/// bibliothèque — « Pas installé » si l'exécutable n'est plus là (cf. [`super::hors_launcher`]).
+/// Son titre, deviné du chemin, sera revu par la reconnaissance comme celui d'un jeu neuf.
+/// Renvoie le jeu remis (ou celui qui portait déjà son id).
+pub fn remettre(config_dir: &Path, exe: &str) -> Result<GameDto, String> {
+    let cle = normalize(exe);
+    let mut refuses: Vec<String> = ignored(config_dir).into_iter().filter(|e| e != &cle).collect();
+    refuses.sort();
+    let texte = serde_json::to_string_pretty(&refuses).map_err(|e| e.to_string())?;
+    fs::write(ignore_path(config_dir), texte).map_err(|e| e.to_string())?;
+
+    let game = reconstituer(exe);
+    let mut games = scan(config_dir);
+    if let Some(deja) = games.iter().find(|g| g.id == game.id) {
+        return Ok(deja.clone());
+    }
+    games.push(game.clone());
+    persist(config_dir, &games)?;
+    Ok(game)
+}
+
+/// Écrit un jeu détecté tel quel (le remplace s'il existe), et ôte son exécutable des refusés.
+/// Pour ce qui vient du compte Torii (cf. `hors_launcher_compte`) : un autre PC le garde, ce
+/// n'est donc pas un refus à tenir ici.
+pub fn deposer(config_dir: &Path, game: GameDto) -> Result<(), String> {
+    let cle = normalize(&game.launch_target);
+    let refuses = ignored(config_dir);
+    if refuses.contains(&cle) {
+        let mut reste: Vec<String> = refuses.into_iter().filter(|e| e != &cle).collect();
+        reste.sort();
+        let texte = serde_json::to_string_pretty(&reste).map_err(|e| e.to_string())?;
+        fs::write(ignore_path(config_dir), texte).map_err(|e| e.to_string())?;
+    }
+    let mut games = scan(config_dir);
+    match games.iter_mut().find(|g| g.id == game.id) {
+        Some(existant) => *existant = game,
+        None => games.push(game),
+    }
+    persist(config_dir, &games)
+}
+
+/// Le jeu d'un exécutable, même disparu ou inconnu de la Game Bar : [`identify`] quand il le
+/// reconnaît, sinon le titre et le dossier tirés du chemin.
+fn reconstituer(exe: &str) -> GameDto {
+    let mut game = identify(exe).unwrap_or_else(|| {
+        let (titre, root) = title_and_root(exe);
+        let titre = if titre.trim().is_empty() { nom_lisible(exe) } else { titre };
+        GameDto {
+            id: format!("detected:{}", slug(&titre)),
+            title: titre,
+            platform: "detected".into(),
+            installed: true,
+            install_dir: Some(root),
+            launch_target: exe.to_string(),
+            ..Default::default()
+        }
+    });
+    // Un chemin gardé en minuscules donne un titre en minuscules : « Red Dead Redemption 2 »
+    // se lit mieux que « red dead redemption 2 », en attendant la reconnaissance. L'id, tiré
+    // du titre en minuscules, n'en change pas.
+    if game.title == game.title.to_lowercase() {
+        game.title = capitalise(&game.title);
+    }
+    game
 }
 
 /// Efface des jeux détectés qui n'auraient jamais dû l'être — un sosie repéré pendant
@@ -777,6 +888,44 @@ mod tests {
         let restants: Vec<String> = a_reverifier(&dir).into_iter().map(|g| g.id).collect();
         assert_eq!(restants, ["detected:b"]);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Un jeu oublié par erreur (et désinstallé depuis) se retrouve dans les Réglages, et revient.
+    #[test]
+    fn un_jeu_oublie_peut_revenir() {
+        let dir = std::env::temp_dir().join(format!("torii-oublies-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let exe = r"E:\Games\Red Dead Redemption 2\RDR2.exe";
+        let rdr2 = GameDto {
+            id: "detected:red-dead-redemption-2".into(),
+            title: "Red Dead Redemption 2".into(),
+            platform: "detected".into(),
+            launch_target: exe.into(),
+            ..Default::default()
+        };
+        persist(&dir, &[rdr2]).unwrap();
+        forget(&dir, "detected:red-dead-redemption-2").unwrap();
+        assert!(scan(&dir).is_empty());
+        assert!(!remember(&dir, &identify_ou_pas(exe)), "refusé : la détection ne le reprend plus");
+
+        let liste = oublies(&dir);
+        assert_eq!(liste.len(), 1);
+        assert_eq!(liste[0].titre, "Red Dead Redemption 2", "titre tiré du chemin en minuscules, remis en forme");
+        assert!(!liste[0].present);
+
+        let jeu = remettre(&dir, &liste[0].exe).unwrap();
+        assert_eq!(jeu.id, "detected:red-dead-redemption-2", "même id qu'avant : favoris et sessions retrouvés");
+        assert_eq!(scan(&dir).len(), 1);
+        assert!(oublies(&dir).is_empty());
+        assert!(!is_ignored(&dir, exe));
+        // Remettre deux fois ne fait pas de doublon.
+        remettre(&dir, exe).unwrap();
+        assert_eq!(scan(&dir).len(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn identify_ou_pas(exe: &str) -> GameDto {
+        GameDto { id: "detected:x".into(), launch_target: exe.into(), ..Default::default() }
     }
 
     #[test]

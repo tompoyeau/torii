@@ -10,6 +10,10 @@ dans `CHANGELOG.en.md`**, qui alimente la page anglaise des notes de version.
 - **Une désinstallation propre.** En désinstallant Torii, une question te propose d'effacer aussi tes données de ce PC (comptes de launchers connectés, réglages, favoris, caches). Le désinstalleur parle maintenant français, et rien n'est effacé pendant une mise à jour.
 - **Un seul installeur.** Torii ne se publie plus en .msi, dont le désinstalleur laissait tout derrière lui. Si tu l'avais installé avec le .msi, la mise à jour passe sur l'installeur normal et retire l'ancienne version (Windows peut te demander ton autorisation).
 - **Ta wishlist sur la version web.** Elle suit ton compte Torii : un cœur posé sur le téléphone se retrouve sur le PC, et Torii l'ajoute aussi à ta wishlist Steam quand tu le rouvres. La version web montre aussi ta wishlist Steam, telle que Torii l'a lue la dernière fois sur ton PC.
+- **Tes jeux hors launcher ne disparaissent plus.** Un jeu ajouté à la main ou trouvé par Torii reste dans ta bibliothèque quand tu le désinstalles, en « Non installé », comme un jeu Steam. « Localiser le jeu… » lui redonne son exécutable, et il redevient installé tout seul quand tu le réinstalles au même endroit. Le menu propose « Marquer comme désinstallé », et « Ce n'est pas un jeu, l'oublier » pour ce qui n'en est pas un.
+- **Ajouter un jeu que tu n'as pas installé.** Dans « Ajouter un jeu », l'exécutable devient facultatif : un jeu que tu possèdes sans l'avoir sur ce PC entre en « Non installé ».
+- **Retrouver un jeu oublié par erreur.** Les Réglages (Jeux masqués) listent les jeux que tu as dit oublier, avec un bouton pour les remettre dans ta bibliothèque, même désinstallés.
+- **Tes jeux hors launcher suivent ton compte Torii.** Après une réinstallation de Windows ou sur un autre PC, connecte-toi : ils reviennent, avec leur fiche, et installés si le disque est le même.
 - **La vedette de la Boutique ne saute plus.** Sa hauteur ne change plus d'un jeu à l'autre : un titre long tient sur deux lignes, et les tags et le prix sur une seule.
 
 ## 0.30.1

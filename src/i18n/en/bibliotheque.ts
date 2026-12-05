@@ -103,6 +103,13 @@ const en: Forme<typeof fr> = {
     modifier: "Edit details",
     retirer: "Remove from library",
     desinstaller: "Uninstall",
+    marquerDesinstalle: "Mark as uninstalled",
+    oublier: "Not a game, forget it",
+  },
+  localiser: {
+    bouton: "Locate game…",
+    titre: "Where is the executable for {titre}?",
+    fait: "{titre} is installed again.",
   },
 };
 export default en;

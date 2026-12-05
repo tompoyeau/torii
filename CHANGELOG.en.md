@@ -10,6 +10,10 @@ Add each new version here at the same time as in `CHANGELOG.md`, with the same
 - **A clean uninstall.** When you uninstall Torii, a question offers to also erase your data from this PC (connected launcher accounts, settings, favorites, caches). The uninstaller now speaks French too, and nothing is erased during an update.
 - **A single installer.** Torii is no longer published as an .msi, whose uninstaller left everything behind. If you installed it with the .msi, the update switches to the regular installer and removes the old version (Windows may ask for your permission).
 - **Your wishlist on the web version.** It follows your Torii account: a heart added on your phone shows up on your PC, and Torii adds it to your Steam wishlist too the next time you open it. The web version also shows your Steam wishlist, as Torii last read it on your PC.
+- **Your games outside launchers no longer disappear.** A game you added yourself or that Torii found stays in your library when you uninstall it, as “Not installed”, like a Steam game. “Locate game…” gives it its executable back, and it becomes installed again on its own when you reinstall it in the same place. The menu offers “Mark as uninstalled”, and “Not a game, forget it” for what isn't one.
+- **Add a game you haven't installed.** In “Add a game”, the executable is now optional: a game you own without having it on this PC is added as “Not installed”.
+- **Bring back a game forgotten by mistake.** Settings (Hidden games) lists the games you told Torii to forget, with a button to bring them back to your library, even uninstalled.
+- **Your games outside launchers follow your Torii account.** After reinstalling Windows or on another PC, sign in: they come back with their details, and installed if the drive is the same.
 - **The Store's featured banner no longer jumps.** Its height stays the same from one game to the next: a long title fits on two lines, tags and price on one.
 
 ## 0.30.1

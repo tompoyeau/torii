@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 #[serde(rename_all = "camelCase")]
 pub struct ManualInput {
     pub title: String,
-    /// Chemin du fichier à lancer, ou adresse (`steam://…`).
+    /// Chemin du fichier à lancer, ou adresse (`steam://…`). Vide : un jeu qu'on possède sans
+    /// l'avoir installé sur ce PC, « Pas installé » jusqu'à ce qu'on le localise.
+    #[serde(default)]
     pub launch_target: String,
     /// Arguments passés à la cible (`-windowed`, la ROM d'un émulateur…).
     #[serde(default)]
@@ -149,7 +151,7 @@ fn demarre_chez_lui(r: &raccourci::Raccourci) -> bool {
 
 /// Dossier d'un jeu dont le titre vient d'un humain : celui qui porte ce titre, sinon
 /// celui que désigne l'exécutable (cf. [`detected::dossier_nomme`], [`detected::decrire`]).
-fn dossier_du_jeu(exe: &str, titre: &str) -> Option<String> {
+pub(super) fn dossier_du_jeu(exe: &str, titre: &str) -> Option<String> {
     detected::dossier_nomme(exe, titre).or_else(|| detected::decrire(exe).1)
 }
 
@@ -220,13 +222,13 @@ impl ManualInput {
 /// depuis le nouveau titre orphelinerait tout ça d'un coup.
 ///
 /// La cible n'est revérifiée que si elle change : on doit pouvoir renommer un jeu dont le
-/// disque externe est débranché.
+/// disque externe est débranché. Vide, elle passe : le jeu n'est plus installé sur ce PC.
 pub(super) fn appliquer(game: &mut GameDto, input: ManualInput) -> Result<(), String> {
     let input = input.nettoye();
     if input.title.is_empty() {
         return Err(crate::locale::tr("Donne un titre au jeu.", "Give the game a title.").into());
     }
-    if normalize(&input.launch_target) != normalize(&game.launch_target) {
+    if !input.launch_target.is_empty() && normalize(&input.launch_target) != normalize(&game.launch_target) {
         verifier_cible(&input.launch_target)?;
     }
     game.title = input.title;
@@ -293,14 +295,22 @@ fn lancement_reel(cible: &str, arguments: Option<&str>) -> (String, Option<Strin
 }
 
 /// Ajoute un jeu manuel et renvoie la liste à jour.
+///
+/// Sans cible, le jeu entre « Pas installé » : on le possède, sans l'avoir sur ce PC
+/// (cf. [`super::hors_launcher`]).
 pub fn add(config_dir: &Path, input: ManualInput) -> Result<Vec<GameDto>, String> {
     let input = input.nettoye();
-    verifier_cible(&input.launch_target)?;
+    let sans_cible = input.launch_target.is_empty();
+    if !sans_cible {
+        verifier_cible(&input.launch_target)?;
+    }
 
     let mut games = scan(config_dir);
-    // Un jeu déjà repéré par le surveillant ferait un doublon dans la même catégorie.
+    // Un jeu déjà repéré par le surveillant ferait un doublon dans la même catégorie. Deux jeux
+    // sans cible ne lancent rien : rien ne dit qu'ils sont le même.
     let detectes = detected::scan(config_dir);
-    if let Some(existant) = deja_present(&games, &input).or_else(|| deja_present(&detectes, &input)) {
+    let doublon = if sans_cible { None } else { deja_present(&games, &input).or_else(|| deja_present(&detectes, &input)) };
+    if let Some(existant) = doublon {
         return Err(if crate::locale::en() {
             format!("This game is already in your library: {}", existant.title)
         } else {
@@ -346,6 +356,28 @@ pub fn update(config_dir: &Path, id: &str, input: ManualInput) -> Result<Vec<Gam
     appliquer(game, input)?;
     persist(config_dir, &games)?;
     Ok(games)
+}
+
+/// Corrige un jeu manuel en place (son état installé, sa cible…) et le renvoie. Même contrat
+/// que [`detected::refine`] : l'`id` ne bouge pas.
+pub fn refine(config_dir: &Path, id: &str, apply: impl FnOnce(&mut GameDto)) -> Option<GameDto> {
+    let mut games = scan(config_dir);
+    let game = games.iter_mut().find(|g| g.id == id)?;
+    apply(game);
+    let updated = game.clone();
+    persist(config_dir, &games).ok()?;
+    Some(updated)
+}
+
+/// Écrit un jeu tel quel : le remplace s'il existe, l'ajoute sinon. Pour ce qui vient du compte
+/// Torii (cf. `hors_launcher_compte`), déjà vérifié et fusionné ; jamais pour une saisie.
+pub fn deposer(config_dir: &Path, game: GameDto) -> Result<(), String> {
+    let mut games = scan(config_dir);
+    match games.iter_mut().find(|g| g.id == game.id) {
+        Some(existant) => *existant = game,
+        None => games.push(game),
+    }
+    persist(config_dir, &games)
 }
 
 /// Retire un jeu manuel par son id et renvoie la liste à jour.
@@ -504,9 +536,17 @@ mod tests {
     fn refuse_une_cible_introuvable() {
         let (dir, exe) = bac("introuvable");
         assert!(add(&dir, input("Fantôme", r"Z:\nulle\part.exe")).is_err());
-        assert!(add(&dir, input("Sans cible", "  ")).is_err());
         assert!(add(&dir, input("   ", &exe)).is_err());
         assert!(scan(&dir).is_empty());
+
+        // Sans cible du tout : un jeu possédé mais pas installé ici. Deux à la suite ne sont
+        // pas des doublons.
+        add(&dir, input("Sans cible", "  ")).unwrap();
+        add(&dir, input("Autre sans cible", "")).unwrap();
+        assert_eq!(scan(&dir).len(), 2);
+        assert_eq!(scan(&dir)[0].launch_target, "");
+        remove(&dir, "manual:sans-cible").unwrap();
+        remove(&dir, "manual:autre-sans-cible").unwrap();
 
         // Une adresse ne se vérifie pas : elle passe.
         add(&dir, input("Portal 2", "steam://rungameid/620")).unwrap();

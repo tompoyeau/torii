@@ -9,9 +9,13 @@ import {
   enrichIgdb,
   installGame,
   launchGame,
+  locateGame,
+  markGameUninstalled,
+  pickFile,
   recordLaunch,
   refreshGameInfo,
   removeManualGame,
+  restoreForgottenGame,
   updateManualGame,
   setGameFavorite,
   setGameHidden,
@@ -21,6 +25,9 @@ import {
 import { MODE_WEB } from "../lib/mode";
 import { sessionPresente } from "../lib/web";
 import { usePreferences } from "./usePreferences";
+import { showToast } from "./useToast";
+import { signalerJeuxHorsLauncher } from "./useHorsLauncherCompte";
+import { t } from "../i18n";
 import type { Game, GameDto, LibraryFilter } from "../types";
 
 const { prefs } = usePreferences();
@@ -389,6 +396,7 @@ export function useLibrary() {
   async function addManual(input: ManualInput): Promise<Game | null> {
     const list = await addManualGame(input);
     if (!list) return null;
+    signalerJeuxHorsLauncher();
     // Le backend renvoie tous les jeux manuels ; on n'insère que les nouveaux.
     const known = new Set(games.value.map((g) => g.id));
     const added = list
@@ -409,6 +417,7 @@ export function useLibrary() {
   async function addManualMany(inputs: ManualInput[]): Promise<{ ajoutes: Game[]; refus: string[] }> {
     const r = await addManualGames(inputs);
     if (!r) return { ajoutes: [], refus: [] };
+    signalerJeuxHorsLauncher();
     const known = new Set(games.value.map((g) => g.id));
     const ajoutes = r.jeux.filter((d) => !known.has(d.id)).map(fromDto);
     if (ajoutes.length) {
@@ -435,12 +444,15 @@ export function useLibrary() {
     const list = await updateManualGame(id, input);
     const dto = list?.find((d) => d.id === id);
     if (!dto) return null;
+    signalerJeuxHorsLauncher();
     const fresh = fromDto(dto);
     const titreChange = games.value.find((g) => g.id === id)?.title !== fresh.title;
     games.value = games.value.map((g) => {
       if (g.id !== id) return g;
       const edite: Game = {
         ...g,
+        // Exécutable vidé ou retrouvé : le jeu passe à « Non installé », ou en revient.
+        installed: fresh.installed,
         title: fresh.title,
         launchTarget: fresh.launchTarget,
         launchArgs: fresh.launchArgs,
@@ -473,6 +485,64 @@ export function useLibrary() {
   async function removeManual(id: string) {
     await removeManualGame(id);
     games.value = games.value.filter((g) => g.id !== id);
+    signalerJeuxHorsLauncher();
+  }
+
+  /** Reporte sur la carte d'un jeu hors launcher ce que le backend vient d'en dire. */
+  function patchHorsLauncher(dto: GameDto) {
+    games.value = games.value.map((g) =>
+      g.id === dto.id
+        ? {
+            ...g,
+            installed: dto.installed,
+            launchTarget: dto.launchTarget,
+            launchArgs: dto.launchArgs ?? undefined,
+            installDir: dto.installDir ?? undefined,
+          }
+        : g,
+    );
+  }
+
+  /** « Marquer comme désinstallé » : le jeu hors launcher reste dans la bibliothèque. */
+  async function marquerDesinstalle(id: string) {
+    const dto = await markGameUninstalled(id);
+    if (dto) patchHorsLauncher(dto);
+  }
+
+  /**
+   * « Localiser le jeu… » : l'exécutable d'un jeu hors launcher non installé (ou déplacé),
+   * choisi dans l'explorateur. Renvoie `true` si le jeu est de nouveau installé.
+   *
+   * Prend l'id du jeu hors launcher lui-même : dans un jeu fusionné (le même sur Steam et
+   * hors launcher), c'est celui de sa provenance, pas celui de la carte.
+   */
+  async function localiser(game: { id: string; title: string }): Promise<boolean> {
+    const chemin = await pickFile(t("bibliotheque.localiser.titre", { titre: game.title }), [
+      { name: t("comptes.ajout.programmes"), extensions: ["exe", "bat", "cmd", "lnk", "url"] },
+      { name: t("comptes.ajout.tousFichiers"), extensions: ["*"] },
+    ]);
+    if (!chemin) return false;
+    try {
+      const dto = await locateGame(game.id, chemin);
+      patchHorsLauncher(dto);
+      signalerJeuxHorsLauncher();
+      showToast(t("bibliotheque.localiser.fait", { titre: game.title }));
+      return dto.installed;
+    } catch (e) {
+      showToast(String(e));
+      return false;
+    }
+  }
+
+  /** Remet dans la bibliothèque un jeu oublié (Réglages). Rend sa carte, ou `null`. */
+  async function remettreOublie(exe: string): Promise<Game | null> {
+    const dto = await restoreForgottenGame(exe);
+    if (!dto) return null;
+    signalerJeuxHorsLauncher();
+    noteDetected(dto);
+    // Titre deviné du chemin, sans jaquette : la passe IGDB s'en charge.
+    void fillIgdb();
+    return games.value.find((g) => g.id === dto.id) ?? null;
   }
 
   /**
@@ -487,6 +557,8 @@ export function useLibrary() {
   function noteDetected(dto: GameDto) {
     const fresh = fromDto(dto);
     const idx = games.value.findIndex((g) => g.id === fresh.id);
+    // Un jeu repéré hors launcher (ou son vrai titre, trouvé ensuite) : le compte suivra.
+    if (dto.platform === "detected") signalerJeuxHorsLauncher();
     if (idx === -1) {
       games.value = [...games.value, fresh].sort((a, b) =>
         a.title.toLowerCase().localeCompare(b.title.toLowerCase()),
@@ -515,6 +587,11 @@ export function useLibrary() {
    * session (installer n'est pas jouer). Centralisé pour tous les points de lancement.
    */
   function launchOrInstall(game: Game) {
+    // Un jeu hors launcher n'a pas de launcher pour l'installer : on retrouve son exécutable.
+    if (!game.installed && estHorsLauncher(game.platform)) {
+      void localiser(game);
+      return;
+    }
     if (game.installed) {
       void markPlayed(game.id);
       void launchGame(game);
@@ -577,6 +654,9 @@ export function useLibrary() {
     addManualMany,
     updateManual,
     removeManual,
+    marquerDesinstalle,
+    localiser,
+    remettreOublie,
     markPlayed,
     notePlayed,
     noteDetected,

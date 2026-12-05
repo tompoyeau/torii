@@ -12,7 +12,7 @@ import { t } from "../i18n";
 const { ctx, closeContext } = useContextMenu();
 // Le bouton retour de la souris referme le menu avant de toucher à l'historique.
 useModaleDeNavigation({ ouverte: () => ctx.open, fermer: closeContext });
-const { setFavorite, setHidden, removeManual, launchOrInstall } = useLibrary();
+const { setFavorite, setHidden, removeManual, marquerDesinstalle, launchOrInstall } = useLibrary();
 const { openGame, openEditGame } = useUi();
 const { connected: toriiConnected, isMuted, setMuted } = useTorii();
 
@@ -42,8 +42,9 @@ watch(
 
 const game = computed(() => ctx.game);
 // Jeux que Torii est seul à connaître : ajoutés à la main, ou repérés hors launcher.
-// Pour les deux, « désinstaller » n'a pas de sens (on les retire d'ici) et leur fiche
-// se corrige à la main — le titre d'un jeu détecté est deviné, il peut tomber à côté.
+// Pour les deux, pas de launcher pour les désinstaller : on les dit désinstallés (ils
+// restent) ou on les oublie, et leur fiche se corrige à la main — le titre d'un jeu
+// détecté est deviné, il peut tomber à côté.
 const isManual = computed(() =>
   estHorsLauncher(game.value?.platform),
 );
@@ -58,6 +59,23 @@ function onFavorite() {
 }
 function onHide() {
   if (game.value) setHidden(game.value.id, !game.value.hidden);
+  closeContext();
+}
+/** Le bouton rouge, cf. `GameDetail` : désinstaller, oublier (détecté) ou retirer (manuel). */
+const retirerLibelle = computed(() => {
+  const plateforme = game.value?.platform;
+  if (plateforme === "detected") return t("bibliotheque.menu.oublier");
+  if (plateforme === "manual") return t("bibliotheque.menu.retirer");
+  return t("bibliotheque.menu.desinstaller");
+});
+/** Libellé du premier choix : un jeu hors launcher non installé se localise. */
+const jouerLibelle = computed(() => {
+  const g = game.value;
+  if (g && !g.installed && isManual.value) return t("bibliotheque.localiser.bouton");
+  return t("bibliotheque.jouer");
+});
+function onMarkUninstalled() {
+  if (game.value) void marquerDesinstalle(game.value.id);
   closeContext();
 }
 async function onUninstall() {
@@ -120,7 +138,7 @@ onBeforeUnmount(() => {
       <div class="ctx-title">{{ game.title }}</div>
       <button class="ctx-item" @click="onPlay">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
-        <span>{{ t("bibliotheque.jouer") }}</span>
+        <span>{{ jouerLibelle }}</span>
       </button>
       <button class="ctx-item" @click="onDetail">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" /><path d="M9 9h6M9 13h6M9 17h3" /></svg>
@@ -150,9 +168,13 @@ onBeforeUnmount(() => {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17Z" /><path d="M14.5 7.5 16.5 9.5" /></svg>
           <span>{{ t("bibliotheque.menu.modifier") }}</span>
         </button>
+        <button v-if="isManual && game.installed" class="ctx-item" @click="onMarkUninstalled">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M5 21h14" /><path d="M4 4l16 16" /></svg>
+          <span>{{ t("bibliotheque.menu.marquerDesinstalle") }}</span>
+        </button>
         <button class="ctx-item danger" @click="onUninstall">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m2 0v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6M10 11v6M14 11v6" /></svg>
-          <span>{{ isManual ? t("bibliotheque.menu.retirer") : t("bibliotheque.menu.desinstaller") }}</span>
+          <span>{{ retirerLibelle }}</span>
         </button>
       </template>
     </div>

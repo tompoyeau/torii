@@ -10,6 +10,7 @@ pub mod social;
 pub mod page_web;
 pub mod toast;
 pub mod platforms;
+pub mod hors_launcher_compte;
 pub mod wishlist_compte;
 
 use models::{GameDto, GameMeta};
@@ -1307,6 +1308,23 @@ async fn wishlist_sync(app: tauri::AppHandle) -> Result<bool, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Aligne les jeux hors launcher de ce PC et ceux du compte Torii, dans les deux sens. `true`
+/// si ceux du PC ont changé (un jeu ajouté, corrigé ou oublié ailleurs) : la bibliothèque est
+/// alors recomposée et renvoyée à l'interface (`library-updated`).
+#[tauri::command]
+async fn hors_launcher_sync(app: tauri::AppHandle) -> Result<bool, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let change = hors_launcher_compte::synchroniser(&dir)?;
+        if change {
+            libwatch::hors_launcher_recus(&app);
+        }
+        Ok(change)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Retire un jeu de la wishlist Torii (et de Steam si le jeu y était, via l'appid mémorisé).
 #[tauri::command]
 async fn wishlist_remove(app: tauri::AppHandle, id: String) -> Result<(), String> {
@@ -1656,10 +1674,10 @@ fn uninstall_game(
 /// Modifie les jeux hors launcher hors du thread principal, puis rend la bibliothèque à
 /// jour à ceux qui en dépendent (surveillant de process, IGDB, cache disque) : voir
 /// `libwatch::hors_launcher_modifie`.
-async fn modifier_hors_launcher(
+async fn modifier_hors_launcher<T: Send + 'static>(
     app: tauri::AppHandle,
-    modification: impl FnOnce(&std::path::Path) -> Result<Vec<GameDto>, String> + Send + 'static,
-) -> Result<Vec<GameDto>, String> {
+    modification: impl FnOnce(&std::path::Path) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         let games = modification(&dir)?;
@@ -1755,7 +1773,7 @@ async fn add_manual_games(app: tauri::AppHandle, inputs: Vec<ManualInput>) -> Re
     tauri::async_runtime::spawn_blocking(move || {
         let (jeux, refus) = platforms::manual::add_plusieurs(&dir, inputs);
         libwatch::hors_launcher_modifie(&app);
-        AjoutGroupe { jeux, refus }
+        AjoutGroupe { jeux: platforms::hors_launcher::montres(jeux), refus }
     })
     .await
     .map_err(|e| e.to_string())
@@ -1764,7 +1782,7 @@ async fn add_manual_games(app: tauri::AppHandle, inputs: Vec<ManualInput>) -> Re
 /// Ajoute un jeu manuel et renvoie la liste des jeux manuels à jour.
 #[tauri::command]
 async fn add_manual_game(app: tauri::AppHandle, input: ManualInput) -> Result<Vec<GameDto>, String> {
-    modifier_hors_launcher(app, move |dir| platforms::manual::add(dir, input)).await
+    modifier_hors_launcher(app, move |dir| platforms::manual::add(dir, input).map(platforms::hors_launcher::montres)).await
 }
 
 /// Met à jour un jeu manuel existant (édition depuis sa fiche).
@@ -1793,13 +1811,14 @@ async fn update_manual_game(
         if nouvelle_fiche || titre_de(&games) != avant {
             metadata::igdb::oublier(dir, &id);
         }
-        Ok(games)
+        Ok(platforms::hors_launcher::montres(games))
     })
     .await
 }
 
 /// Retire un jeu manuel par son id — ou un jeu détecté, qui rejoint alors la liste des
-/// exécutables refusés pour ne pas réapparaître à la partie suivante.
+/// exécutables refusés pour ne pas réapparaître à la partie suivante (« Ce n'est pas un jeu,
+/// l'oublier » ; les Réglages permettent d'y revenir, cf. `forgotten_games`).
 #[tauri::command]
 async fn remove_manual_game(app: tauri::AppHandle, id: String) -> Result<Vec<GameDto>, String> {
     modifier_hors_launcher(app, move |dir| {
@@ -1809,6 +1828,36 @@ async fn remove_manual_game(app: tauri::AppHandle, id: String) -> Result<Vec<Gam
         platforms::manual::remove(dir, &id)
     })
     .await
+}
+
+/// « Marquer comme désinstallé » un jeu hors launcher : il reste, « Pas installé »
+/// (cf. `platforms::hors_launcher`). Renvoie le jeu tel que la bibliothèque le montre.
+#[tauri::command]
+async fn mark_game_uninstalled(app: tauri::AppHandle, id: String) -> Result<GameDto, String> {
+    modifier_hors_launcher(app, move |dir| platforms::hors_launcher::marquer_desinstalle(dir, &id)).await
+}
+
+/// « Localiser le jeu… » : un jeu hors launcher pas installé (ou déplacé) reçoit sa nouvelle
+/// cible et redevient installé. Renvoie le jeu à jour.
+#[tauri::command]
+async fn locate_game(app: tauri::AppHandle, id: String, path: String) -> Result<GameDto, String> {
+    modifier_hors_launcher(app, move |dir| platforms::hors_launcher::localiser(dir, &id, &path)).await
+}
+
+/// Les jeux détectés qu'on a oubliés (« Ce n'est pas un jeu »), pour revenir sur un refus.
+#[tauri::command]
+async fn forgotten_games(app: tauri::AppHandle) -> Result<Vec<platforms::detected::JeuOublie>, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    // Registre (Game Bar) et disque : hors thread principal.
+    tauri::async_runtime::spawn_blocking(move || platforms::detected::oublies(&dir))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Remet dans la bibliothèque un jeu oublié, et le renvoie tel que la bibliothèque le montre.
+#[tauri::command]
+async fn restore_forgotten_game(app: tauri::AppHandle, exe: String) -> Result<GameDto, String> {
+    modifier_hors_launcher(app, move |dir| platforms::detected::remettre(dir, &exe).map(platforms::hors_launcher::montre)).await
 }
 
 /// Option « revenir à la fermeture du jeu » : Torii se réduit, et la fiche du jeu sera
@@ -2433,6 +2482,11 @@ pub fn run() {
             add_manual_game,
             update_manual_game,
             remove_manual_game,
+            mark_game_uninstalled,
+            locate_game,
+            forgotten_games,
+            restore_forgotten_game,
+            hors_launcher_sync,
             connect_steam,
             disconnect_steam,
             connect_gog,
