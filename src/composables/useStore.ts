@@ -17,7 +17,7 @@ import { normaliserTitre } from "./usePossession";
 import { useWishlist } from "./useWishlist";
 import { useStoreHome } from "./useStoreHome";
 import { jeuDeDemo } from "../data/storeMock";
-import type { StoreGame, StoreItem, StoreSuggestion } from "../types";
+import type { StoreGame, StoreGridItem, StoreItem, StoreSuggestion } from "../types";
 
 /** Critère de tri de la grille « Toutes les offres » (traduit en `sort` ITAD côté Rust). */
 export type StoreSort = "featured" | "savings" | "price" | "recent" | "rating";
@@ -26,7 +26,7 @@ export type StoreSort = "featured" | "savings" | "price" | "recent" | "rating";
 const TAILLE_PAGE = 48;
 
 // État partagé (singleton) de la boutique.
-const items = ref<StoreItem[]>([]);
+const items = ref<StoreGridItem[]>([]);
 const loading = ref(false);
 const sort = ref<StoreSort>("featured");
 const query = ref("");
@@ -317,7 +317,7 @@ async function pickRandom() {
     const page = Math.floor(Math.random() * 15);
     const res = (await storeDeals(page, s)) ?? (demo() ? mockDeals(s) : []);
     if (token !== reqToken) return; // une requête plus récente a pris le relais
-    const pool = res.length ? res : items.value;
+    const pool: StoreGridItem[] = res.length ? res : items.value;
     items.value = shuffle(pool);
   } finally {
     if (token === reqToken) loading.value = false;

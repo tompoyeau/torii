@@ -10,8 +10,9 @@ import { useImagesWishlist } from "../composables/useImagesWishlist";
 import { useUi } from "../composables/useUi";
 import { gradientFor } from "../lib/covers";
 import { formatPrix } from "../lib/format";
+import { libelleSortie } from "../lib/boutique";
 import { etiquetteIntl, t } from "../i18n";
-import type { StoreBrowseSort, StoreItem, StoreSuggestion } from "../types";
+import type { StoreBrowseSort, StoreGridItem, StoreSuggestion } from "../types";
 import MenuCategories, { type OptionCategorie } from "./MenuCategories.vue";
 import MenuChoix, { type OptionChoix } from "./MenuChoix.vue";
 import StoreDealCard from "./StoreDealCard.vue";
@@ -169,13 +170,20 @@ onBeforeUnmount(() => {
 // --- Grille (toutes les offres, résultats de recherche) ---
 
 /** Un montant dans la devise de l'offre qui le porte. */
-const price = (montant: number, it: StoreItem) => formatPrix(montant, it.currency);
+const price = (montant: number, it: StoreGridItem) => formatPrix(montant, it.currency);
+
+/**
+ * Ce qu'une carte sans offre montre à la place du prix : la sortie annoncée d'un jeu pas encore
+ * sorti (mise en avant), sinon « Aucune offre ».
+ */
+const sansOffre = (it: StoreGridItem) =>
+  it.sortie ? libelleSortie(it.sortie) || t("boutique.accueil.carte.pasDOffre") : t("boutique.aucuneOffre");
 
 /** Jaquette ITAD si fournie et non cassée, sinon dégradé (géré côté template). */
 const failed = ref(new Set<string>());
 /** Jaquette du comparateur, sinon celles de la wishlist si le jeu y est (`useImagesWishlist`). */
 const imagesWishlist = useImagesWishlist();
-function coverSrc(it: StoreItem): string | null {
+function coverSrc(it: StoreGridItem): string | null {
   for (const url of [it.coverUrl, ...imagesWishlist(it.gameId)]) {
     if (url && !failed.value.has(url)) return url;
   }
@@ -429,6 +437,7 @@ function onCoverError(url: string | null) {
                 @error="onCoverError(coverSrc(it))"
               />
               <span v-if="it.savings > 0" class="badge">-{{ it.savings }}%</span>
+              <span v-else-if="it.sortie" class="badge a-venir">{{ t("boutique.aVenir") }}</span>
               <span v-if="possession(it.title)" class="coin"><StorePossede :etat="possession(it.title)!" /></span>
               <span
                 v-else
@@ -445,10 +454,11 @@ function onCoverError(url: string | null) {
               <span class="cover-title">{{ it.title }}</span>
             </div>
             <div class="meta">
-              <div class="prix">
+              <div v-if="it.price !== null" class="prix">
                 <span class="now" :class="{ hot: it.savings > 0 }">{{ price(it.price, it) }}</span>
-                <span v-if="it.savings > 0" class="was">{{ price(it.normalPrice, it) }}</span>
+                <span v-if="it.savings > 0 && it.normalPrice !== null" class="was">{{ price(it.normalPrice, it) }}</span>
               </div>
+              <span v-else class="sans-offre" :class="{ sortie: it.sortie }">{{ sansOffre(it) }}</span>
               <span v-if="it.storeName" class="store-name">{{ it.storeName }}</span>
             </div>
           </button>
@@ -563,6 +573,10 @@ function onCoverError(url: string | null) {
 .meta { display: flex; align-items: baseline; gap: 8px; padding: 0 2px; }
 .meta .prix .now { font-size: 16px; }
 .store-name { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--text-faint); }
+/* Résultat de recherche sans offre : la sortie annoncée, mise en avant, à la place du prix. */
+.sans-offre { font-size: 12.5px; font-weight: 600; color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sans-offre.sortie { font-size: 13.5px; font-weight: 700; color: var(--accent); }
+.cover-card .badge.a-venir { font-family: inherit; color: var(--accent-ink); background: var(--accent); box-shadow: none; }
 .plus {
   display: flex; align-items: center; gap: 8px; margin: 26px auto 0; padding: 10px 22px; border-radius: 11px;
   border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 600; font-size: 13.5px;

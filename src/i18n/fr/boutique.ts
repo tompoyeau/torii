@@ -38,6 +38,9 @@ export default {
   autreTitre: "Essaie un autre titre.",
   ajouterWishlist: "Ajouter à la wishlist",
   retirerWishlist: "Retirer de la wishlist",
+  /** Résultat de recherche : jeu pas encore sorti (pastille) ou sans aucune offre. */
+  aVenir: "À venir",
+  aucuneOffre: "Aucune offre",
 
   /** Accueil : vedette, rayons, classements. */
   accueil: {
@@ -131,6 +134,9 @@ export default {
     auLieuDe: "au lieu de {prix}",
     acheterChez: "Acheter chez {boutique}",
     dansWishlist: "Dans la wishlist",
+    pasEncoreSorti: "Pas encore sorti",
+    aucuneOffre: "Aucune offre",
+    aucuneOffreAide: "Aucun revendeur ne le propose pour l'instant.",
     plusBasHistorique: "Plus bas historique :",
     comparer: "Comparer ({n} boutique) | Comparer ({n} boutiques)",
     rupture: "Rupture de stock",

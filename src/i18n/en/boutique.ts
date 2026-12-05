@@ -39,6 +39,8 @@ const en: Forme<typeof fr> = {
   autreTitre: "Try another title.",
   ajouterWishlist: "Add to wishlist",
   retirerWishlist: "Remove from wishlist",
+  aVenir: "Upcoming",
+  aucuneOffre: "No offers",
 
   accueil: {
     vedette: {
@@ -130,6 +132,9 @@ const en: Forme<typeof fr> = {
     auLieuDe: "instead of {prix}",
     acheterChez: "Buy at {boutique}",
     dansWishlist: "On your wishlist",
+    pasEncoreSorti: "Not released yet",
+    aucuneOffre: "No offers",
+    aucuneOffreAide: "No store sells it yet.",
     plusBasHistorique: "All-time low:",
     comparer: "Compare ({n} store) | Compare ({n} stores)",
     rupture: "Out of stock",

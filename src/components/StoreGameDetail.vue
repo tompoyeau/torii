@@ -13,7 +13,7 @@ import { useModaleDeNavigation, useNavigation } from "../composables/useNavigati
 import { avecRaccourci } from "../composables/useRaccourcis";
 import { ouvrirPage } from "../composables/usePageWeb";
 import { installSource } from "../lib/tauri";
-import { activation, dateLongue, descripteur, libelleAvis, libelleFin, pageSteam, tonAvis } from "../lib/boutique";
+import { activation, dateLongue, descripteur, libelleAvis, libelleFin, libelleSortie, pageSteam, tonAvis } from "../lib/boutique";
 import { formatPrix } from "../lib/format";
 import { MODE_WEB } from "../lib/mode";
 import { t } from "../i18n";
@@ -61,6 +61,15 @@ const showHidden = ref(false);
 
 /** Meilleure offre = 1re offre NON exclue ET disponible (jamais une rupture de stock). */
 const best = computed(() => visiblePrices.value.find((p) => p.available !== false) ?? null);
+
+/**
+ * Sortie annoncée d'un jeu PAS ENCORE SORTI (Steam ; le comparateur ne le date pas). Sans offre,
+ * elle prend la place du meilleur prix : c'est ce qu'on veut savoir d'un jeu attendu.
+ */
+const sortieAnnoncee = computed(() => {
+  const s = product.value?.steam?.sortie;
+  return s ? libelleSortie(s) || t("boutique.accueil.carte.pasDOffre") : "";
+});
 
 /**
  * Acheter : la page du revendeur s'ouvre DANS Torii, barre de Torii
@@ -366,6 +375,32 @@ const detailOffre = (p: StorePrice) =>
               {{ isWishlisted(product.gameId) ? t("boutique.produit.dansWishlist") : t("boutique.ajouterWishlist") }}
             </button>
           </div>
+          <!-- Aucune offre (jeu pas encore sorti, le plus souvent) : la wishlist reste à portée. -->
+          <div v-else-if="product" class="best sans-offre">
+            <div class="best-top">
+              <span class="best-label">{{ sortieAnnoncee ? t("boutique.produit.pasEncoreSorti") : t("boutique.produit.aucuneOffre") }}</span>
+            </div>
+            <div v-if="sortieAnnoncee" class="best-sortie">{{ sortieAnnoncee }}</div>
+            <div class="best-was">{{ t("boutique.produit.aucuneOffreAide") }}</div>
+            <div class="achat">
+              <button
+                class="wish principal"
+                :class="{ on: isWishlisted(product.gameId) }"
+                @click="toggleWishlist({ gameId: product.gameId, title: product.title, coverUrl: product.coverUrl })"
+              >
+                <svg viewBox="0 0 24 24" :fill="isWishlisted(product.gameId) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2"><path d="M12 20s-7-4.3-7-9.3A3.7 3.7 0 0 1 12 8a3.7 3.7 0 0 1 7 2.7c0 5-7 9.3-7 9.3Z" /></svg>
+                {{ isWishlisted(product.gameId) ? t("boutique.produit.dansWishlist") : t("boutique.ajouterWishlist") }}
+              </button>
+              <button
+                class="partager"
+                :title="t('commun.partage.aideJeu')"
+                :aria-label="t('commun.partage.aideJeu')"
+                @click="partagerJeu({ appId: product.appId, titre: product.title })"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4" /></svg>
+              </button>
+            </div>
+          </div>
 
           <StoreSheetVerdict
             v-if="best && product"
@@ -554,6 +589,9 @@ const detailOffre = (p: StorePrice) =>
 .wish:hover { color: var(--text); border-color: var(--border-strong); }
 .wish.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-soft); }
 .wish svg { width: 16px; height: 16px; }
+/* Sans offre : la date de sortie à la place du prix, et la wishlist en bouton principal. */
+.best-sortie { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; color: var(--accent); margin-top: 10px; line-height: 1.15; }
+.achat .wish.principal { margin-top: 0; flex: 1; min-width: 0; padding: 12px; font-size: 14px; }
 /* Démo : au-dessus de l'achat comme sur Steam, mais en bouton secondaire — acheter reste
    l'action principale de la fiche. */
 .demo { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 16px 20px; }

@@ -4,10 +4,13 @@
  */
 
 import { cheapest, devise, estRecord, finOffre, getJson, prixGroupes } from "./itad.js";
-import { chaine, num, tableau, urlencode } from "./lib.js";
+import { chaine, entier, num, tableau, urlencode } from "./lib.js";
+import { sorties } from "./steam.js";
 
 const PAGE = 48;
 const MAX_RESULTATS = 24;
+/** Au plus autant de jeux sans offre datés par recherche : chacun coûte un `games/info`. */
+const MAX_DATES = 6;
 const MAX_SUGGESTIONS = 8;
 const MAX_OFFERTS = 8;
 
@@ -137,29 +140,76 @@ export async function search(ctx, requete) {
     .slice(0, MAX_RESULTATS);
   const ids = gardes.map((g) => chaine(g?.id)).filter((i) => i !== null);
   if (!ids.length) return [];
-  const meta = new Map(gardes.map((g) => [g?.id, g]));
+  const items = resultatsRecherche(gardes, await prixGroupes(ctx, ids), ctx.exclus);
+  await daterLesJeuxSansOffre(ctx, items);
+  return items;
+}
 
+/**
+ * Les cartes de la recherche, dans l'ordre de pertinence du comparateur, chacune avec sa
+ * meilleure offre autorisée.
+ *
+ * 🔑 Un jeu qu'AUCUNE boutique ne vend reste dans les résultats, sans prix : c'est le cas de tout
+ * jeu pas encore sorti. Le filtrer le rendait introuvable, et donc impossible à mettre en
+ * wishlist. Un jeu vendu seulement par des revendeurs masqués sort de la liste comme avant : l'y
+ * laisser en « Aucune offre » noyait la recherche.
+ */
+export function resultatsRecherche(gardes, prix, exclus) {
+  const parId = new Map(tableau(prix).map((e) => [chaine(e?.id), e]));
   const items = [];
-  for (const entree of await prixGroupes(ctx, ids)) {
-    const id = chaine(entree?.id);
-    const offre = cheapest(entree, ctx.exclus);
-    const prix = num(offre?.price?.amount);
-    if (id === null || prix === null) continue;
-    const jeu = meta.get(id);
-    items.push({
-      gameId: id,
-      title: chaine(jeu?.title) ?? "",
-      coverUrl: chaine(jeu?.assets?.boxart),
-      price: prix,
-      normalPrice: num(offre.regular?.amount) ?? prix,
-      currency: devise(offre.price),
-      savings: Math.round(num(offre.cut) ?? 0),
-      storeName: chaine(offre.shop?.name) ?? "",
-      buyUrl: chaine(offre.url) ?? "",
-      bannerUrl: null,
-      record: estRecord(offre),
-      expiry: finOffre(offre),
-    });
+  for (const jeu of gardes) {
+    const gameId = chaine(jeu?.id);
+    const title = chaine(jeu?.title);
+    if (gameId === null || title === null) continue;
+    const entree = parId.get(gameId);
+    const offre = entree ? cheapest(entree, exclus) : null;
+    const montant = num(offre?.price?.amount);
+    if (montant === null && tableau(entree?.deals).length > 0) continue; // tout chez des revendeurs masqués
+    const base = { gameId, title, coverUrl: chaine(jeu?.assets?.boxart), bannerUrl: null, sortie: null };
+    items.push(
+      montant === null
+        ? {
+            ...base,
+            price: null,
+            normalPrice: null,
+            currency: "",
+            savings: 0,
+            storeName: "",
+            buyUrl: "",
+            record: false,
+            expiry: null,
+          }
+        : {
+            ...base,
+            price: montant,
+            normalPrice: num(offre.regular?.amount) ?? montant,
+            currency: devise(offre.price),
+            savings: Math.round(num(offre.cut) ?? 0),
+            storeName: chaine(offre.shop?.name) ?? "",
+            buyUrl: chaine(offre.url) ?? "",
+            record: estRecord(offre),
+            expiry: finOffre(offre),
+          },
+    );
   }
   return items;
+}
+
+/**
+ * Donne leur sortie annoncée aux jeux sans offre qui ne sont pas encore sortis.
+ *
+ * 🔑 Le comparateur ne date pas un jeu à venir (`releaseDate` nul pour « Judas », 05/12/2026) :
+ * on lui demande seulement son appid Steam, et Steam donne la date, en un seul appel pour tous.
+ */
+async function daterLesJeuxSansOffre(ctx, items) {
+  const aDater = items.filter((it) => it.price === null).slice(0, MAX_DATES);
+  if (!aDater.length) return;
+  const appids = await Promise.all(
+    aDater.map(async (it) => entier((await getJson(ctx, `games/info/v2?id=${urlencode(it.gameId)}`))?.appid)),
+  );
+  const parAppid = await sorties(ctx, appids.filter((a) => a !== null));
+  aDater.forEach((it, i) => {
+    const sortie = appids[i] === null ? null : (parAppid.get(appids[i]) ?? null);
+    it.sortie = sortie?.comingSoon ? sortie : null;
+  });
 }

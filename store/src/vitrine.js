@@ -14,7 +14,8 @@ import { cheapest, devise, estRecord, finOffre, idsItad, prixGroupes } from "./i
 import { chaine, entier, maintenant, num, tableau } from "./lib.js";
 import { deals, giveaways } from "./offres.js";
 import {
-  EXCLUS, GET_ITEMS, QUERY, adresseAsset, chargerTags, contexteSteam, demos, steamItems, steamReponse,
+  EXCLUS, GET_ITEMS, QUERY, adresseAsset, chargerTags, contexteSteam, demos, lireSortie, steamItems,
+  steamReponse,
 } from "./steam.js";
 
 const PAR_RAYON = 12;
@@ -181,10 +182,7 @@ export function lire(item, noms, dlc = false) {
     reviewScore: nbAvis > 0 ? (entier(avis?.review_score) ?? 0) : 0,
     reviewPercent: nbAvis > 0 ? entier(avis?.percent_positive) : null,
     reviewCount: nbAvis,
-    releaseDate: Number.isInteger(sortie?.steam_release_date) ? sortie.steam_release_date : null,
-    releaseDisplay: chaine(sortie?.coming_soon_display) ?? "date_full",
-    releaseText: chaine(sortie?.custom_release_date_message),
-    comingSoon: sortie?.is_coming_soon === true,
+    ...lireSortie(sortie),
     isFree: item.is_free === true,
     hasDemo: demos(item).length > 0,
     price: null,

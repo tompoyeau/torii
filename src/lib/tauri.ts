@@ -1,4 +1,4 @@
-import type { Friend, FriendsCommon, Game, GameDto, GameMeta, GameSheet, TargetInspection, LibraryIndex, LibrarySnapshot, OwnedGameSheet, Settings, SocialPrefs, SteamAchievements, SteamProfile, StoreExtras, StoreGame, StoreHome, StoreItem, StoreBrowse, StoreBrowseSort, StoreShelfItem, StoreShelfKind, StoreSuggestion, StoreTag, SyncResult, ToriiAccount, ToriiBlocked, ToriiCircle, ToriiDevice, ToriiPerson, ToriiSignIn, WishlistItem } from "../types";
+import type { Friend, FriendsCommon, Game, GameDto, GameMeta, GameSheet, TargetInspection, LibraryIndex, LibrarySnapshot, OwnedGameSheet, Settings, SocialPrefs, SteamAchievements, SteamProfile, StoreExtras, StoreGame, StoreHome, StoreItem, StoreGridItem, StoreBrowse, StoreBrowseSort, StoreShelfItem, StoreShelfKind, StoreSuggestion, StoreTag, SyncResult, ToriiAccount, ToriiBlocked, ToriiCircle, ToriiDevice, ToriiPerson, ToriiSignIn, WishlistItem } from "../types";
 import { avatarFictif } from "./covers";
 import { MODE_WEB } from "./mode";
 import { commandeConnue, commandeWeb } from "./web";
@@ -932,9 +932,9 @@ export async function storeGameExtras(appId: number, dlc: number[], tags: number
   return await call<StoreExtras | null>("store_game_extras", { appId, dlc, tags }, null);
 }
 
-/** Boutique — recherche de jeux par titre. Renvoie `null` hors Tauri. */
-export async function storeSearch(query: string): Promise<StoreItem[] | null> {
-  return await call<StoreItem[] | null>("store_search", { query }, null);
+/** Boutique — recherche de jeux par titre, jeux sans offre compris (prix `null`). Renvoie `null` hors Tauri. */
+export async function storeSearch(query: string): Promise<StoreGridItem[] | null> {
+  return await call<StoreGridItem[] | null>("store_search", { query }, null);
 }
 
 /** Boutique — suggestions d'autocomplétion (léger). `null` hors Tauri. */

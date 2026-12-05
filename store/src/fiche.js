@@ -10,7 +10,7 @@
  */
 
 import { chaine, entier, tableau } from "./lib.js";
-import { EXCLUS, GET_ITEMS, contexteSteam, chargerTags, demos, steamItems } from "./steam.js";
+import { EXCLUS, GET_ITEMS, contexteSteam, chargerTags, demos, lireSortie, steamItems } from "./steam.js";
 
 const IMAGES = "https://shared.akamai.steamstatic.com/store_item_assets/";
 const VIDEOS = "https://video.akamai.steamstatic.com/store_trailers/";
@@ -363,10 +363,14 @@ export const ficheVide = () => ({
   description: [],
   demos: [],
   jeuComplet: null,
+  /** Sortie annoncée, pour un jeu PAS ENCORE SORTI seulement (le comparateur ne le date pas). */
+  sortie: null,
 });
 
 export function lireItem(f, item, noms) {
   f.demos = demos(item);
+  const sortie = lireSortie(item?.release);
+  f.sortie = sortie.comingSoon ? sortie : null;
   const avis = item?.reviews?.summary_filtered;
   f.reviewCount = entier(avis?.review_count) ?? 0;
   if (f.reviewCount > 0) {
@@ -454,6 +458,7 @@ export async function ficheSteam(ctx, appid, details) {
         include_supported_languages: true,
         include_reviews: true,
         include_tag_count: 12,
+        include_release: true,
       },
     }),
     details,

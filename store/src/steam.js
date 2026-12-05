@@ -47,6 +47,30 @@ export async function steamItems(ctx, url, entree) {
 export const contexteSteam = (ctx) => ({ language: ctx.steamLangue, country_code: ctx.region });
 
 /**
+ * La sortie d'un jeu selon Steam (bloc `release` de `GetItems`), à la précision que l'éditeur
+ * a donnée. Mêmes champs que les cartes des rayons : l'interface les lit avec `libelleSortie`.
+ */
+export function lireSortie(sortie) {
+  return {
+    releaseDate: Number.isInteger(sortie?.steam_release_date) ? sortie.steam_release_date : null,
+    releaseDisplay: chaine(sortie?.coming_soon_display) ?? "date_full",
+    releaseText: chaine(sortie?.custom_release_date_message),
+    comingSoon: sortie?.is_coming_soon === true,
+  };
+}
+
+/** La sortie de plusieurs jeux en un seul appel (rien d'autre n'est demandé). Appid → sortie. */
+export async function sorties(ctx, appids) {
+  if (!appids.length) return new Map();
+  const items = await steamItems(ctx, GET_ITEMS, {
+    ids: appids.map((appid) => ({ appid })),
+    context: contexteSteam(ctx),
+    data_request: { include_release: true },
+  });
+  return new Map(tableau(items).map((i) => [entier(i?.appid), lireSortie(i?.release)]));
+}
+
+/**
  * La fiche `appdetails` d'un jeu : `data`, ou `null`.
  *
  * ⚠️ Steam peut répondre sous un AUTRE identifiant que celui demandé : quand il a regroupé

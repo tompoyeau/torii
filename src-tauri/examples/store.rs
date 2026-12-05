@@ -11,7 +11,7 @@ fn main() {
     for it in items.iter().take(6) {
         println!(
             "  {:<34} {:>6.2}€ (-{:>2}%) {:<18} {}",
-            trunc(&it.title, 34), it.price, it.savings, it.store_name, if it.cover_url.is_some() { "[jaquette]" } else { "" }
+            trunc(&it.title, 34), it.price.unwrap_or(f64::NAN), it.savings, it.store_name, if it.cover_url.is_some() { "[jaquette]" } else { "" }
         );
     }
 
@@ -19,7 +19,7 @@ fn main() {
     let res = torii_lib::metadata::store::search("witcher", &Default::default());
     println!("{} résultats\n", res.len());
     for it in res.iter().take(6) {
-        println!("  {:<40} {:>6.2}€  id={}", trunc(&it.title, 40), it.price, it.game_id);
+        println!("  {:<40} {:>6.2}€  id={}", trunc(&it.title, 40), it.price.unwrap_or(f64::NAN), it.game_id);
     }
 
     if let Some(first) = res.first() {

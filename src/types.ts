@@ -230,6 +230,31 @@ export interface StoreItem {
   expiry?: string | null;
 }
 
+/**
+ * Une carte de la grille « Toutes les offres » : une offre, ou un résultat de recherche.
+ *
+ * 🔑 La recherche garde les jeux SANS OFFRE (prix `null`) : c'est le cas de tout jeu pas encore
+ * sorti, qu'on doit pouvoir trouver pour le mettre en wishlist. Les autres listes (vitrine,
+ * jeux offerts) n'en contiennent jamais, d'où `StoreItem` à part.
+ */
+export type StoreGridItem = Omit<StoreItem, "price" | "normalPrice"> & {
+  price: number | null;
+  normalPrice: number | null;
+  /** Sortie annoncée d'un jeu sans offre PAS ENCORE SORTI (recherche seulement). */
+  sortie?: Sortie | null;
+};
+
+/** La sortie d'un jeu selon Steam, à la précision que l'éditeur a donnée. */
+export interface Sortie {
+  /** Date de sortie, Unix en secondes. */
+  releaseDate?: number | null;
+  /** Précision de la date : `date_full`, `date_month`, `date_quarter`, `date_year`, `text_comingsoon`. */
+  releaseDisplay: string;
+  /** Texte libre de l'éditeur (« Prochainement »), déjà traduit par Steam. */
+  releaseText?: string | null;
+  comingSoon: boolean;
+}
+
 /** Rayons de l'accueil chargés à la demande (`store_shelf`). */
 export type StoreShelfKind = "topSellers" | "newReleases" | "upcoming" | "genre" | "freeToPlay";
 
@@ -391,6 +416,8 @@ export interface StoreSteamSheet {
   demos: number[];
   /** Pour une démo : le jeu complet qu'elle fait essayer. */
   jeuComplet?: { appId: number; titre: string } | null;
+  /** Sortie annoncée, pour un jeu PAS ENCORE SORTI seulement (le comparateur ne le date pas). */
+  sortie?: Sortie | null;
 }
 
 /** Une annonce officielle de l'éditeur sur Steam (`metadata/possede.rs`). */

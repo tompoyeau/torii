@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { cheapest, getJson, idsItad, prixGroupes } from "../src/itad.js";
-import { appliquerOffre, deals, itemDepuisDeal, lireCadeaux, search, suggest, triItad } from "../src/offres.js";
+import { appliquerOffre, deals, itemDepuisDeal, lireCadeaux, resultatsRecherche, search, suggest, triItad } from "../src/offres.js";
 import { num, urlencode } from "../src/lib.js";
 import { contexte, installerReseau, repartirDeZero, reponseJson } from "./outils.js";
 
@@ -216,14 +216,27 @@ test("sans revendeur masqué, la vitrine ne fait qu'un appel", async () => {
   assert.ok(appels[0].url.endsWith("deals/v2?country=FR&offset=96&limit=48&sort=-cut"));
 });
 
-test("la recherche écarte les DLC et ne rend que les jeux en vente", async () => {
-  const { proxy } = installerReseau((url) => {
+test("la recherche écarte les DLC et garde, sans prix et datés, les jeux pas encore sortis", async () => {
+  const { appels, proxy } = installerReseau((url) => {
     if (url.includes("games/search")) {
       return reponseJson([
         { id: "a", title: "Hollow Knight", type: "game", assets: { boxart: "https://x/a.jpg" } },
         { id: "b", title: "Hollow Knight OST", type: "dlc" },
         { id: "c", title: "Hollow Knight: Silksong", type: "game" },
+        { id: "d", title: "Hollow Knight Retiré", type: "game" },
       ]);
+    }
+    if (url.includes("games/info/v2?id=c")) return reponseJson({ appid: 1030300 });
+    if (url.includes("games/info/v2?id=d")) return reponseJson({ appid: 42 });
+    if (url.includes("GetItems")) {
+      return reponseJson({
+        response: {
+          store_items: [
+            { appid: 1030300, release: { is_coming_soon: true, steam_release_date: 1798761600, coming_soon_display: "date_year" } },
+            { appid: 42, release: { steam_release_date: 1500000000 } },
+          ],
+        },
+      });
     }
     return reponseJson([
       { id: "a", deals: [{ shop: { name: "GOG" }, price: { amount: 7, currency: "EUR" }, regular: { amount: 15 }, cut: 53, url: "https://gog" }] },
@@ -231,8 +244,21 @@ test("la recherche écarte les DLC et ne rend que les jeux en vente", async () =
     ]);
   });
   const r = await search(contexte({ env: { PROXY: proxy } }), "  hollow knight ");
-  assert.equal(r.length, 1);
-  assert.deepEqual([r[0].gameId, r[0].title, r[0].coverUrl, r[0].price, r[0].currency], ["a", "Hollow Knight", "https://x/a.jpg", 7, "EUR"]);
+  assert.deepEqual(r.map((i) => [i.gameId, i.price]), [["a", 7], ["c", null], ["d", null]]);
+  assert.deepEqual([r[0].title, r[0].coverUrl, r[0].currency, r[0].sortie], ["Hollow Knight", "https://x/a.jpg", "EUR", null]);
+  assert.deepEqual(r[1].sortie, { releaseDate: 1798761600, releaseDisplay: "date_year", releaseText: null, comingSoon: true });
+  // Sorti mais sans offre (retiré de la vente) : pas de date « à venir ».
+  assert.equal(r[2].sortie, null);
+  // Un seul appel à Steam pour tous les jeux à dater, et jamais pour un jeu qui a un prix.
+  assert.equal(appels.filter((a) => a.url.includes("GetItems")).length, 1);
+  assert.ok(!appels.some((a) => a.url.includes("games/info/v2?id=a")));
+});
+
+test("un jeu vendu seulement par des revendeurs masqués reste hors de la recherche", () => {
+  const gardes = [{ id: "a", title: "A" }, { id: "b", title: "B" }];
+  const prix = [{ id: "a", deals: [{ shop: { name: "JoyBuggy" }, price: { amount: 2 } }] }, { id: "b", deals: [] }];
+  const r = resultatsRecherche(gardes, prix, new Set(["JoyBuggy"]));
+  assert.deepEqual(r.map((i) => [i.gameId, i.price]), [["b", null]]);
 });
 
 test("l'autocomplétion ne demande aucun prix, et rien sous deux caractères", async () => {

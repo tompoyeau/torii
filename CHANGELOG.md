@@ -5,6 +5,9 @@ Les notes de chaque version sont extraites automatiquement par la CI (section
 Ajoute une section en tête avant de tagger une nouvelle version — **et sa traduction
 dans `CHANGELOG.en.md`**, qui alimente la page anglaise des notes de version.
 
+## 0.31.1
+- **Les jeux pas encore sortis dans la Boutique.** La recherche les écartait faute de prix, et leur fiche n'avait pas de bouton wishlist : impossible de les y ajouter. Ils apparaissent maintenant avec leur date de sortie annoncée (« Sortie : 2027 », « Prochainement »…) à la place du prix, et la fiche garde « Ajouter à la wishlist ».
+
 ## 0.31.0
 - **Tes jeux Steam reviennent pour de bon.** Steam a encore changé une de ses pages début décembre : la bibliothèque repassait en « App 2567870 », sans les jeux de la famille ni le temps de jeu, et les jeux de tes amis ne se mettaient plus à jour. Torii ne dépend plus de cette page. Rien à faire de ton côté : pas besoin de reconnecter Steam.
 - **Une désinstallation propre.** En désinstallant Torii, une question te propose d'effacer aussi tes données de ce PC (comptes de launchers connectés, réglages, favoris, caches). Le désinstalleur parle maintenant français, et rien n'est effacé pendant une mise à jour.

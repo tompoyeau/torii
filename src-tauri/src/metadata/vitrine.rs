@@ -65,6 +65,45 @@ const ITAD_WORKERS: usize = 8;
 
 // --- Ce que reçoit l'interface -------------------------------------------------
 
+/// La sortie d'un jeu selon Steam, à la précision que l'éditeur a donnée. Mêmes champs
+/// que dans `ShelfItem` : l'interface les lit avec le même `libelleSortie`.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Sortie {
+    /// Date de sortie (Unix, secondes), si Steam en donne une.
+    pub release_date: Option<i64>,
+    /// Précision : `date_full`, `date_month`, `date_quarter`, `date_year`, ou
+    /// `text_comingsoon` (pas de date, voir `release_text`).
+    pub release_display: String,
+    /// Texte libre de l'éditeur (« Prochainement »), déjà dans la langue demandée.
+    pub release_text: Option<String>,
+    pub coming_soon: bool,
+}
+
+/// Lit le bloc `release` d'un jeu de `GetItems` (demandé avec `include_release`).
+pub(super) fn lire_sortie(sortie: &Value) -> Sortie {
+    Sortie {
+        release_date: sortie["steam_release_date"].as_i64(),
+        release_display: sortie["coming_soon_display"].as_str().unwrap_or("date_full").to_string(),
+        release_text: sortie["custom_release_date_message"].as_str().map(String::from),
+        coming_soon: sortie["is_coming_soon"].as_bool().unwrap_or(false),
+    }
+}
+
+/// La sortie de plusieurs jeux en un seul appel à Steam (rien d'autre n'est demandé).
+pub(super) fn sorties(appids: &[u64]) -> HashMap<u64, Sortie> {
+    if appids.is_empty() {
+        return HashMap::new();
+    }
+    let ids: Vec<Value> = appids.iter().map(|a| json!({ "appid": a })).collect();
+    let entree = json!({ "ids": ids, "context": contexte(), "data_request": { "include_release": true } });
+    steam(GET_ITEMS, &entree)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|i| Some((i["appid"].as_u64()?, lire_sortie(&i["release"]))))
+        .collect()
+}
+
 /// Un jeu d'un rayon : la fiche Steam (visuels, tags, avis, sortie) et la meilleure
 /// offre toutes boutiques.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -426,7 +465,7 @@ fn lire(item: &Value, noms: &HashMap<u64, String>, dlc: bool) -> Option<ShelfIte
     let assets = &item["assets"];
     let asset = |cles: &[&str]| super::steam_art::adresse_asset(assets, cles);
     let avis = &item["reviews"]["summary_filtered"];
-    let sortie = &item["release"];
+    let sortie = lire_sortie(&item["release"]);
     let tags = item["tags"]
         .as_array()
         .map(|t| {
@@ -458,10 +497,10 @@ fn lire(item: &Value, noms: &HashMap<u64, String>, dlc: bool) -> Option<ShelfIte
             .flatten()
             .map(|p| p as u32),
         review_count: nb_avis,
-        release_date: sortie["steam_release_date"].as_i64(),
-        release_display: sortie["coming_soon_display"].as_str().unwrap_or("date_full").to_string(),
-        release_text: sortie["custom_release_date_message"].as_str().map(String::from),
-        coming_soon: sortie["is_coming_soon"].as_bool().unwrap_or(false),
+        release_date: sortie.release_date,
+        release_display: sortie.release_display,
+        release_text: sortie.release_text,
+        coming_soon: sortie.coming_soon,
         is_free: item["is_free"].as_bool().unwrap_or(false),
         has_demo: !super::fiche::demos(item).is_empty(),
         ..Default::default()

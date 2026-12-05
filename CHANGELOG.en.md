@@ -5,6 +5,9 @@ English release notes page (`npm run build:notes` → `site/en/release-notes/`).
 Add each new version here at the same time as in `CHANGELOG.md`, with the same
 `## X.Y.Z` heading. UI labels quoted in a note must match the English app.
 
+## 0.31.1
+- **Upcoming games in the Store.** Search left them out because they had no price, and their product page had no wishlist button, so there was no way to add them. They now show up with their announced release date (“Expected: 2027”, “Coming soon”…) instead of a price, and the product page keeps “Add to wishlist”.
+
 ## 0.31.0
 - **Your Steam games are back for good.** Steam changed another of its pages in early December: your library went back to “App 2567870”, without your family's games or your playtime, and your friends' games stopped updating. Torii no longer depends on that page. Nothing to do on your side: no need to reconnect Steam.
 - **A clean uninstall.** When you uninstall Torii, a question offers to also erase your data from this PC (connected launcher accounts, settings, favorites, caches). The uninstaller now speaks French too, and nothing is erased during an update.

@@ -37,7 +37,7 @@ fn main() {
     accueil.top_sellers.iter().for_each(|j| println!("{}", ligne(j)));
     println!("\nPROMOS DU MOMENT ({})", accueil.deals.len());
     for d in accueil.deals.iter().take(6) {
-        println!("  {:<40} {:.2} (-{}%) {} {}", d.title, d.price, d.savings, d.store_name, d.expiry.as_deref().unwrap_or(""));
+        println!("  {:<40} {:.2} (-{}%) {} {}", d.title, d.price.unwrap_or(f64::NAN), d.savings, d.store_name, d.expiry.as_deref().unwrap_or(""));
     }
     println!("\nOFFERTS ({})", accueil.giveaways.len());
     for d in &accueil.giveaways {

@@ -70,6 +70,9 @@ pub struct FicheSteam {
     pub demos: Vec<u64>,
     /// Pour une démo : le jeu complet qu'elle fait essayer.
     pub jeu_complet: Option<JeuComplet>,
+    /// Sortie annoncée, pour un jeu PAS ENCORE SORTI seulement : le comparateur n'a pas de
+    /// date pour eux (`releaseDate` nul), Steam si.
+    pub sortie: Option<super::vitrine::Sortie>,
 }
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
@@ -197,6 +200,7 @@ fn get_items(appid: u64) -> Option<Value> {
             "include_supported_languages": true,
             "include_reviews": true,
             "include_tag_count": 12,
+            "include_release": true,
         },
     });
     let racine: Value = ureq::get(GET_ITEMS)
@@ -231,6 +235,7 @@ const TAGS_ECARTES: [u64; 11] = [6650, 12095, 4345, 4667, 113, 4182, 3859, 1756,
 
 fn lire_item(f: &mut FicheSteam, item: &Value, noms: &HashMap<u64, String>) {
     f.demos = demos(item);
+    f.sortie = Some(super::vitrine::lire_sortie(&item["release"])).filter(|s| s.coming_soon);
     let avis = &item["reviews"]["summary_filtered"];
     f.review_count = avis["review_count"].as_u64().unwrap_or(0) as u32;
     if f.review_count > 0 {

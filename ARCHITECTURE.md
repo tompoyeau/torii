@@ -1946,6 +1946,16 @@ attendus), jeux offerts, rayons par genre, free-to-play, puis la grille « Toute
 offres » d'avant (tris, « Au hasard », « Charger plus »). La recherche remplace le tout
 par la grille de résultats, comme avant.
 
+- 🔑 **La recherche garde les jeux qu'aucune boutique ne vend** (prix `null`,
+  `StoreGridItem` côté interface) : c'est le cas de tout jeu pas encore sorti, qu'il faut
+  pouvoir trouver pour le mettre en wishlist. Un jeu vendu seulement par des revendeurs
+  masqués, lui, reste écarté (sinon des dizaines de « Aucune offre » noient les résultats).
+  ITAD ne date pas un jeu à venir (`releaseDate` nul) : pour les 6 premiers jeux sans
+  offre, `games/info/v2` donne l'appid, puis un seul `GetItems` (`include_release`) donne
+  la sortie annoncée (`vitrine::sorties`), affichée à la place du prix. La fiche fait
+  pareil (`FicheSteam.sortie`, jeux à venir seulement) et garde le bouton wishlist sans
+  offre. Mêmes règles côté web (`store/src/offres.js`).
+
 - 🔑 **Steam choisit les jeux, ITAD donne le prix.** Le comparateur ne sait pas ce qui se
   vend ni ce qui sort ; Steam ne connaît que son propre prix. Chaque rayon Steam passe
   donc par `ids_itad` (appid → id ITAD) puis un `games/prices/v3` groupé, et la meilleure

@@ -1,5 +1,5 @@
 import { etiquetteIntl, t, type Cle } from "../i18n";
-import type { StoreShelfItem } from "../types";
+import type { Sortie } from "../types";
 
 /**
  * Libellés des cartes de la Boutique : avis Steam, dates de sortie, fin d'une offre.
@@ -35,7 +35,7 @@ function jourMois(d: Date): string {
  * Sortie d'un jeu, à la précision que l'éditeur a donnée à Steam : un jour, un mois,
  * un trimestre, une année — ou un texte libre (« Prochainement »).
  */
-export function libelleSortie(jeu: StoreShelfItem): string {
+export function libelleSortie(jeu: Sortie): string {
   const d = jeu.releaseDate ? new Date(jeu.releaseDate * 1000) : null;
   if (!jeu.comingSoon) return d ? t("boutique.accueil.carte.sortiLe", { date: jourMois(d) }) : "";
   if (!d || jeu.releaseDisplay.startsWith("text")) return jeu.releaseText ?? "";

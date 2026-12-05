@@ -51,9 +51,13 @@ pub struct StoreItem {
     /// Jaquette (ITAD boxart) si disponible, sinon le front met un dégradé.
     pub cover_url: Option<String>,
     /// Prix actuel le plus bas, dans la devise `currency`.
-    pub price: f64,
+    ///
+    /// `None` : aucune boutique ne vend le jeu (pas encore sorti, le plus souvent). Seule
+    /// la recherche en renvoie : un jeu qu'on cherche doit apparaître, ne serait-ce que pour
+    /// l'ajouter à sa wishlist.
+    pub price: Option<f64>,
     /// Prix normal (hors promo) ; == price si inconnu.
-    pub normal_price: f64,
+    pub normal_price: Option<f64>,
     /// Devise des montants ci-dessus (`EUR`, `USD`…), telle que renvoyée avec eux.
     ///
     /// 🔑 Lue dans la réponse, jamais supposée : c'est le pays interrogé qui la décide
@@ -76,6 +80,9 @@ pub struct StoreItem {
     pub record: bool,
     /// Fin annoncée de l'offre (ISO 8601), si le vendeur la donne.
     pub expiry: Option<String>,
+    /// Sortie annoncée d'un jeu sans offre qui n'est PAS ENCORE SORTI (recherche seulement) :
+    /// la carte la montre à la place du prix.
+    pub sortie: Option<super::vitrine::Sortie>,
 }
 
 /// Suggestion d'autocomplétion (recherche instantanée, sans prix → rapide).
@@ -290,8 +297,8 @@ fn apply_deal(item: &mut StoreItem, deal: &Value) -> bool {
     let Some(price) = num(&deal["price"]["amount"]) else {
         return false;
     };
-    item.price = price;
-    item.normal_price = num(&deal["regular"]["amount"]).unwrap_or(price);
+    item.price = Some(price);
+    item.normal_price = Some(num(&deal["regular"]["amount"]).unwrap_or(price));
     item.currency = devise(&deal["price"]);
     item.savings = num(&deal["cut"]).unwrap_or(0.0).round() as u32;
     item.store_name = shop_of(deal).to_string();
@@ -322,8 +329,8 @@ fn item_from_deal(it: &Value) -> Option<StoreItem> {
         game_id: it["id"].as_str()?.to_string(),
         title: it["title"].as_str()?.to_string(),
         cover_url: it["assets"]["boxart"].as_str().map(String::from),
-        price,
-        normal_price: regular,
+        price: Some(price),
+        normal_price: Some(regular),
         currency: devise(&deal["price"]),
         savings: num(&deal["cut"]).unwrap_or(0.0).round() as u32,
         store_name: deal["shop"]["name"].as_str().unwrap_or_default().to_string(),
@@ -331,6 +338,7 @@ fn item_from_deal(it: &Value) -> Option<StoreItem> {
         banner_url: it["assets"]["banner600"].as_str().map(String::from),
         record: est_record(deal),
         expiry: fin_offre(deal),
+        sortie: None,
     })
 }
 
@@ -384,7 +392,11 @@ fn lire_cadeaux(list: &[Value], excluded: &HashSet<String>) -> Vec<StoreItem> {
     list.iter()
         .filter(|it| it["type"].as_str() == Some("game"))
         .filter_map(item_from_deal)
-        .filter(|it| it.price == 0.0 && it.normal_price > 0.0 && !excluded.contains(&it.store_name))
+        .filter(|it| {
+            it.price == Some(0.0)
+                && it.normal_price.is_some_and(|p| p > 0.0)
+                && !excluded.contains(&it.store_name)
+        })
         .take(8)
         .collect()
 }
@@ -477,46 +489,83 @@ pub fn search(query: &str, excluded: &HashSet<String>) -> Vec<StoreItem> {
     if ids.is_empty() {
         return Vec::new();
     }
-    // Titre + jaquette (boxart) par id, depuis les résultats de recherche.
-    let meta: std::collections::HashMap<String, (String, Option<String>)> = kept
-        .iter()
-        .filter_map(|g| {
-            Some((
-                g["id"].as_str()?.to_string(),
-                (
-                    g["title"].as_str()?.to_string(),
-                    g["assets"]["boxart"].as_str().map(String::from),
-                ),
-            ))
-        })
-        .collect();
-
     // Prix courants (meilleure offre par jeu) en un seul appel.
     let prices = post_json(&chemin_prix(), &json!(ids))
         .and_then(|v| v.as_array().cloned())
         .unwrap_or_default();
+    let mut items = resultats_recherche(&kept, &prices, excluded);
+    dater_les_jeux_sans_offre(&mut items);
+    items
+}
 
-    prices
-        .iter()
-        .filter_map(|entry| {
-            let id = entry["id"].as_str()?.to_string();
-            let best = cheapest(entry, excluded)?;
-            let price = num(&best["price"]["amount"])?;
-            let (title, cover_url) = meta.get(&id).cloned().unwrap_or_default();
-            Some(StoreItem {
-                title,
-                game_id: id,
-                cover_url,
-                price,
-                normal_price: num(&best["regular"]["amount"]).unwrap_or(price),
-                currency: devise(&best["price"]),
-                savings: num(&best["cut"]).unwrap_or(0.0).round() as u32,
-                store_name: best["shop"]["name"].as_str().unwrap_or_default().to_string(),
-                buy_url: best["url"].as_str().unwrap_or_default().to_string(),
-                record: est_record(best),
-                expiry: fin_offre(best),
-                ..Default::default()
+/// Au plus autant de jeux sans offre datés par recherche : chacun coûte un appel au
+/// comparateur (`games/info`, gardé 5 min par le proxy).
+const MAX_DATES: usize = 6;
+
+/// Donne leur sortie annoncée aux jeux sans offre qui ne sont pas encore sortis.
+///
+/// 🔑 Le comparateur ne date pas un jeu à venir (`releaseDate` nul pour « Judas »,
+/// 05/12/2026) : on lui demande seulement son appid Steam, et Steam donne la date, en un
+/// seul appel pour tous.
+fn dater_les_jeux_sans_offre(items: &mut [StoreItem]) {
+    let a_dater: Vec<usize> = (0..items.len()).filter(|&i| items[i].price.is_none()).take(MAX_DATES).collect();
+    if a_dater.is_empty() {
+        return;
+    }
+    let appids: Vec<Option<u64>> = std::thread::scope(|s| {
+        let fils: Vec<_> = a_dater
+            .iter()
+            .map(|&i| {
+                let id = items[i].game_id.clone();
+                s.spawn(move || steam_appid_for(&id))
             })
+            .collect();
+        fils.into_iter().map(|f| f.join().ok().flatten()).collect()
+    });
+    let connus: Vec<u64> = appids.iter().flatten().copied().collect();
+    let sorties = super::vitrine::sorties(&connus);
+    for (&i, appid) in a_dater.iter().zip(appids) {
+        items[i].sortie = appid.and_then(|a| sorties.get(&a)).filter(|s| s.coming_soon).cloned();
+    }
+}
+
+/// Les cartes de la recherche, dans l'ordre de pertinence du comparateur, chacune avec sa
+/// meilleure offre autorisée.
+///
+/// 🔑 Un jeu qu'AUCUNE boutique ne vend reste dans les résultats, sans prix : c'est le cas de
+/// tout jeu pas encore sorti. Le filtrer le rendait introuvable, et donc impossible à mettre
+/// en wishlist. Un jeu vendu seulement par des revendeurs masqués, lui, sort de la liste
+/// comme avant : l'y laisser en « Aucune offre » noyait la recherche (essai « judas » : 7
+/// livres numériques sur 9 résultats).
+fn resultats_recherche(
+    kept: &[&Value],
+    prices: &[Value],
+    excluded: &HashSet<String>,
+) -> Vec<StoreItem> {
+    let par_id: std::collections::HashMap<&str, &Value> = prices
+        .iter()
+        .filter_map(|e| Some((e["id"].as_str()?, e)))
+        .collect();
+    kept.iter()
+        .filter_map(|g| {
+            let id = g["id"].as_str()?;
+            let mut item = StoreItem {
+                game_id: id.to_string(),
+                title: g["title"].as_str()?.to_string(),
+                cover_url: g["assets"]["boxart"].as_str().map(String::from),
+                ..Default::default()
+            };
+            let entree = par_id.get(id);
+            match entree.and_then(|e| cheapest(e, excluded)) {
+                Some(best) => {
+                    apply_deal(&mut item, best);
+                }
+                None if entree.is_some_and(|e| e["deals"].as_array().is_some_and(|d| !d.is_empty())) => {
+                    return None; // des offres, mais toutes chez des revendeurs masqués
+                }
+                None => {}
+            }
+            Some(item)
         })
         .collect()
 }
@@ -986,8 +1035,8 @@ mod tests {
         assert_eq!(s.game_id, "018d9…uuid");
         assert_eq!(s.title, "Elden Ring");
         assert_eq!(s.cover_url.as_deref(), Some("https://x/box.jpg"));
-        assert_eq!(s.price, 31.99);
-        assert_eq!(s.normal_price, 59.99);
+        assert_eq!(s.price, Some(31.99));
+        assert_eq!(s.normal_price, Some(59.99));
         assert_eq!(s.savings, 47);
         assert_eq!(s.store_name, "Steam");
         assert!(s.buy_url.contains("steampowered"));
@@ -1046,17 +1095,44 @@ mod tests {
         let excluded: HashSet<String> = ["JoyBuggy".to_string()].into_iter().collect();
         let mut item = StoreItem {
             store_name: "JoyBuggy".into(),
-            price: 9.99,
-            normal_price: 39.99,
+            price: Some(9.99),
+            normal_price: Some(39.99),
             savings: 75,
             buy_url: "https://joy/1".into(),
             ..Default::default()
         };
         assert!(apply_deal(&mut item, cheapest(&entry, &excluded).unwrap()));
         assert_eq!(item.store_name, "Fanatical");
-        assert_eq!(item.price, 12.49);
+        assert_eq!(item.price, Some(12.49));
         assert_eq!(item.savings, 69);
         assert_eq!(item.buy_url, "https://fana/1");
+    }
+
+    /// Un jeu pas encore sorti n'a aucune offre : il reste dans la recherche, sans prix, à
+    /// sa place (« Judas », 05/12/2026 : trouvé par `search`, absent de `prices`).
+    #[test]
+    fn recherche_garde_les_jeux_sans_offre() {
+        let trouves: Vec<Value> = serde_json::from_str(
+            r#"[{"id":"a","type":"game","title":"Judas","assets":{"boxart":"https://x/j.jpg"}},
+                {"id":"b","type":"game","title":"Judas Remastered","assets":{}}]"#,
+        )
+        .unwrap();
+        let kept: Vec<&Value> = trouves.iter().collect();
+        let mut b = prices_entry();
+        b["id"] = json!("b");
+        let items = resultats_recherche(&kept, &[b], &HashSet::new());
+        assert_eq!(items.iter().map(|i| i.game_id.as_str()).collect::<Vec<_>>(), vec!["a", "b"]);
+        assert_eq!(items[0].price, None);
+        assert_eq!(items[0].title, "Judas");
+        assert_eq!(items[0].cover_url.as_deref(), Some("https://x/j.jpg"));
+        assert!(items[1].price.is_some());
+
+        // Vendu seulement par des revendeurs masqués : écarté, comme avant.
+        let tous: HashSet<String> = ["JoyBuggy", "Fanatical", "Steam", "GOG"].iter().map(|s| s.to_string()).collect();
+        let mut b = prices_entry();
+        b["id"] = json!("b");
+        let items = resultats_recherche(&kept, &[b], &tous);
+        assert_eq!(items.iter().map(|i| i.game_id.as_str()).collect::<Vec<_>>(), vec!["a"]);
     }
 
     /// Tête réelle de `deals/v2?sort=price` (22/10/2026, raccourcie) : seuls les JEUX à
