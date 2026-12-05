@@ -5,6 +5,11 @@ English release notes page (`npm run build:notes` → `site/en/release-notes/`).
 Add each new version here at the same time as in `CHANGELOG.md`, with the same
 `## X.Y.Z` heading. UI labels quoted in a note must match the English app.
 
+## 0.30.2
+- **Your Steam games are back for good.** Steam changed another of its pages in early December: your library went back to “App 2567870”, without your family's games or your playtime, and your friends' games stopped updating. Torii no longer depends on that page. Nothing to do on your side: no need to reconnect Steam.
+- **A clean uninstall.** When you uninstall Torii, a question offers to also erase your data from this PC (connected launcher accounts, settings, favorites, caches). The uninstaller now speaks French too, and nothing is erased during an update.
+- **A single installer.** Torii is no longer published as an .msi, whose uninstaller left everything behind. If you installed it with the .msi, the update switches to the regular installer and removes the old version (Windows may ask for your permission).
+
 ## 0.30.1
 - **Your Steam games are back, with their names.** Steam changed one of its pages in late November: your Steam library could vanish, then come back as “App 2567870” instead of the real titles. Torii now reads your library another way, and gets it back on its own in most cases.
 - **If Steam games are still missing**, disconnect and reconnect your Steam account in Settings › Accounts & launchers: sign-in has been fixed too, and keeps your session for months.

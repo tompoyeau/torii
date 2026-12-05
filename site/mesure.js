@@ -22,7 +22,6 @@
   const langue = document.documentElement.lang === "en" ? "en" : "fr";
 
   function evenement(lien) {
-    if (lien.matches("#lien-msi")) return ["Téléchargement", { fichier: "msi" }];
     if (lien.matches("#telecharger, #telecharger-bas")) return ["Téléchargement", { fichier: "exe", bouton: lien.id }];
     const url = new URL(lien.href, location.href);
     if (url.host === location.host && url.pathname.startsWith("/demo/")) return ["Démo ouverte"];

@@ -5,6 +5,11 @@ Les notes de chaque version sont extraites automatiquement par la CI (section
 Ajoute une section en tête avant de tagger une nouvelle version — **et sa traduction
 dans `CHANGELOG.en.md`**, qui alimente la page anglaise des notes de version.
 
+## 0.30.2
+- **Tes jeux Steam reviennent pour de bon.** Steam a encore changé une de ses pages début décembre : la bibliothèque repassait en « App 2567870 », sans les jeux de la famille ni le temps de jeu, et les jeux de tes amis ne se mettaient plus à jour. Torii ne dépend plus de cette page. Rien à faire de ton côté : pas besoin de reconnecter Steam.
+- **Une désinstallation propre.** En désinstallant Torii, une question te propose d'effacer aussi tes données de ce PC (comptes de launchers connectés, réglages, favoris, caches). Le désinstalleur parle maintenant français, et rien n'est effacé pendant une mise à jour.
+- **Un seul installeur.** Torii ne se publie plus en .msi, dont le désinstalleur laissait tout derrière lui. Si tu l'avais installé avec le .msi, la mise à jour passe sur l'installeur normal et retire l'ancienne version (Windows peut te demander ton autorisation).
+
 ## 0.30.1
 - **Tes jeux Steam reviennent, avec leur nom.** Steam a changé une de ses pages fin novembre : la bibliothèque Steam pouvait disparaître, puis revenir en « App 2567870 » au lieu des vrais titres. Torii lit désormais ta bibliothèque autrement, et la retrouve d'elle-même dans la plupart des cas.
 - **Si tes jeux Steam manquent encore**, déconnecte puis reconnecte ton compte Steam dans Paramètres › Comptes & launchers : la connexion, elle aussi corrigée, garde ta session pendant des mois.

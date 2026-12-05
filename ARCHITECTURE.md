@@ -374,6 +374,47 @@ cargo run --example suggestions      # les jeux que « Trouvés sur ce PC » pro
   - ⚠️ La v0.1.0 (sans updater) ne s'auto-met pas à jour : 1re install manuelle de la v0.2.0, puis automatique.
     Bumper la version dans les **3** fichiers (package.json, tauri.conf.json, Cargo.toml) à chaque release.
 
+## Installeur et désinstallation (`bundle.windows.nsis`, `src-tauri/windows/hooks.nsh`)
+
+- **Un seul installeur, NSIS** (`bundle.targets: ["nsis"]`), par utilisateur, dans
+  `%LOCALAPPDATA%\Torii`. Le `.msi` a été abandonné en 0.30.2 : son désinstalleur ne retirait
+  ni les données ni l'entrée de démarrage automatique (qui pointait alors vers un exe disparu).
+  Migration des installations `.msi` : leur updater cherche `windows-x86_64-msi` dans
+  `latest.json`, ne le trouve plus et prend `windows-x86_64` (le setup NSIS) ; le modèle NSIS
+  de Tauri repère l'ancienne installation WiX (même `DisplayName` et `Publisher` dans
+  `HKLM\…\Uninstall`) et la désinstalle d'abord (`msiexec`, donc une demande UAC).
+- **Ce que le désinstalleur de Tauri fait seul** : exe, `uninstall.exe`, raccourcis (menu
+  Démarrer, bureau), AppUserModelId, ligne « Applications installées », valeur `Torii` de
+  `HKCU\…\CurrentVersion\Run` (démarrage auto). Hors mise à jour seulement.
+- **Les données** (`%APPDATA%\com.tompo.ludo` : identifiants chiffrés, réglages, caches ;
+  `%LOCALAPPDATA%\com.tompo.ludo` : profil WebView2 avec les connexions aux launchers, ~400 Mo)
+  ne partent que si `$DeleteAppDataCheckboxState = 1` (case du modèle, décochée par défaut).
+  `NSIS_HOOK_PREUNINSTALL` pose donc la question par une boîte Oui/Non (Non par défaut) quand
+  la case n'est pas cochée, et la coche si on répond Oui. Jamais avec `/UPDATE` (l'updater
+  désinstalle avant de réinstaller : les données doivent survivre), `/P` ni `/S`.
+  `NSIS_HOOK_POSTUNINSTALL` retire en plus `HKCU\…\Notifications\Settings\com.tompo.ludo`.
+- Le compte Torii en ligne n'est jamais touché par la désinstallation (la boîte le dit).
+- **Langues** : `French` puis `English`. NSIS prend la langue de Windows ; le désinstalleur relit
+  celle de l'installation (`HKCU\Software\tompo\Torii`, « Installer Language »). ⚠️ Le modèle de
+  Tauri ne l'enregistre jamais : sans valeur, le désinstalleur ouvrait un sélecteur « Installer
+  Language » (dès qu'il y a deux langues), et la valeur 1033 laissée par d'anciennes versions
+  le gardait en anglais. `NSIS_HOOK_POSTINSTALL` l'écrit donc à chaque installation et mise à
+  jour. Dans les crochets, le texte se choisit sur `$LANGUAGE` (1036 = français) : un
+  `LangString` y est impossible, le fichier est inclus avant les `MUI_LANGUAGE`.
+- ⚠️ `hooks.nsh` est en **UTF-8 avec BOM** : sans BOM, NSIS le lit dans la page de code ANSI et
+  les accents sortent abîmés.
+- Essayer sans toucher à la vraie installation : `npx tauri build --config <json>` avec
+  `{"identifier":"com.tompo.ludo.essai","productName":"Torii Essai","mainBinaryName":"ToriiEssai","bundle":{"createUpdaterArtifacts":false}}`
+  (dossier `Torii Essai`, données `com.tompo.ludo.essai`, valeur Run `Torii Essai`).
+  ⚠️ `mainBinaryName` est indispensable : sans lui l'exe s'appelle encore `Torii.exe`, et
+  l'installeur comme le désinstalleur d'essai **ferment le vrai Torii** (`CheckIfAppIsRunning`
+  cherche le processus par son nom, et le tue sans demander en mode `/S`).
+  Les boutons NSIS ne répondent pas à l'`InvokePattern` d'UI Automation : `BM_CLICK` par
+  `PostMessage` sur le contrôle (1 = Désinstaller/Fermer, 6/7 = Oui/Non de la question).
+  Vérifié le 05/12/2026 : `/S` garde les données ; Oui efface tout (données, Run, entrée,
+  raccourci, réglages de notifications, `HKCU\Software\tompo\<produit>`) ; Non ne retire que le
+  programme ; `/P /UPDATE` ne demande rien et garde données et démarrage auto.
+
 ## Catégories = tags Steam (`metadata/categories.rs`, fait)
 
 Le filtre ne lisait que le **premier genre IGDB** de chaque jeu : 16 catégories pour une
@@ -1721,7 +1762,7 @@ done
 
 Seul `npm run tauri build` produit un `dev=0`. ⚠️ Il finit en erreur sur la signature de
 l'updater sans `TAURI_SIGNING_PRIVATE_KEY` — mais **le `.exe` est écrit avant** cette
-étape, donc il reste testable (les bundles MSI/NSIS aussi).
+étape, donc il reste testable (le bundle NSIS aussi).
 
 Corollaire à retenir : chercher la politique dans le `.exe` ne marche pas non plus, les
 assets du front y sont **compressés** (ni le titre HTML ni le nom du bundle JS ne s'y

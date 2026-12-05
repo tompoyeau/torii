@@ -30,7 +30,6 @@ const TEXTES = {
   fr: {
     telecharger: (v) => `Télécharger Torii ${v}`,
     meta: (poids, date) => `Windows 10 et 11 · 64 bits · ${poids} · publié le ${date}`,
-    msi: (poids) => `ou le .msi (${poids})`,
     version: (v) => `version ${v}`,
     unite: "Mo",
     decimal: ",",
@@ -39,7 +38,6 @@ const TEXTES = {
   en: {
     telecharger: (v) => `Download Torii ${v}`,
     meta: (poids, date) => `Windows 10 & 11 · 64-bit · ${poids} · released ${date}`,
-    msi: (poids) => `or the .msi (${poids})`,
     version: (v) => `version ${v}`,
     unite: "MB",
     decimal: ".",
@@ -74,7 +72,6 @@ async function remplirLeBouton() {
   const bouton = boutons[0];
   const texte = textes[0];
   const meta = document.getElementById("meta");
-  const lienMsi = document.getElementById("lien-msi");
   const piedVersion = document.getElementById("pied-version");
   if (!bouton) return;
 
@@ -90,8 +87,9 @@ async function remplirLeBouton() {
   }
 
   const assets = release.assets || [];
+  // Le seul installeur publié depuis la 0.30.2 : le .msi a été abandonné, son
+  // désinstalleur laissait derrière lui les données et le démarrage automatique.
   const exe = fichier(assets, ".exe");
-  const msi = fichier(assets, ".msi");
   // Sans installeur exploitable, on ne touche à rien : le repli vaut mieux qu'un bouton
   // qui promet un téléchargement et ouvre une page.
   if (!exe) return;
@@ -110,12 +108,6 @@ async function remplirLeBouton() {
 
   if (meta) {
     meta.textContent = TEXTES.meta(poids(exe.size), date(release.published_at));
-  }
-
-  if (msi && lienMsi) {
-    lienMsi.href = msi.browser_download_url;
-    lienMsi.setAttribute("download", "");
-    lienMsi.textContent = TEXTES.msi(poids(msi.size));
   }
 
   if (piedVersion) piedVersion.textContent = TEXTES.version(version);
