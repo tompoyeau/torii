@@ -8,7 +8,7 @@ import { suivreRevendeursDuCompte } from "./composables/useRevendeursCompte";
 import { suivreWishlistDuCompte } from "./composables/useToriiWishlist";
 import { suivreJeuxHorsLauncherDuCompte } from "./composables/useHorsLauncherCompte";
 import { useTuto } from "./composables/useTuto";
-import { onGameDetected, onGameExited, onGameLaunched, onLibraryUpdated, tutoAFaire } from "./lib/tauri";
+import { onGameDetected, onGameExited, onGameLaunched, onLibraryUpdated, onToriiOuvrir, tutoAFaire } from "./lib/tauri";
 import { startWishlistNotifier } from "./composables/useWishlistNotifier";
 import { useTorii } from "./composables/useTorii";
 import { MODE_WEB } from "./lib/mode";
@@ -30,9 +30,9 @@ import ControlesFenetre from "./components/ControlesFenetre.vue";
 import EtatJoueur from "./components/EtatJoueur.vue";
 import DemoBanner from "./components/DemoBanner.vue";
 
-const { openGame } = useUi();
+const { openGame, showFriends } = useUi();
 const { notePlayed, noteDetected, applyUpdate } = useLibrary();
-const { reculer, avancer } = useNavigation();
+const { reculer, avancer, quitterLesSurcouches } = useNavigation();
 const { phase: phaseTuto, demarrer: demarrerTuto } = useTuto();
 
 /**
@@ -48,6 +48,7 @@ let unlistenGameExit: (() => void) | null = null;
 let unlistenGameLaunch: (() => void) | null = null;
 let unlistenGameDetected: (() => void) | null = null;
 let unlistenLibrary: (() => void) | null = null;
+let unlistenOuvrir: (() => void) | null = null;
 let retirerRaccourcis: (() => void) | null = null;
 
 /**
@@ -100,6 +101,13 @@ onMounted(async () => {
   unlistenGameDetected = await onGameDetected((game) => noteDetected(game));
   // Jeu installé, désinstallé ou acheté : la bibliothèque suit sans resynchronisation.
   unlistenLibrary = await onLibraryUpdated((list) => applyUpdate(list));
+  // Clic sur un bandeau de demande d'ami : la fenêtre est déjà au premier plan (Rust),
+  // on l'ouvre sur la page Amis, où la demande attend sa réponse.
+  unlistenOuvrir = await onToriiOuvrir((action) => {
+    if (action !== "amis") return;
+    quitterLesSurcouches();
+    showFriends();
+  });
   if (!MODE_WEB) startWishlistNotifier();
 });
 onBeforeUnmount(() => {
@@ -111,6 +119,7 @@ onBeforeUnmount(() => {
   if (unlistenGameLaunch) unlistenGameLaunch();
   if (unlistenGameDetected) unlistenGameDetected();
   if (unlistenLibrary) unlistenLibrary();
+  if (unlistenOuvrir) unlistenOuvrir();
 });
 </script>
 

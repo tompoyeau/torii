@@ -40,6 +40,7 @@ const {
   libraryIndex: toriiLibrary, librarySyncing, refreshLibraryIndex,
   setLibrarySync, setPlaytimeSync, setShareLibrary, syncLibraryNow, forgetDevice,
   devices, devicesLoading, refreshDevices, revokeDevice, revokeOtherDevices,
+  blocked, refreshBlocked, unblock,
 } = useTorii();
 
 /* ── Bibliothèque synchronisée ─────────────────────────────────────────────── */
@@ -108,6 +109,27 @@ async function withDevices(action: () => Promise<unknown>) {
     await action();
   } catch (e) {
     devicesError.value = e instanceof Error ? e.message : String(e);
+  }
+}
+
+/* ── Comptes bloqués ───────────────────────────────────────────────────────── */
+
+const blockedError = ref<string | null>(null);
+async function chargerBloques() {
+  blockedError.value = null;
+  try {
+    await refreshBlocked();
+  } catch (e) {
+    blockedError.value = t("reglages.torii.bloques.erreur", { erreur: e instanceof Error ? e.message : String(e) });
+  }
+}
+async function onUnblock(id: string, nom: string) {
+  blockedError.value = null;
+  try {
+    await unblock(id);
+    showToast(t("reglages.torii.bloques.debloque", { nom }));
+  } catch (e) {
+    blockedError.value = e instanceof Error ? e.message : String(e);
   }
 }
 
@@ -406,6 +428,7 @@ async function refreshSystemPrefs() {
   if (toriiConnected.value) {
     void refreshLibraryIndex().catch(() => {});
     void refreshDevices().catch(() => {});
+    void chargerBloques();
   }
   // Relu à chaque ouverture : quelqu'un qui vient de connecter Steam ne doit pas avoir
   // à redémarrer Torii pour que « visible par mes amis Steam » devienne cliquable.
@@ -1138,6 +1161,19 @@ async function remettre(o: JeuOublie) {
                 <span class="switch" :class="{ on: toriiPrefs.notifyFriendLaunch }"><span class="knob" /></span>
               </button>
 
+              <button
+                class="pref toggle-row"
+                role="switch"
+                :aria-checked="toriiPrefs.notifyFriendRequest"
+                @click="setToriiPrefs({ notifyFriendRequest: !toriiPrefs.notifyFriendRequest })"
+              >
+                <div class="row-text">
+                  <span class="row-title">{{ t("reglages.torii.notifDemande.titre") }}</span>
+                  <span class="row-sub">{{ t("reglages.torii.notifDemande.sous") }}</span>
+                </div>
+                <span class="switch" :class="{ on: toriiPrefs.notifyFriendRequest }"><span class="knob" /></span>
+              </button>
+
               <div class="divider" />
 
               <h3 class="sub-title">{{ t("reglages.torii.silence.titre") }}</h3>
@@ -1151,6 +1187,22 @@ async function remettre(o: JeuOublie) {
               </div>
               <p v-else class="empty">{{ t("reglages.torii.silence.aucun") }}</p>
               </template>
+
+              <div class="divider" />
+
+              <h3 class="sub-title">{{ t("reglages.torii.bloques.titre") }}</h3>
+              <p class="pane-hint">{{ t("reglages.torii.bloques.aide") }}</p>
+              <p v-if="blockedError" class="row-error" role="alert">{{ blockedError }}</p>
+              <div v-if="blocked.length" class="items">
+                <div v-for="b in blocked" :key="b.id" class="item">
+                  <div class="item-text">
+                    <span class="item-title">{{ b.displayName }}</span>
+                    <span class="item-sub">{{ t("reglages.torii.bloques.depuis", { quand: sinceLabel(b.blockedAt) }) }}</span>
+                  </div>
+                  <button class="ghost-btn" @click="onUnblock(b.id, b.displayName)">{{ t("reglages.torii.bloques.debloquer") }}</button>
+                </div>
+              </div>
+              <p v-else-if="!blockedError" class="empty">{{ t("reglages.torii.bloques.aucun") }}</p>
 
               <div class="divider" />
 

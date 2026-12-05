@@ -3,7 +3,7 @@
 
 fn main() {
     let appdata = std::env::var("APPDATA").expect("APPDATA introuvable");
-    let dir = std::path::Path::new(&appdata).join("com.tompo.ludo");
+    let dir = std::path::Path::new(&appdata).join("fr.torii-app.torii");
     let creds: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("credentials.json")).unwrap())
             .unwrap();

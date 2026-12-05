@@ -41,7 +41,7 @@ function effacerRecherche() {
   query.value = "";
   champ.value?.focus();
 }
-const { account: toriiAccount, connected: toriiConnected } = useTorii();
+const { account: toriiAccount, connected: toriiConnected, pendingCount } = useTorii();
 const { loading, reload } = useLibrary();
 const { refresh: refreshFriends } = useFriends();
 // La pastille compte les amis des DEUX sources, dédoublonnés.
@@ -157,6 +157,15 @@ const ONGLETS = computed(() => [
   ]),
 ].map((o) => ({ ...o, on: o.sections.includes(section.value), titre: avecRaccourci(o.label, ctrl.value, o.touche) })));
 
+/** Le nom de l'onglet Contacts pour un lecteur d'écran : demandes en attente, amis en ligne. */
+function etiquetteContacts(label: string): string {
+  const details = [
+    pendingCount.value ? t("amis.demandes", { n: pendingCount.value }) : null,
+    friendsOnline.value ? t("amis.enLigneCompte", { n: friendsOnline.value }) : null,
+  ].filter(Boolean);
+  return details.length ? `${label} (${details.join(", ")})` : label;
+}
+
 function allerA(destination: () => void) {
   quitterLesSurcouches();
   destination();
@@ -194,7 +203,7 @@ const myInitials = computed(() => myName.value.trim().slice(0, 2).toUpperCase())
         class="onglet"
         :class="{ on: o.on }"
         :aria-current="o.on ? 'page' : undefined"
-        :aria-label="o.id === 'contacts' && friendsOnline ? `${o.label} (${t('amis.enLigneCompte', { n: friendsOnline })})` : o.label"
+        :aria-label="o.id === 'contacts' ? etiquetteContacts(o.label) : o.label"
         :title="o.titre"
         :data-tuto="o.tuto"
         @click="allerA(o.aller)"
@@ -204,7 +213,9 @@ const myInitials = computed(() => myName.value.trim().slice(0, 2).toUpperCase())
         <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="8" r="3.2" /><path d="M3.5 20a5.5 5.5 0 0 1 11 0" /><path d="M16 5.2a3 3 0 0 1 0 5.6M17.5 20a5.5 5.5 0 0 0-3-4.9" /></svg>
         <span class="onglet-nom">{{ o.label }}</span>
         <!-- Les amis en ligne, sur l'onglet Contacts (toutes sources, dédoublonnés). -->
-        <span v-if="o.id === 'contacts' && friendsOnline" class="pastille" aria-hidden="true">{{ friendsOnline }}</span>
+        <!-- Une demande d'ami qui attend passe avant : c'est elle qui appelle une réponse. -->
+        <span v-if="o.id === 'contacts' && pendingCount" class="pastille demande" aria-hidden="true">{{ pendingCount }}</span>
+        <span v-else-if="o.id === 'contacts' && friendsOnline" class="pastille" aria-hidden="true">{{ friendsOnline }}</span>
       </button>
     </nav>
     <label v-if="chercheDansLaBiblio" class="search">
@@ -400,6 +411,7 @@ const myInitials = computed(() => myName.value.trim().slice(0, 2).toUpperCase())
   border-radius: 99px; background: #4bbe6b; color: #08210f; font-size: 10px; font-weight: 700;
   font-family: var(--mono); display: grid; place-items: center;
 }
+.pastille.demande { background: var(--accent); color: var(--accent-ink); }
 /* Onglets réduits aux icônes : la pastille passe en coin, sur l'icône. */
 @media (max-width: 1180px) {
   .pastille { position: absolute; top: -4px; right: -4px; border: 2px solid var(--bg); }

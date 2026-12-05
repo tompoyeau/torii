@@ -1,4 +1,4 @@
-import type { Friend, FriendsCommon, Game, GameDto, GameMeta, GameSheet, TargetInspection, LibraryIndex, LibrarySnapshot, OwnedGameSheet, Settings, SocialPrefs, SteamAchievements, SteamProfile, StoreExtras, StoreGame, StoreHome, StoreItem, StoreBrowse, StoreBrowseSort, StoreShelfItem, StoreShelfKind, StoreSuggestion, StoreTag, SyncResult, ToriiAccount, ToriiCircle, ToriiDevice, ToriiPerson, ToriiSignIn, WishlistItem } from "../types";
+import type { Friend, FriendsCommon, Game, GameDto, GameMeta, GameSheet, TargetInspection, LibraryIndex, LibrarySnapshot, OwnedGameSheet, Settings, SocialPrefs, SteamAchievements, SteamProfile, StoreExtras, StoreGame, StoreHome, StoreItem, StoreBrowse, StoreBrowseSort, StoreShelfItem, StoreShelfKind, StoreSuggestion, StoreTag, SyncResult, ToriiAccount, ToriiBlocked, ToriiCircle, ToriiDevice, ToriiPerson, ToriiSignIn, WishlistItem } from "../types";
 import { avatarFictif } from "./covers";
 import { MODE_WEB } from "./mode";
 import { commandeConnue, commandeWeb } from "./web";
@@ -503,6 +503,20 @@ export async function toriiRemoveFriend(accountId: string): Promise<void> {
   await social<void>("torii_remove_friend", { accountId });
 }
 
+/** Bloque un compte : plus d'amitié ni de demande entre les deux, et il ne peut plus inviter. */
+export async function toriiBlock(accountId: string): Promise<void> {
+  await social<void>("torii_block", { accountId });
+}
+
+/** Les comptes qu'on a bloqués, du plus récent au plus ancien. */
+export async function toriiBlocked(): Promise<ToriiBlocked[]> {
+  return await social<ToriiBlocked[]>("torii_blocked");
+}
+
+export async function toriiUnblock(accountId: string): Promise<void> {
+  await social<void>("torii_unblock", { accountId });
+}
+
 /** Régénère son code d'ami ; l'ancien cesse aussitôt de fonctionner. */
 export async function toriiRotateCode(): Promise<string> {
   return await social<string>("torii_rotate_code");
@@ -534,6 +548,7 @@ export async function toriiPrefs(): Promise<SocialPrefs> {
     sharePresence: false,
     awayAfterMinutes: 10,
     notifyFriendLaunch: true,
+    notifyFriendRequest: true,
     steamAutoLinked: false,
     syncLibrary: false,
   });
@@ -601,6 +616,16 @@ export async function onToriiCircle(cb: (circle: ToriiCircle) => void): Promise<
   try {
     const { listen } = await import("@tauri-apps/api/event");
     return await listen<ToriiCircle>("torii-circle", (e) => cb(e.payload));
+  } catch {
+    return () => {};
+  }
+}
+
+/** Clic sur un bandeau : Torii doit s'ouvrir à l'endroit indiqué (`amis` seulement). */
+export async function onToriiOuvrir(cb: (action: string) => void): Promise<() => void> {
+  try {
+    const { listen } = await import("@tauri-apps/api/event");
+    return await listen<string>("torii-ouvrir", (e) => cb(e.payload));
   } catch {
     return () => {};
   }

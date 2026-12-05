@@ -3,7 +3,7 @@
 
 fn main() {
     let appdata = std::env::var("APPDATA").expect("APPDATA introuvable");
-    let dir = std::path::Path::new(&appdata).join("com.tompo.ludo");
+    let dir = std::path::Path::new(&appdata).join("fr.torii-app.torii");
     let creds = torii_lib::accounts::secrets::load(&dir);
 
     let Some(steam_id) = creds.steam_id.clone() else {

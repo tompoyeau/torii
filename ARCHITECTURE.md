@@ -50,11 +50,17 @@ cargo run --example suggestions      # les jeux que « Trouvés sur ce PC » pro
   (un scan local ne fournit pas genre/année/desc) → toujours garder les gardes `v-if`.
 - Le front doit rester fonctionnel hors Tauri (navigateur) : les appels `invoke` sont
   try/catch → repli sur données mock. Ne pas casser ce chemin.
-- Config/secrets stockés dans le dossier config de l'app (`%APPDATA%\com.tompo.ludo\`).
-- ⚠️ **L'identifiant `com.tompo.ludo` (`tauri.conf.json`) ne change jamais**, même s'il porte un
-  ancien nom de code : il nomme ce dossier, celui de WebView2 (`%LOCALAPPDATA%`, où vivent les
-  connexions aux launchers et le `localStorage`) et sert à l'installeur pour reconnaître une mise
-  à jour. Le changer ferait repartir chaque utilisateur de zéro, voire installer un second Torii.
+- Config/secrets stockés dans le dossier config de l'app (`%APPDATA%\fr.torii-app.torii\`).
+- ⚠️ **L'identifiant `fr.torii-app.torii` (`tauri.conf.json`) ne change plus.** Il nomme ce
+  dossier et celui de WebView2 (`%LOCALAPPDATA%`, où vivent les connexions aux launchers et le
+  `localStorage`) ; l'éditeur (`bundle.publisher`, « Torii ») nomme la clé de registre de
+  l'installeur. Jusqu'à la 0.30, c'était `com.tompo.ludo` (éditeur « tompo », déduit de
+  l'identifiant) : `demenagement.rs` renomme les deux anciens dossiers au premier démarrage,
+  **avant** le `Builder` (la WebView créerait sinon un profil vide), en réessayant pendant 3 s
+  (processus WebView2 de l'ancienne version encore ouverts) ; à défaut, copie des réglages,
+  et le profil WebView2 est perdu (seules les connexions web aux launchers se refont). Un
+  nouveau dossier existant n'est jamais écrasé. DPAPI ne dépend pas de l'identifiant :
+  `credentials.dat` se relit tel quel. Aucun chemin absolu vers ces dossiers n'est stocké.
 - 🔒 **Les identifiants sont chiffrés au repos** : `accounts/secrets.rs` écrit `credentials.dat`
   via **DPAPI** (`CryptProtectData`, portée utilisateur + entropie applicative), en FFI directe
   sur `crypt32` (pas de nouvelle dépendance). Un ancien `credentials.json` en clair est migré
@@ -386,16 +392,30 @@ cargo run --example suggestions      # les jeux que « Trouvés sur ce PC » pro
 - **Ce que le désinstalleur de Tauri fait seul** : exe, `uninstall.exe`, raccourcis (menu
   Démarrer, bureau), AppUserModelId, ligne « Applications installées », valeur `Torii` de
   `HKCU\…\CurrentVersion\Run` (démarrage auto). Hors mise à jour seulement.
-- **Les données** (`%APPDATA%\com.tompo.ludo` : identifiants chiffrés, réglages, caches ;
-  `%LOCALAPPDATA%\com.tompo.ludo` : profil WebView2 avec les connexions aux launchers, ~400 Mo)
+- **Les données** (`%APPDATA%\fr.torii-app.torii` : identifiants chiffrés, réglages, caches ;
+  `%LOCALAPPDATA%\fr.torii-app.torii` : profil WebView2 avec les connexions aux launchers, ~400 Mo)
   ne partent que si `$DeleteAppDataCheckboxState = 1` (case du modèle, décochée par défaut).
   `NSIS_HOOK_PREUNINSTALL` pose donc la question par une boîte Oui/Non (Non par défaut) quand
   la case n'est pas cochée, et la coche si on répond Oui. Jamais avec `/UPDATE` (l'updater
   désinstalle avant de réinstaller : les données doivent survivre), `/P` ni `/S`.
-  `NSIS_HOOK_POSTUNINSTALL` retire en plus `HKCU\…\Notifications\Settings\com.tompo.ludo`.
+  `NSIS_HOOK_POSTUNINSTALL` retire en plus `HKCU\…\Notifications\Settings\<identifiant>`, et
+  les restes de l'ancien identifiant `com.tompo.ludo` (ses notifications, ses dossiers si le
+  déménagement a échoué) — jamais depuis la variante d'essai, ce seraient ceux du vrai Torii.
+- **Changement d'éditeur** (« tompo » → « Torii ») : le modèle range le dossier d'installation
+  sous `Software\<éditeur>\<produit>` (`MANUPRODUCTKEY`). 🔑 Lors d'une mise à niveau
+  manuelle, le choix par défaut est « désinstaller avant d'installer », et le modèle passe au
+  désinstalleur le dossier lu dans cette clé (`_?=`) : vide, il partirait sans savoir quoi
+  vider. `hooks.nsh` reprend donc l'ancienne valeur (`Software\tompo\Torii`) dans
+  `.onGUIInit` (`MUI_CUSTOMFUNCTION_GUIINIT`), avant la page qui s'en sert ; `NSIS_HOOK_POSTINSTALL`
+  efface ensuite l'ancienne clé. Le fichier étant inclus avant les `!define` du modèle, la
+  nouvelle clé y est écrite en clair (`TORII_CLE`), et un `!error` à la compilation vérifie
+  qu'elle égale toujours `MANUPRODUCTKEY`.
+- **Images** : icône `icons/icon.ico` (installeur et désinstalleur), `windows/installeur-entete.bmp`
+  (150 × 57, en-tête des pages) et `windows/installeur-laterale.bmp` (164 × 314, pages d'accueil
+  et de fin). NSIS ne lit que le BMP 24 bits ; elles sont tirées de `public/torii.svg`.
 - Le compte Torii en ligne n'est jamais touché par la désinstallation (la boîte le dit).
 - **Langues** : `French` puis `English`. NSIS prend la langue de Windows ; le désinstalleur relit
-  celle de l'installation (`HKCU\Software\tompo\Torii`, « Installer Language »). ⚠️ Le modèle de
+  celle de l'installation (`HKCU\Software\Torii\Torii`, « Installer Language »). ⚠️ Le modèle de
   Tauri ne l'enregistre jamais : sans valeur, le désinstalleur ouvrait un sélecteur « Installer
   Language » (dès qu'il y a deux langues), et la valeur 1033 laissée par d'anciennes versions
   le gardait en anglais. `NSIS_HOOK_POSTINSTALL` l'écrit donc à chaque installation et mise à
@@ -404,15 +424,15 @@ cargo run --example suggestions      # les jeux que « Trouvés sur ce PC » pro
 - ⚠️ `hooks.nsh` est en **UTF-8 avec BOM** : sans BOM, NSIS le lit dans la page de code ANSI et
   les accents sortent abîmés.
 - Essayer sans toucher à la vraie installation : `npx tauri build --config <json>` avec
-  `{"identifier":"com.tompo.ludo.essai","productName":"Torii Essai","mainBinaryName":"ToriiEssai","bundle":{"createUpdaterArtifacts":false}}`
-  (dossier `Torii Essai`, données `com.tompo.ludo.essai`, valeur Run `Torii Essai`).
+  `{"identifier":"fr.torii-app.torii.essai","productName":"Torii Essai","mainBinaryName":"ToriiEssai","bundle":{"createUpdaterArtifacts":false}}`
+  (dossier `Torii Essai`, données `fr.torii-app.torii.essai`, valeur Run `Torii Essai`).
   ⚠️ `mainBinaryName` est indispensable : sans lui l'exe s'appelle encore `Torii.exe`, et
   l'installeur comme le désinstalleur d'essai **ferment le vrai Torii** (`CheckIfAppIsRunning`
   cherche le processus par son nom, et le tue sans demander en mode `/S`).
   Les boutons NSIS ne répondent pas à l'`InvokePattern` d'UI Automation : `BM_CLICK` par
   `PostMessage` sur le contrôle (1 = Désinstaller/Fermer, 6/7 = Oui/Non de la question).
   Vérifié le 05/12/2026 : `/S` garde les données ; Oui efface tout (données, Run, entrée,
-  raccourci, réglages de notifications, `HKCU\Software\tompo\<produit>`) ; Non ne retire que le
+  raccourci, réglages de notifications, `HKCU\Software\<éditeur>\<produit>`) ; Non ne retire que le
   programme ; `/P /UPDATE` ne demande rien et garde données et démarrage auto.
 
 ## Catégories = tags Steam (`metadata/categories.rs`, fait)
@@ -585,7 +605,7 @@ le moins.
   cache de bibliothèque ou de métadonnées présent) ; l'interface le demande
   (`langue_heritee`) **avant** de choisir sa langue et épingle « fr » dans les préférences.
   ⚠️ Pas le journal comme indice : il est créé à chaque démarrage, y compris le premier.
-  Vérifié sur une vraie installation (`%APPDATA%\com.tompo.ludo`) : pas de `locale.json`,
+  Vérifié sur une vraie installation (alors `%APPDATA%\com.tompo.ludo`) : pas de `locale.json`,
   `library_cache_v1.json` présent → reconnue. Le front la pousse vers Rust au démarrage et à chaque
   changement via la commande **`set_locale`**. `locale.rs` n'en est qu'une **copie**.
 - 🔑 **`locale.rs` est un verrou global, et c'est délibéré.** Les paramètres partent dans
@@ -1238,6 +1258,19 @@ familial sont exclus de la vue, des deux côtés, dans `useFriendsCommon` :
   à l'autre. 🔑 Le **premier** cercle reçu ne notifie rien (`amorce`) — sinon tous ceux qui
   jouent déjà paraîtraient venir de commencer au démarrage de Torii. Réglage
   `notify_friend_launch`, activé par défaut.
+- **Demandes d'ami** : `social::signaler_demandes` compare `circle.incoming` aux demandes
+  déjà annoncées, gardées dans `demandes_annoncees.json`. 🔑 Sur disque, pas en mémoire :
+  une demande reçue Torii fermé s'annonce au démarrage suivant, une seule fois. Le fichier ne
+  garde que les demandes en attente (une personne refusée qui redemande est réannoncée) et
+  se tient à jour même bandeau éteint (`notify_friend_request`), sans quoi le rallumer ferait
+  tout ressortir. Plusieurs demandes d'un coup = un seul bandeau.
+- **Bandeau cliquable** : `toast::show_action` ajoute `action` à `window.__TOAST__` ; un clic
+  appelle la commande `toast_action`, qui n'accepte que les actions de la liste fermée
+  `toast::action_connue` (aujourd'hui `amis`), ferme les bandeaux, ramène la fenêtre
+  (`reveal_window`) et émet `torii-ouvrir`, que `App.vue` change en page Amis. Les commandes
+  de l'app ne sont pas restreintes par fenêtre (pas de manifeste d'app dans `build.rs`) :
+  la fenêtre du bandeau peut l'appeler sans capacité. `toast_action` est asynchrone pour ne
+  pas tourner sur le fil principal, puisqu'elle détruit la fenêtre même qui l'appelle.
 
 ## Cycle de vie d'un compte Torii
 
@@ -1564,7 +1597,7 @@ fermait sans rien ajouter ni rien dire.
   fichier est un raccourci ou vit sur une étagère, reçoivent le dossier de la vraie cible —
   ou plus de dossier du tout. Seul le dossier change, la cible marche déjà. Idempotente.
 - **Essai de bout en bout** dans un profil séparé : `npm run tauri dev -- --config <fichier>`
-  avec `{ "identifier": "com.tompo.ludo.essai" }` (dossier de config à part, aucune donnée
+  avec `{ "identifier": "fr.torii-app.torii.essai" }` (dossier de config à part, aucune donnée
   réelle touchée), pilotage par CDP (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333`).
   Un dépôt de fichier se simule en émettant `tauri://drag-drop` (`plugin:event|emit`).
   ⚠️ Via `npm run`, le `--` est mangé sous PowerShell : passer par `npx tauri dev --config …`,
@@ -1734,8 +1767,17 @@ Poser une limite sans corriger ça aurait transformé chaque 429 en dégât perm
 - **Connexion** : 10 codes faux en 24 h par adresse, tous codes confondus
   (`login_echecs`), puis plus aucun code jusqu'au lendemain. Avant, redemander un code
   remettait le compteur à zéro : 600 essais par jour, une chance sur 1 700 de tomber juste.
-- **Demandes d'ami** : 20 nouvelles par jour (`invitations_jour`), et 30 jours sans pouvoir
-  redemander après un refus (`refus_amis`) — supprimer une demande reçue compte comme un refus.
+- **Demandes d'ami** : 20 nouvelles par jour (`invitations_jour`). Les refus se comptent par
+  couple (`refus_amis.refus`) : les deux premiers ne bloquent rien, le 3e interdit de
+  redemander pendant 10 jours (`refusee_plusieurs_fois`, avec `retryAt`), puis le compteur
+  repart de zéro ; un mois sans refus et le cron les oublie. Supprimer une demande reçue
+  compte comme un refus.
+- **Blocage** (`blocages`, `POST /v1/friends/block`, `GET /v1/friends/blocked`,
+  `DELETE /v1/friends/blocked/{id}`) : l'amitié, les demandes et les refus entre les deux
+  disparaissent. Le bloqué reçoit `introuvable` en invitant (code d'ami ou identifiant), ne
+  voit plus la personne dans ses suggestions ni son profil (réservé aux amis), et n'est pas
+  prévenu ; celui qui bloque doit débloquer pour inviter (`bloque_par_moi`). Débloquer ne
+  refait ni l'amitié ni la demande.
 - **Limites par compte** (`RL_COMPTE` 120/min, `RL_ECRITURE` 30/min pour tout ce qui
   écrit, battement de présence excepté) : les limites par IP ne voient pas un compte qui
   change de connexion, et un seul compte qui boucle épuiserait les quotas gratuits.

@@ -3,7 +3,7 @@
 
 fn main() {
     let appdata = std::env::var("APPDATA").expect("APPDATA introuvable");
-    let dir = std::path::Path::new(&appdata).join("com.tompo.ludo");
+    let dir = std::path::Path::new(&appdata).join("fr.torii-app.torii");
 
     match torii_lib::accounts::steam_me(&dir) {
         Some(p) => {

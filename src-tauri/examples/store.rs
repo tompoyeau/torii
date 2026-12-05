@@ -3,7 +3,7 @@
 
 fn main() {
     let appdata = std::env::var("APPDATA").expect("APPDATA introuvable");
-    let dir = std::path::Path::new(&appdata).join("com.tompo.ludo");
+    let dir = std::path::Path::new(&appdata).join("fr.torii-app.torii");
 
     println!("=== Vitrine (mises en avant, page 0) ===");
     let items = torii_lib::metadata::store::deals(0, "featured", &Default::default());

@@ -13,12 +13,13 @@ import ToriiPanel from "./ToriiPanel.vue";
 import LibraryInvite from "./LibraryInvite.vue";
 import AjoutAmiModal from "./AjoutAmiModal.vue";
 import { t } from "../i18n";
+import type { ToriiPerson } from "../types";
 
 const { loaded, steamConnected, refresh } = useFriends();
 const { inGame, online, offline, activeCount, loading } = useFriendList();
 const {
   account, circle, connected: toriiConnected, presenceMode,
-  refresh: refreshTorii, respond, setPresenceMode,
+  refresh: refreshTorii, respond, block, setPresenceMode,
 } = useTorii();
 const { launchOrInstall } = useLibrary();
 const { openSettings, openGame, showFriendProfile, showStore } = useUi();
@@ -156,6 +157,39 @@ function onDocClick() {
 function onEsc(e: KeyboardEvent) {
   if (e.key !== "Escape") return;
   presenceOpen.value = false;
+  aBloquer.value = null;
+}
+
+/* ── Demandes reçues : accepter, refuser, bloquer ─────────────────────────── */
+
+const messageDe = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+async function repondre(p: ToriiPerson, accepter: boolean) {
+  try {
+    await respond(p.id, accepter);
+  } catch (e) {
+    showToast(t("amis.reponseImpossible", { erreur: messageDe(e) }));
+  }
+}
+
+/**
+ * Bloquer se confirme sur la ligne même : le geste a des suites que personne ne devine
+ * (plus de demande possible, plus de profil visible), il ne doit pas tenir à un clic.
+ */
+const aBloquer = ref<string | null>(null);
+const blocage = ref(false);
+async function bloquer(p: ToriiPerson) {
+  if (blocage.value) return;
+  blocage.value = true;
+  try {
+    await block(p.id);
+    showToast(t("amis.bloque", { nom: p.displayName }));
+    aBloquer.value = null;
+  } catch (e) {
+    showToast(t("amis.blocageImpossible", { erreur: messageDe(e) }));
+  } finally {
+    blocage.value = false;
+  }
 }
 onMounted(() => {
   document.addEventListener("click", onDocClick);
@@ -232,9 +266,24 @@ onBeforeUnmount(() => {
       <h3>{{ t("amis.demandes", { n: circle.incoming.length }) }}</h3>
       <div v-for="p in circle.incoming" :key="p.id" class="request">
         <span class="req-avatar">{{ initials(p.displayName) }}</span>
-        <span class="req-name">{{ p.displayName }}</span>
-        <button class="btn-primary sm" @click="respond(p.id, true)">{{ t("amis.accepter") }}</button>
-        <button class="btn-ghost sm" @click="respond(p.id, false)">{{ t("amis.refuser") }}</button>
+        <template v-if="aBloquer === p.id">
+          <span class="req-name">
+            {{ t("amis.bloquerQuestion", { nom: p.displayName }) }}
+            <span class="req-aide">{{ t("amis.bloquerAide") }}</span>
+          </span>
+          <div class="confirm">
+            <button class="c-no" @click="aBloquer = null">{{ t("commun.annuler") }}</button>
+            <button class="c-yes" :disabled="blocage" @click="bloquer(p)">
+              {{ blocage ? t("amis.blocage") : t("amis.bloquer") }}
+            </button>
+          </div>
+        </template>
+        <template v-else>
+          <span class="req-name">{{ p.displayName }}</span>
+          <button class="btn-primary sm" @click="repondre(p, true)">{{ t("amis.accepter") }}</button>
+          <button class="btn-ghost sm" @click="repondre(p, false)">{{ t("amis.refuser") }}</button>
+          <button class="btn-ghost sm req-bloquer" @click="aBloquer = p.id">{{ t("amis.bloquer") }}</button>
+        </template>
       </div>
     </section>
 
@@ -504,6 +553,10 @@ onBeforeUnmount(() => {
   background: var(--surface-2); font-size: 11.5px; font-weight: 700; color: var(--text-dim);
 }
 .req-name { flex: 1; font-size: 14px; font-weight: 600; }
+.req-aide { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--text-dim); }
+/* Bloquer reste en retrait : c'est le recours, pas la réponse attendue. */
+.req-bloquer { color: var(--text-faint); }
+.req-bloquer:hover { color: #ff6b6b; }
 
 /* ── Blocs ───────────────────────────────────────────── */
 .block { margin-bottom: 26px; }

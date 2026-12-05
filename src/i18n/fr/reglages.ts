@@ -261,6 +261,22 @@ export default {
         "Un petit bandeau quelques secondes, en haut à droite de l'écran.",
     },
 
+    notifDemande: {
+      titre: "Me prévenir quand on me demande en ami",
+      sous: "Un bandeau en haut à droite de l'écran ; un clic ouvre la page Amis.",
+    },
+
+    bloques: {
+      titre: "Comptes bloqués",
+      aide:
+        "Ils ne peuvent plus t'envoyer de demande ni voir ton profil. Débloquer ne refait pas l'amitié : il faudra une nouvelle demande.",
+      aucun: "Aucun compte bloqué.",
+      depuis: "bloqué {quand}",
+      debloquer: "Débloquer",
+      debloque: "{nom} est débloqué.",
+      erreur: "Impossible de lire la liste : {erreur}",
+    },
+
     silence: {
       titre: "Jeux jamais diffusés",
       aide:

@@ -6,7 +6,7 @@ use torii_lib::accounts::{secrets, steam};
 
 fn main() {
     let appdata = std::env::var("APPDATA").expect("APPDATA introuvable");
-    let dir = std::path::Path::new(&appdata).join("com.tompo.ludo");
+    let dir = std::path::Path::new(&appdata).join("fr.torii-app.torii");
     let creds = secrets::load(&dir);
     let steam_id = creds.steam_id.clone().expect("aucun steamId — connecte Steam dans l'app");
     let rt = creds.steam_refresh_token.clone().unwrap_or_default();

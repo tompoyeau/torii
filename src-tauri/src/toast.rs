@@ -37,6 +37,22 @@ pub struct Toasts(pub Mutex<u64>);
 struct Contenu<'a> {
     titre: &'a str,
     corps: &'a str,
+    /// Ce qu'un clic sur le bandeau ouvre dans Torii. `None` = bandeau inerte.
+    action: Option<&'a str>,
+}
+
+/// Action d'un bandeau : ouvrir Torii sur la page Amis.
+pub const ACTION_AMIS: &str = "amis";
+
+/// Les seules actions qu'un bandeau peut demander. 🔑 Liste fermée : la page du bandeau
+/// renvoie une chaîne, et elle ne doit pouvoir déclencher que ce qui est prévu ici.
+pub fn action_connue(action: &str) -> bool {
+    action == ACTION_AMIS
+}
+
+/// Ferme tous les bandeaux : un clic sur l'un d'eux a fait son office.
+pub fn fermer_tout(app: &tauri::AppHandle) {
+    balayer(app, None);
 }
 
 /// Retire tous les bandeaux encore ouverts, sauf celui qu'on vient de créer.
@@ -59,6 +75,12 @@ pub fn nettoyer_au_demarrage(app: &tauri::AppHandle) {
 /// Affiche un bandeau. Sans effet si la fenêtre ne peut pas être créée — une notification
 /// ratée ne doit jamais remonter comme une erreur, mais elle est toujours écrite au journal.
 pub fn show(app: &tauri::AppHandle, titre: &str, corps: &str) {
+    show_action(app, titre, corps, None);
+}
+
+/// Comme `show`, avec un bandeau cliquable : le clic ouvre Torii là où `action` le dit
+/// (cf. `ACTION_AMIS`), par la commande `toast_action`.
+pub fn show_action(app: &tauri::AppHandle, titre: &str, corps: &str, action: Option<&str>) {
     let generation = {
         let etat = app.state::<Toasts>();
         // Un verrou empoisonné rendait `show()` muet : plus aucun bandeau, plus aucune
@@ -68,7 +90,8 @@ pub fn show(app: &tauri::AppHandle, titre: &str, corps: &str) {
         *n
     };
 
-    let charge = serde_json::to_string(&Contenu { titre, corps }).unwrap_or_else(|_| "{}".into());
+    let charge =
+        serde_json::to_string(&Contenu { titre, corps, action }).unwrap_or_else(|_| "{}".into());
     let script = format!("window.__TOAST__ = {charge};");
     let mien = label(generation);
     let resume = format!("{titre} — {corps}");

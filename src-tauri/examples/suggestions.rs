@@ -10,7 +10,7 @@ use torii_lib::platforms::{library_cache, suggestions};
 use std::time::Instant;
 
 fn main() {
-    let dir = std::path::PathBuf::from(std::env::var("APPDATA").unwrap()).join("com.tompo.ludo");
+    let dir = std::path::PathBuf::from(std::env::var("APPDATA").unwrap()).join("fr.torii-app.torii");
     let bibliotheque = library_cache::load(&dir);
     let donnes: Vec<String> = std::env::args().skip(1).collect();
     let dossiers = if donnes.is_empty() { suggestions::dossiers_retenus(&dir) } else { donnes };

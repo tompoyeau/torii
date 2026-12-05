@@ -159,7 +159,7 @@ npx wrangler d1 execute torii --remote --file=migrations/0009_securite.sql
 ```
 
 `0009` ajoute la clé d'unicité et la date de changement des pseudos, le plafond d'échecs de
-connexion par adresse et les bornes des demandes d'ami. La clé des pseudos existants est
+connexion par adresse, les bornes des demandes d'ami et le blocage. La clé des pseudos existants est
 calculée par le Worker au passage horaire suivant le déploiement (`remplirClesPseudos`).
 
 `0004` crée le relevé des téléchargements GitHub (`github_releve`) et la table `hits` de
@@ -272,12 +272,15 @@ Les routes privées attendent `Authorization: Bearer <jeton>`.
 | `PUT /v1/me/wishlist/{id}` | `{ title, coverUrl?, steamAppid? }` : ajoute un jeu (id ITAD), ou le complète. Un appid ou une jaquette connus ne sont jamais effacés. 2 000 jeux au plus. |
 | `DELETE /v1/me/wishlist/{id}` | Retire un jeu, de la copie Steam aussi. Rejouable. |
 | `PUT /v1/me/wishlist/steam` | `{ items: [{ appId, gameId, title, coverFallbackUrl }] }` : la copie de la wishlist Steam, en entier (3 000 jeux au plus). |
-| `GET /v1/me/hors-launcher` | `{ accountId, items, version }` : les jeux hors launcher du compte (ajoutés à la main, détectés), avec leur exécutable sur le PC qui les a envoyés. `version` 0 : jamais écrite. |
+| `GET /v1/me/hors-launcher` | `{ accountId, items, version }` : les jeux hors launcher du compte (ajoutés à la main, détectés), sans rien de ce qui les lance (chemin, arguments, dossier), qui ne quitte jamais le PC. `version` 0 : jamais écrite. |
 | `PUT /v1/me/hors-launcher` | `{ items, version }` : remplace la liste si elle en est toujours à `version`. Réponse `{ applique, version }` : `applique: false` (pas une erreur) si un autre PC a écrit entre-temps, le PC relit et refusionne. 2 000 jeux au plus. |
 | `GET /v1/friends` | Amis (avec présence), demandes reçues, demandes envoyées. |
 | `POST /v1/friends/invite` | `{ friendCode }`. Inviter quelqu'un qui nous a déjà invité vaut acceptation. |
-| `POST /v1/friends/respond` | `{ accountId, accept }`. |
+| `POST /v1/friends/respond` | `{ accountId, accept }`. Au 3e refus de la même personne, elle ne peut plus redemander pendant 10 jours. |
 | `DELETE /v1/friends/{id}` | Retire un ami ou annule une demande. |
+| `POST /v1/friends/block` | `{ accountId }` : bloque (fin de l'amitié et des demandes ; le bloqué ne peut plus inviter et n'est pas prévenu). |
+| `GET /v1/friends/blocked` | `{ blocked: [{ id, displayName, blockedAt }] }` : les comptes qu'on a bloqués. |
+| `DELETE /v1/friends/blocked/{id}` | Débloque. Ni l'amitié ni la demande ne reviennent. |
 | `POST /v1/friends/code` | Régénère son code d'ami (l'ancien cesse de marcher). |
 | `POST /v1/friends/suggestions` | `{ steamIds }` → ceux qui sont sur Torii **et** découvrables. |
 | `PUT /v1/presence` | Publie son état **et renvoie le cercle complet**. |

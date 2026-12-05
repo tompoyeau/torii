@@ -25,20 +25,58 @@ import { texteAffichable } from "./pseudo.js";
  * Demandes d'ami nouvelles par compte et par jour (UTC).
  *
  * 🔑 Sans plafond, un compte pouvait inonder qui il voulait : inviter, se faire refuser,
- * réinviter aussitôt, à l'infini. Vingt par jour suffit largement à qui ajoute ses amis, et
- * un refus bloque la même demande trente jours (`DELAI_APRES_REFUS`).
+ * réinviter aussitôt, à l'infini. Vingt par jour suffit largement à qui ajoute ses amis.
  */
 const MAX_INVITATIONS_JOUR = 20;
-const DELAI_APRES_REFUS = 30 * 24 * 3600;
+
+/**
+ * Refus répétés : au `REFUS_AVANT_PAUSE`-ième refus de la même personne, elle ne peut plus
+ * redemander pendant `PAUSE_APRES_REFUS`. Les refus d'avant ne l'empêchent de rien : on
+ * peut refuser par mégarde, ou trop tôt. Le compteur repart de zéro après la pause, et le
+ * ménage oublie les refus de plus de `OUBLI_DES_REFUS` (cf. `auth.js`) : c'est « trois refus
+ * en un mois », pas « trois refus dans une vie ».
+ *
+ * Pour couper court tout de suite, il y a le blocage (`block`).
+ */
+export const REFUS_AVANT_PAUSE = 3;
+export const PAUSE_APRES_REFUS = 10 * 24 * 3600;
+export const OUBLI_DES_REFUS = 30 * 24 * 3600;
 
 const jourUtc = (instant = now()) => Math.floor(instant / 86400);
 
-/** Note qu'`addressee` a refusé la demande de `requester`. */
+/**
+ * Jusqu'à quand `refus` (la ligne de `refus_amis`, ou rien) interdit de redemander :
+ * instant Unix, ou `null` si la demande peut partir.
+ */
+export function pauseApresRefus(refus, instant = now()) {
+  if (!refus || refus.refus < REFUS_AVANT_PAUSE) return null;
+  const fin = refus.refuse_at + PAUSE_APRES_REFUS;
+  return fin > instant ? fin : null;
+}
+
+/**
+ * Note qu'`addressee` a refusé la demande de `requester`. Un refus après une pause
+ * écoulée (le compteur était au plafond) recommence à un.
+ */
 const noterRefus = (env, requester, addressee) =>
   env.DB.prepare(
-    `INSERT INTO refus_amis (requester_id, addressee_id, refuse_at) VALUES (?, ?, ?)
-     ON CONFLICT(requester_id, addressee_id) DO UPDATE SET refuse_at = excluded.refuse_at`,
-  ).bind(requester, addressee, now());
+    `INSERT INTO refus_amis (requester_id, addressee_id, refus, refuse_at) VALUES (?, ?, 1, ?)
+     ON CONFLICT(requester_id, addressee_id) DO UPDATE SET
+       refus = CASE WHEN refus >= ? THEN 1 ELSE refus + 1 END,
+       refuse_at = excluded.refuse_at`,
+  ).bind(requester, addressee, now(), REFUS_AVANT_PAUSE);
+
+/** L'un des deux a-t-il bloqué l'autre ? Renvoie qui : `"moi"`, `"lui"` ou `null`. */
+async function blocageEntre(env, moi, lui) {
+  const { results } = await env.DB.prepare(
+    `SELECT blocker_id FROM blocages
+      WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)`,
+  )
+    .bind(moi, lui, lui, moi)
+    .all();
+  if (!results?.length) return null;
+  return results.some((r) => r.blocker_id === moi) ? "moi" : "lui";
+}
 
 /**
  * Durée de vie d'une présence, en secondes.
@@ -150,6 +188,13 @@ export async function invite(request, env, session) {
   if (target.id === session.accountId) {
     return fail(400, "soi_meme", "C'est ton propre code d'ami.");
   }
+  // 🔑 Bloqué par la personne : pour lui, le compte n'existe pas. Lui dire « tu es
+  // bloqué » l'inviterait à revenir sous un autre compte.
+  const blocage = await blocageEntre(env, session.accountId, target.id);
+  if (blocage === "lui") return fail(404, "introuvable", "Ce compte est introuvable.");
+  if (blocage === "moi") {
+    return fail(409, "bloque_par_moi", "Tu as bloqué ce compte. Débloque-le dans les réglages pour l'inviter.");
+  }
 
   const existing = await env.DB.prepare(
     `SELECT state, requester_id FROM friendships
@@ -175,12 +220,21 @@ export async function invite(request, env, session) {
   }
 
   const refus = await env.DB.prepare(
-    "SELECT 1 FROM refus_amis WHERE requester_id = ? AND addressee_id = ? AND refuse_at > ?",
+    "SELECT refus, refuse_at FROM refus_amis WHERE requester_id = ? AND addressee_id = ?",
   )
-    .bind(session.accountId, target.id, now() - DELAI_APRES_REFUS)
+    .bind(session.accountId, target.id)
     .first();
-  if (refus) {
-    return fail(429, "refusee_recemment", "Cette personne a décliné ta demande il y a moins de 30 jours.");
+  const pause = pauseApresRefus(refus);
+  if (pause) {
+    return json(
+      {
+        error: "refusee_plusieurs_fois",
+        message: "Cette personne a refusé tes demandes plusieurs fois. Réessaie dans quelques jours.",
+        retryAt: pause,
+      },
+      429,
+      { "retry-after": String(pause - now()) },
+    );
   }
   const compteur = await env.DB.prepare("SELECT jour, envoyees FROM invitations_jour WHERE account_id = ?")
     .bind(session.accountId)
@@ -253,6 +307,61 @@ export async function removeFriend(request, env, session, id) {
   return json({ ok: true });
 }
 
+/**
+ * `POST /v1/friends/block` — { accountId } : bloque quelqu'un.
+ *
+ * L'amitié et les demandes en cours entre les deux disparaissent, dans les deux sens. Le
+ * compte bloqué ne peut plus inviter (son code d'ami mène à « introuvable »), ne voit plus
+ * la personne dans ses suggestions, ni sa présence ni sa bibliothèque — réservées aux amis.
+ * Il n'en est pas averti.
+ */
+export async function block(request, env, session) {
+  const data = (await body(request)) || {};
+  const id = clamp(data.accountId, 40);
+  if (!id || id === session.accountId) return fail(400, "requete_invalide", "Demande introuvable.");
+  const cible = await env.DB.prepare("SELECT id FROM accounts WHERE id = ?").bind(id).first();
+  if (!cible) return fail(404, "introuvable", "Ce compte est introuvable.");
+
+  const moi = session.accountId;
+  await env.DB.batch([
+    env.DB.prepare(
+      `DELETE FROM friendships
+        WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)`,
+    ).bind(moi, id, id, moi),
+    env.DB.prepare(
+      `DELETE FROM refus_amis
+        WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)`,
+    ).bind(moi, id, id, moi),
+    env.DB.prepare(
+      "INSERT INTO blocages (blocker_id, blocked_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+    ).bind(moi, id, now()),
+  ]);
+  return json({ ok: true });
+}
+
+/** `GET /v1/friends/blocked` — les comptes que j'ai bloqués, pour pouvoir revenir dessus. */
+export async function listBlocked(request, env, session) {
+  const { results } = await env.DB.prepare(
+    `SELECT a.id, a.display_name, b.created_at
+       FROM blocages b JOIN accounts a ON a.id = b.blocked_id
+      WHERE b.blocker_id = ?
+      ORDER BY b.created_at DESC`,
+  )
+    .bind(session.accountId)
+    .all();
+  return json({
+    blocked: (results || []).map((r) => ({ id: r.id, displayName: r.display_name, blockedAt: r.created_at })),
+  });
+}
+
+/** `DELETE /v1/friends/blocked/{id}` — débloque. Rien d'autre ne revient : ni amitié ni demande. */
+export async function unblock(request, env, session, id) {
+  await env.DB.prepare("DELETE FROM blocages WHERE blocker_id = ? AND blocked_id = ?")
+    .bind(session.accountId, id)
+    .run();
+  return json({ ok: true });
+}
+
 /** `POST /v1/friends/code` — régénère son code d'ami (l'ancien cesse aussitôt de marcher). */
 export async function rotateCode(request, env, session) {
   const code = newFriendCode();
@@ -295,9 +404,15 @@ export async function suggestions(request, env, session) {
           SELECT 1 FROM friendships f
            WHERE (f.requester_id = a.id AND f.addressee_id = ?)
               OR (f.addressee_id = a.id AND f.requester_id = ?)
+        )
+        -- Bloqué, dans un sens ou dans l'autre : on ne se croise plus.
+        AND NOT EXISTS (
+          SELECT 1 FROM blocages b
+           WHERE (b.blocker_id = a.id AND b.blocked_id = ?)
+              OR (b.blocked_id = a.id AND b.blocker_id = ?)
         )`,
   )
-    .bind(...ids, session.accountId, session.accountId, session.accountId)
+    .bind(...ids, session.accountId, session.accountId, session.accountId, session.accountId, session.accountId)
     .all();
 
   return json({

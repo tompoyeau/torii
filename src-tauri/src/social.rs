@@ -206,7 +206,8 @@ fn message_serveur(message: &str) -> String {
         "Ce pseudo n'est pas accepté. Choisis-en un autre." => "This display name isn't allowed. Choose another one.",
         "Ce pseudo est déjà pris. Choisis-en un autre." => "This display name is already taken. Choose another one.",
         "Tu ne peux changer de pseudo qu'une fois tous les 30 jours." => "You can only change your display name once every 30 days.",
-        "Cette personne a décliné ta demande il y a moins de 30 jours." => "This person declined your request less than 30 days ago.",
+        "Cette personne a refusé tes demandes plusieurs fois. Réessaie dans quelques jours." => "This person has declined your requests several times. Try again in a few days.",
+        "Tu as bloqué ce compte. Débloque-le dans les réglages pour l'inviter." => "You blocked this account. Unblock it in the settings to invite it.",
         "Tu as envoyé beaucoup de demandes d'ami aujourd'hui. Réessaie demain." => "You've sent a lot of friend requests today. Try again tomorrow.",
         "Trop de requêtes pour ce compte. Réessaie dans une minute." => "Too many requests for this account. Try again in a minute.",
         "Trop de modifications pour ce compte. Réessaie dans une minute." => "Too many changes for this account. Try again in a minute.",
@@ -513,6 +514,43 @@ pub fn remove_friend(config_dir: &Path, account_id: &str) -> Result<(), String> 
     Ok(())
 }
 
+/// Un compte qu'on a bloqué (cf. `block`).
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Bloque {
+    pub id: String,
+    pub display_name: String,
+    pub blocked_at: i64,
+}
+
+/// Bloque quelqu'un : l'amitié et les demandes entre les deux disparaissent, et il ne peut
+/// plus nous inviter — notre compte lui paraît introuvable. Il n'en est pas averti.
+pub fn block(config_dir: &Path, account_id: &str) -> Result<(), String> {
+    let _: serde_json::Value = call(
+        config_dir,
+        "POST",
+        "/v1/friends/block",
+        Some(serde_json::json!({ "accountId": account_id })),
+    )?;
+    Ok(())
+}
+
+pub fn list_blocked(config_dir: &Path) -> Result<Vec<Bloque>, String> {
+    #[derive(Deserialize)]
+    struct Wrapper {
+        blocked: Vec<Bloque>,
+    }
+    let w: Wrapper = call(config_dir, "GET", "/v1/friends/blocked", None)?;
+    Ok(w.blocked)
+}
+
+/// Débloque. Rien d'autre ne revient : ni l'amitié ni la demande d'avant.
+pub fn unblock(config_dir: &Path, account_id: &str) -> Result<(), String> {
+    let _: serde_json::Value =
+        call(config_dir, "DELETE", &format!("/v1/friends/blocked/{account_id}"), None)?;
+    Ok(())
+}
+
 /// Régénère son code d'ami : l'ancien cesse aussitôt de fonctionner.
 pub fn rotate_code(config_dir: &Path) -> Result<String, String> {
     #[derive(Deserialize)]
@@ -659,6 +697,8 @@ pub struct SocialPrefs {
     pub away_after_minutes: u32,
     /// Afficher un bandeau quand un ami commence à jouer.
     pub notify_friend_launch: bool,
+    /// Afficher un bandeau quand quelqu'un demande à être ami.
+    pub notify_friend_request: bool,
     /// 🔑 Le rapprochement Steam ↔ Torii n'a lieu qu'UNE fois, et ce drapeau s'en
     /// souvient. Sans lui, « lier par défaut » et « j'ai éteint la visibilité » sont
     /// indiscernables — on rallumerait à chaque démarrage ce que la personne vient
@@ -700,6 +740,7 @@ impl Default for SocialPrefs {
             share_presence: false,
             away_after_minutes: 10,
             notify_friend_launch: true,
+            notify_friend_request: true,
             steam_auto_linked: false,
             sync_library: false,
             device_id: None,
@@ -864,6 +905,78 @@ fn signaler_lancements(
     *amorce = false;
 }
 
+/// Demandes d'ami déjà annoncées par un bandeau, persistées dans ce fichier.
+///
+/// 🔑 Sur disque et non en mémoire : une demande arrivée pendant que Torii était fermé
+/// s'annonce au démarrage suivant — une fois, pas à chaque démarrage.
+fn demandes_annoncees_path(config_dir: &Path) -> PathBuf {
+    config_dir.join("demandes_annoncees.json")
+}
+
+/// Les demandes reçues qui n'ont pas encore été annoncées.
+fn demandes_nouvelles<'a>(
+    annoncees: &std::collections::HashSet<String>,
+    recues: &'a [Person],
+) -> Vec<&'a Person> {
+    recues.iter().filter(|p| !annoncees.contains(&p.id)).collect()
+}
+
+/// Titre et texte du bandeau pour ces nouvelles demandes (au moins une).
+fn bandeau_demandes(nouvelles: &[&Person], en: bool) -> (String, String) {
+    match nouvelles {
+        [seule] => {
+            if en {
+                (
+                    format!("{} wants to be your friend", seule.display_name),
+                    "Click to accept, decline or block.".into(),
+                )
+            } else {
+                (
+                    format!("{} veut t'ajouter en ami", seule.display_name),
+                    "Clique pour accepter, refuser ou bloquer.".into(),
+                )
+            }
+        }
+        plusieurs => {
+            let noms: Vec<&str> = plusieurs.iter().map(|p| p.display_name.as_str()).collect();
+            let titre = if en {
+                format!("{} friend requests", plusieurs.len())
+            } else {
+                format!("{} demandes d'ami", plusieurs.len())
+            };
+            (titre, noms.join(", "))
+        }
+    }
+}
+
+/// Annonce les demandes d'ami pas encore vues, d'un seul bandeau.
+///
+/// Le fichier ne garde que les demandes encore en attente : quelqu'un dont la demande a
+/// été refusée puis qui redemande est annoncé de nouveau, et c'est voulu. Il est tenu à
+/// jour même bandeau éteint, sans quoi le rallumer ferait tout ressortir d'un coup.
+fn signaler_demandes(app: &tauri::AppHandle, config_dir: &Path, circle: &Circle, montrer: bool) {
+    let chemin = demandes_annoncees_path(config_dir);
+    let annoncees: std::collections::HashSet<String> = std::fs::read_to_string(&chemin)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+
+    let nouvelles = demandes_nouvelles(&annoncees, &circle.incoming);
+    if montrer && !nouvelles.is_empty() {
+        let (titre, corps) = bandeau_demandes(&nouvelles, crate::locale::en());
+        journal::write(config_dir, "INFO", &format!("bandeau : {titre}"));
+        toast::show_action(app, &titre, &corps, Some(toast::ACTION_AMIS));
+    }
+
+    let courantes: std::collections::HashSet<String> =
+        circle.incoming.iter().map(|p| p.id.clone()).collect();
+    if courantes != annoncees {
+        if let Ok(texte) = serde_json::to_string(&courantes) {
+            let _ = std::fs::write(&chemin, texte);
+        }
+    }
+}
+
 /// Un battement. Renvoie `true` si une présence est actuellement publiée — ce qui
 /// permet de l'effacer proprement si le partage vient d'être coupé.
 fn beat(
@@ -900,6 +1013,7 @@ fn beat(
             if prefs.notify_friend_launch {
                 signaler_lancements(app, &dir, circle, parties, amorce);
             }
+            signaler_demandes(app, &dir, circle, prefs.notify_friend_request);
             let _ = app.emit("torii-circle", circle.clone());
         }
         // Invisible, on ne publie rien : notre propre partie ne justifie donc pas de
@@ -937,6 +1051,7 @@ fn beat(
             if prefs.notify_friend_launch {
                 signaler_lancements(app, &dir, &circle, parties, amorce);
             }
+            signaler_demandes(app, &dir, &circle, prefs.notify_friend_request);
             let cadence = cadence_pour(je_joue, Some(&circle));
             let _ = app.emit("torii-circle", circle);
             Battement { publie: true, cadence }
@@ -1242,7 +1357,35 @@ mod tests {
         let ancien = r#"{"sharePresence": true, "awayAfterMinutes": 10}"#;
         let prefs: SocialPrefs = serde_json::from_str(ancien).expect("lecture");
         assert!(prefs.notify_friend_launch);
+        assert!(prefs.notify_friend_request);
         assert_eq!(prefs.mode(), PRESENCE_DETAILED);
+    }
+
+    fn personne(id: &str, nom: &str) -> Person {
+        Person { id: id.into(), display_name: nom.into(), steam_id: None }
+    }
+
+    /// Une demande ne s'annonce qu'une fois : celles déjà annoncées ne reviennent pas.
+    #[test]
+    fn demandes_annoncees_une_seule_fois() {
+        let recues = vec![personne("a", "Alice"), personne("b", "Bob")];
+        let annoncees: std::collections::HashSet<String> = ["a".to_string()].into();
+        let nouvelles = demandes_nouvelles(&annoncees, &recues);
+        assert_eq!(nouvelles.len(), 1);
+        assert_eq!(nouvelles[0].id, "b");
+        assert!(demandes_nouvelles(&["a".into(), "b".into()].into(), &recues).is_empty());
+    }
+
+    #[test]
+    fn bandeau_de_demande() {
+        let alice = personne("a", "Alice");
+        let bob = personne("b", "Bob");
+        let (titre, _) = bandeau_demandes(&[&alice], false);
+        assert_eq!(titre, "Alice veut t'ajouter en ami");
+        let (titre, corps) = bandeau_demandes(&[&alice, &bob], false);
+        assert_eq!(titre, "2 demandes d'ami");
+        assert_eq!(corps, "Alice, Bob");
+        assert_eq!(bandeau_demandes(&[&alice], true).0, "Alice wants to be your friend");
     }
 
     #[test]

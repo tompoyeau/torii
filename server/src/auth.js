@@ -15,6 +15,7 @@ import {
 import { captchaValide, depuisUnePage } from "./captcha.js";
 import { forgetAllLibraries } from "./library.js";
 import { clePseudo, DELAI_CHANGEMENT, pseudoParDefaut, verifierPseudo } from "./pseudo.js";
+import { OUBLI_DES_REFUS } from "./social.js";
 
 /** Les colonnes d'un compte que lisent `publicAccount` et les routes connectées. */
 const COLONNES_COMPTE = `id, email, display_name, friend_code, steam_id, steam_discoverable, share_library,
@@ -464,6 +465,7 @@ export async function deleteMe(request, env, session) {
     // Les deux sens : une amitié est une seule ligne, orientée par qui a demandé.
     env.DB.prepare("DELETE FROM friendships WHERE requester_id = ? OR addressee_id = ?").bind(id, id),
     env.DB.prepare("DELETE FROM refus_amis WHERE requester_id = ? OR addressee_id = ?").bind(id, id),
+    env.DB.prepare("DELETE FROM blocages WHERE blocker_id = ? OR blocked_id = ?").bind(id, id),
     env.DB.prepare("DELETE FROM invitations_jour WHERE account_id = ?").bind(id),
     env.DB.prepare("DELETE FROM login_echecs WHERE email = ?").bind(email),
     // Toutes les sessions, pas seulement celle-ci : les autres appareils doivent tomber.
@@ -557,7 +559,7 @@ export async function menage(env) {
     env.DB.prepare("DELETE FROM sessions WHERE last_seen_at < ?").bind(instant - SESSION_TTL),
     env.DB.prepare("DELETE FROM presence WHERE expires_at < ?").bind(instant - 30 * 24 * 3600),
     env.DB.prepare("DELETE FROM login_echecs WHERE depuis < ?").bind(instant - FENETRE_ECHECS),
-    env.DB.prepare("DELETE FROM refus_amis WHERE refuse_at < ?").bind(instant - 30 * 24 * 3600),
+    env.DB.prepare("DELETE FROM refus_amis WHERE refuse_at < ?").bind(instant - OUBLI_DES_REFUS),
     env.DB.prepare("DELETE FROM invitations_jour WHERE jour < ?").bind(Math.floor(instant / 86400)),
   ]);
 }

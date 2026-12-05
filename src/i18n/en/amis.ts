@@ -19,6 +19,15 @@ const en: Forme<typeof fr> = {
   demandes: "{n} friend request | {n} friend requests",
   accepter: "Accept",
   refuser: "Decline",
+  bloquer: "Block",
+  bloquerQuestion: "Block {nom}?",
+  bloquerAide:
+    "You'll no longer be friends. This account won't be able to send you requests or see your profile, and won't be told.",
+  bloquerRetour: "You can unblock it in Settings, Torii network.",
+  blocage: "Blocking…",
+  bloque: "{nom} is blocked.",
+  blocageImpossible: "Couldn't block: {erreur}",
+  reponseImpossible: "Couldn't reply: {erreur}",
   personne: "Nobody to show yet",
   personneAide:
     "Connect your Steam account, or create a Torii account to see your friends whatever their launcher.",

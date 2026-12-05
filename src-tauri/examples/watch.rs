@@ -3,7 +3,7 @@
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 fn main() {
-    let dir = std::path::PathBuf::from(std::env::var("APPDATA").unwrap()).join("com.tompo.ludo");
+    let dir = std::path::PathBuf::from(std::env::var("APPDATA").unwrap()).join("fr.torii-app.torii");
     let games = torii_lib::platforms::library_cache::load(&dir);
     let avec_dossier = games.iter().filter(|g| g.install_dir.is_some()).count();
     println!("bibliothèque : {} jeux, dont {avec_dossier} détectables (dossier connu)", games.len());

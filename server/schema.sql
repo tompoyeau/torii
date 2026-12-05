@@ -112,13 +112,25 @@ CREATE TABLE IF NOT EXISTS invitations_jour (
   envoyees   INTEGER NOT NULL
 );
 
--- Demandes refusées : la même personne ne peut pas redemander avant 30 jours.
+-- Demandes refusées, comptées : au 3e refus de la même personne, elle ne peut plus
+-- redemander pendant 10 jours (cf. src/social.js). Oubliées au bout d'un mois sans refus.
 CREATE TABLE IF NOT EXISTS refus_amis (
   requester_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   addressee_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  refus        INTEGER NOT NULL DEFAULT 1,
   refuse_at    INTEGER NOT NULL,
   PRIMARY KEY (requester_id, addressee_id)
 );
+
+-- Comptes bloqués : le bloqué ne peut plus inviter (le compte lui paraît introuvable) et
+-- les deux ne se croisent plus dans les suggestions.
+CREATE TABLE IF NOT EXISTS blocages (
+  blocker_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  blocked_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (blocker_id, blocked_id)
+);
+CREATE INDEX IF NOT EXISTS blocages_blocked ON blocages(blocked_id);
 
 -- Présence courante. Une ligne par compte, écrasée à chaque battement de cœur.
 -- `expires_at` fait tout le travail : plus de battement (Torii fermé, PC endormi,

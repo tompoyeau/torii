@@ -26,8 +26,8 @@ import {
   revokeOtherSessions, revokeSession, setHiddenStores, signup, updateMe, verifyCode,
 } from "./auth.js";
 import {
-  clearPresence, invite, listFriends, publishPresence, removeFriend, respond,
-  rotateCode, suggestions,
+  block, clearPresence, invite, listBlocked, listFriends, publishPresence, removeFriend, respond,
+  rotateCode, suggestions, unblock,
 } from "./social.js";
 import {
   forgetAll, forgetLibrary, forgetStats, libraryIndex, readLibrary, readStats, uploadLibrary, uploadStats,
@@ -82,6 +82,8 @@ const PRIVATE = {
   "POST /v1/friends/respond": respond,
   "POST /v1/friends/code": rotateCode,
   "POST /v1/friends/suggestions": suggestions,
+  "POST /v1/friends/block": block,
+  "GET /v1/friends/blocked": listBlocked,
   "PUT /v1/presence": publishPresence,
   "DELETE /v1/presence": clearPresence,
   "PUT /v1/library": uploadLibrary,
@@ -99,6 +101,7 @@ const PRIVATE = {
  * identifiant de bibliothèque finit dans une clé R2, il n'a rien à faire avec un `/`.
  */
 const DYNAMIC = [
+  { method: "DELETE", pattern: /^\/v1\/friends\/blocked\/([A-Za-z0-9_-]{1,40})$/, handler: unblock },
   { method: "DELETE", pattern: /^\/v1\/friends\/([A-Za-z0-9_-]{1,40})$/, handler: removeFriend },
   { method: "DELETE", pattern: /^\/v1\/sessions\/([A-Za-z0-9_-]{1,40})$/, handler: revokeSession },
   {

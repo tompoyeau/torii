@@ -11,7 +11,7 @@
 use std::collections::HashSet;
 
 fn main() {
-    let dir = std::path::PathBuf::from(std::env::var("APPDATA").unwrap()).join("com.tompo.ludo");
+    let dir = std::path::PathBuf::from(std::env::var("APPDATA").unwrap()).join("fr.torii-app.torii");
     let games = torii_lib::platforms::library_cache::load(&dir);
 
     // Dossiers déjà couverts par la bibliothèque : un exécutable qui tombe dessous est

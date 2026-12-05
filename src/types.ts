@@ -594,6 +594,14 @@ export interface ToriiPerson {
   steamId?: string | null;
 }
 
+/** Un compte qu'on a bloqué : il ne peut plus nous inviter, et ne nous voit plus. */
+export interface ToriiBlocked {
+  id: string;
+  displayName: string;
+  /** Date du blocage (Unix). */
+  blockedAt: number;
+}
+
 /** Résultat d'une connexion : le compte, et s'il vient d'être créé. */
 /**
  * Issue d'une validation de code.
@@ -631,6 +639,8 @@ export interface SocialPrefs {
   awayAfterMinutes: number;
   /** Afficher un bandeau quand un ami commence à jouer. */
   notifyFriendLaunch: boolean;
+  /** Afficher un bandeau quand quelqu'un demande à être ami. */
+  notifyFriendRequest: boolean;
   /** Le rapprochement Steam ↔ Torii a déjà été proposé : on ne repasse jamais derrière. */
   steamAutoLinked: boolean;
   /**

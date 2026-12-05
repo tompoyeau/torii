@@ -1,4 +1,5 @@
 pub mod accounts;
+mod demenagement;
 pub mod metadata;
 pub mod journal;
 pub mod locale;
@@ -2023,6 +2024,40 @@ async fn torii_remove_friend(app: tauri::AppHandle, account_id: String) -> Resul
     Ok(offload!(social::remove_friend(&dir, &account_id))?)
 }
 
+/// Bloque un compte : il ne peut plus nous inviter ni nous voir (cf. `social::block`).
+#[tauri::command]
+async fn torii_block(app: tauri::AppHandle, account_id: String) -> Result<(), String> {
+    let dir = social_dir(&app)?;
+    Ok(offload!(social::block(&dir, &account_id))?)
+}
+
+#[tauri::command]
+async fn torii_blocked(app: tauri::AppHandle) -> Result<Vec<social::Bloque>, String> {
+    let dir = social_dir(&app)?;
+    Ok(offload!(social::list_blocked(&dir))?)
+}
+
+#[tauri::command]
+async fn torii_unblock(app: tauri::AppHandle, account_id: String) -> Result<(), String> {
+    let dir = social_dir(&app)?;
+    Ok(offload!(social::unblock(&dir, &account_id))?)
+}
+
+/// Clic sur un bandeau : ramène Torii au premier plan, à l'endroit que l'action désigne.
+///
+/// 🔑 La page du bandeau envoie une chaîne ; seules les actions de `toast::action_connue`
+/// font quelque chose, le reste est ignoré. Asynchrone pour ne pas tourner sur le fil
+/// principal : on y détruit la fenêtre même qui appelle.
+#[tauri::command]
+async fn toast_action(app: tauri::AppHandle, action: String) {
+    if !toast::action_connue(&action) {
+        return;
+    }
+    toast::fermer_tout(&app);
+    reveal_window(&app);
+    let _ = app.emit("torii-ouvrir", action);
+}
+
 /// Les appareils connectés à ce compte Torii.
 #[tauri::command]
 async fn torii_devices(app: tauri::AppHandle) -> Result<Vec<social::Appareil>, String> {
@@ -2334,6 +2369,10 @@ fn reveal_window(app: &tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let contexte = tauri::generate_context!();
+    // Avant toute fenêtre : la WebView créerait sinon un profil vide sous le nouveau nom.
+    demenagement::demenager(&contexte.config().identifier);
+
     tauri::Builder::default()
         .manage(LastScan::default())
         .manage(procwatch::Watch::default())
@@ -2548,6 +2587,10 @@ pub fn run() {
             torii_invite_account,
             torii_respond,
             torii_remove_friend,
+            torii_block,
+            torii_blocked,
+            torii_unblock,
+            toast_action,
             torii_devices,
             torii_revoke_device,
             torii_revoke_other_devices,
@@ -2565,6 +2608,6 @@ pub fn run() {
             library_set_playtime,
             notify_user
         ])
-        .run(tauri::generate_context!())
+        .run(contexte)
         .expect("error while running tauri application");
 }

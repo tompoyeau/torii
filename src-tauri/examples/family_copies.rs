@@ -3,7 +3,7 @@
 
 fn main() {
     let appdata = std::env::var("APPDATA").expect("APPDATA introuvable");
-    let dir = std::path::Path::new(&appdata).join("com.tompo.ludo");
+    let dir = std::path::Path::new(&appdata).join("fr.torii-app.torii");
 
     let games = torii_lib::accounts::owned_games(&dir);
     let mut multi: Vec<_> = games.iter().filter(|g| g.family_owners.len() >= 2).collect();

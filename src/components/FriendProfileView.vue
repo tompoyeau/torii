@@ -36,7 +36,7 @@ const { friendProfileKey, showFriends, showFriendLibrary, openGame } = useUi();
 const { inGame, online, offline } = useFriendList();
 const { games, loading, loadedId, devicesOf, hasLibrary, load, mine, commonCount, refreshIndex } =
   useFriendLibrary();
-const { account: monCompte, removeFriend } = useTorii();
+const { account: monCompte, removeFriend, block } = useTorii();
 const { launchOrInstall } = useLibrary();
 
 /** La personne, retrouvée par sa clé unifiée (`torii:<id>` ou `steam:<id>`). */
@@ -179,6 +179,13 @@ async function copierCode() {
  */
 const menuOpen = ref(false);
 const confirming = ref(false);
+/** Ce que la modale confirme : retirer l'ami, ou le bloquer (qui le retire aussi). */
+const geste = ref<"retirer" | "bloquer">("retirer");
+function demander(quoi: "retirer" | "bloquer") {
+  menuOpen.value = false;
+  geste.value = quoi;
+  confirming.value = true;
+}
 /** Retirer un ami est indéfaisable : la confirmation doit retenir le clavier. */
 const modale = ref<HTMLElement | null>(null);
 useFocusTrap(modale, confirming);
@@ -201,18 +208,25 @@ async function onRemove() {
   const id = toriiId.value;
   if (!id || removing.value) return;
   removing.value = true;
+  const bloquer = geste.value === "bloquer";
   try {
-    await removeFriend(id);
-    showToast(
-      friend.value?.source === "both"
-        ? t("amis.profil.retireLesDeux", { nom: name.value })
-        : t("amis.profil.retireSimple", { nom: name.value }),
-    );
+    if (bloquer) {
+      await block(id);
+      showToast(t("amis.bloque", { nom: name.value }));
+    } else {
+      await removeFriend(id);
+      showToast(
+        friend.value?.source === "both"
+          ? t("amis.profil.retireLesDeux", { nom: name.value })
+          : t("amis.profil.retireSimple", { nom: name.value }),
+      );
+    }
     // Sa page n'a plus d'objet : on revient à la liste plutôt que de laisser un profil
     // d'inconnu à l'écran.
     showFriends();
   } catch (e) {
-    showToast(t("amis.profil.retraitImpossible", { erreur: e instanceof Error ? e.message : String(e) }));
+    const erreur = e instanceof Error ? e.message : String(e);
+    showToast(bloquer ? t("amis.blocageImpossible", { erreur }) : t("amis.profil.retraitImpossible", { erreur }));
   } finally {
     removing.value = false;
     confirming.value = false;
@@ -303,8 +317,11 @@ const initials = computed(() => name.value.trim().slice(0, 2).toUpperCase());
             </svg>
           </button>
           <div v-if="menuOpen" class="gear-menu">
-            <button class="gear-item danger" @click="menuOpen = false; confirming = true">
+            <button class="gear-item danger" @click="demander('retirer')">
               {{ t("amis.profil.retirerAmi") }}
+            </button>
+            <button class="gear-item danger" @click="demander('bloquer')">
+              {{ t("amis.bloquer") }}
             </button>
           </div>
         </div>
@@ -401,15 +418,23 @@ const initials = computed(() => name.value.trim().slice(0, 2).toUpperCase());
     <!-- Confirmation de retrait : une vraie modale, parce que c'est indéfaisable. -->
     <div v-if="confirming" class="modal-back" @click.self="confirming = false">
       <div ref="modale" class="modal" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="retirer-titre">
-        <h3 id="retirer-titre">{{ t("amis.profil.retirerQuestion", { nom: name }) }}</h3>
-        <p>{{ removeHint }}</p>
-        <p class="sub">
-          {{ t("amis.profil.retirerRetour") }}
-        </p>
+        <template v-if="geste === 'bloquer'">
+          <h3 id="retirer-titre">{{ t("amis.bloquerQuestion", { nom: name }) }}</h3>
+          <p>{{ t("amis.bloquerAide") }}</p>
+          <p class="sub">{{ t("amis.bloquerRetour") }}</p>
+        </template>
+        <template v-else>
+          <h3 id="retirer-titre">{{ t("amis.profil.retirerQuestion", { nom: name }) }}</h3>
+          <p>{{ removeHint }}</p>
+          <p class="sub">
+            {{ t("amis.profil.retirerRetour") }}
+          </p>
+        </template>
         <div class="modal-actions">
           <button class="c-no" @click="confirming = false">{{ t("commun.annuler") }}</button>
           <button class="c-yes" :disabled="removing" @click="onRemove">
-            {{ removing ? t("amis.profil.retrait") : t("amis.profil.retirer") }}
+            <template v-if="geste === 'bloquer'">{{ removing ? t("amis.blocage") : t("amis.bloquer") }}</template>
+            <template v-else>{{ removing ? t("amis.profil.retrait") : t("amis.profil.retirer") }}</template>
           </button>
         </div>
       </div>

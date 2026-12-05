@@ -9,9 +9,10 @@ import {
   toriiSignup,
   toriiSuggestions, toriiVerify,
   toriiDevices, toriiRevokeDevice, toriiRevokeOtherDevices,
+  toriiBlock, toriiBlocked, toriiUnblock,
 } from "../lib/tauri";
 import { MODE_WEB } from "../lib/mode";
-import type { ToriiPerson } from "../types";
+import type { ToriiBlocked, ToriiPerson } from "../types";
 import type { LibraryIndex, PresenceMode, SocialPrefs, ToriiAccount, ToriiCircle, ToriiDevice } from "../types";
 
 /**
@@ -30,6 +31,7 @@ const prefs = ref<SocialPrefs>({
   sharePresence: false,
   awayAfterMinutes: 10,
   notifyFriendLaunch: true,
+  notifyFriendRequest: true,
   steamAutoLinked: false,
   syncLibrary: false,
 });
@@ -206,6 +208,7 @@ async function oublierLeCompte() {
   account.value = null;
   circle.value = { friends: [], incoming: [], outgoing: [] };
   suggestions.value = [];
+  blocked.value = [];
   searched.value = false;
   if (prefs.value.steamAutoLinked) {
     try {
@@ -400,6 +403,26 @@ async function removeFriend(accountId: string) {
   await refresh();
 }
 
+/** Comptes bloqués, lus à l'ouverture des Réglages (`refreshBlocked`). */
+const blocked = ref<ToriiBlocked[]>([]);
+
+/** Bloque quelqu'un : ami, demande reçue ou suggestion, il disparaît des deux côtés. */
+async function block(accountId: string) {
+  await toriiBlock(accountId);
+  suggestions.value = suggestions.value.filter((p) => p.id !== accountId);
+  await refresh();
+}
+
+async function refreshBlocked() {
+  if (!account.value) return;
+  blocked.value = await toriiBlocked();
+}
+
+async function unblock(accountId: string) {
+  await toriiUnblock(accountId);
+  blocked.value = blocked.value.filter((b) => b.id !== accountId);
+}
+
 /** Régénère son code d'ami : l'ancien cesse aussitôt de fonctionner. */
 async function rotateCode() {
   const code = await toriiRotateCode();
@@ -465,6 +488,10 @@ export function useTorii() {
     findSteamFriends,
     respond,
     removeFriend,
+    blocked,
+    block,
+    refreshBlocked,
+    unblock,
     rotateCode,
     stop: () => {
       unlisten?.();

@@ -254,6 +254,22 @@ const en: Forme<typeof fr> = {
         "A small banner for a few seconds, at the top right of the screen.",
     },
 
+    notifDemande: {
+      titre: "Notify me of friend requests",
+      sous: "A banner at the top right of the screen; clicking it opens the Friends page.",
+    },
+
+    bloques: {
+      titre: "Blocked accounts",
+      aide:
+        "They can't send you requests or see your profile. Unblocking doesn't restore the friendship: a new request will be needed.",
+      aucun: "No blocked accounts.",
+      depuis: "blocked {quand}",
+      debloquer: "Unblock",
+      debloque: "{nom} is unblocked.",
+      erreur: "Couldn't load the list: {erreur}",
+    },
+
     silence: {
       titre: "Games never shared",
       aide:

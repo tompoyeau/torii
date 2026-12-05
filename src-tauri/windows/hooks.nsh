@@ -14,6 +14,34 @@
 ; de Tauri : ce fichier est inclus avant leur déclaration, mais une macro n'est développée
 ; qu'à son point d'insertion, dans la section de désinstallation, où elles existent.
 
+; ── Changement d'éditeur (0.30 → suivantes) ─────────────────────────────────────────
+;
+; Jusqu'à la 0.30, l'identifiant était com.tompo.ludo et l'éditeur, que Tauri en déduisait,
+; « tompo ». Le modèle range le dossier d'installation sous Software\<éditeur>\<produit> :
+; la clé est donc passée de Software\tompo\Torii à Software\Torii\Torii.
+;
+; 🔑 L'enjeu n'est pas cosmétique. Lors d'une mise à niveau manuelle, le choix par défaut
+; est « désinstaller avant d'installer », et le modèle passe au désinstalleur le dossier lu
+; dans CETTE clé (_?=). Vide, le désinstalleur partait sans savoir quel dossier vider. On
+; reprend donc l'ancienne valeur dès l'ouverture de la fenêtre, avant la page qui s'en sert.
+;
+; Ce fichier est inclus avant les !define du modèle : la nouvelle clé est écrite en clair ici,
+; et NSIS_HOOK_POSTINSTALL vérifie à la compilation qu'elle n'a pas divergé.
+!define TORII_ANCIENNE_CLE "Software\tompo\Torii"
+!define TORII_CLE "Software\Torii\Torii"
+!define TORII_ANCIEN_BUNDLEID "com.tompo.ludo"
+
+!define MUI_CUSTOMFUNCTION_GUIINIT ToriiReprendreAncienneCle
+Function ToriiReprendreAncienneCle
+  ReadRegStr $0 SHCTX "${TORII_CLE}" ""
+  ${If} $0 == ""
+    ReadRegStr $0 SHCTX "${TORII_ANCIENNE_CLE}" ""
+    ${If} $0 != ""
+      WriteRegStr SHCTX "${TORII_CLE}" "" $0
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
 ; La langue de l'installation, que le désinstalleur relit (MUI_UNGETLANGUAGE). Le modèle de
 ; Tauri ne l'enregistre jamais (MUI_LANGDLL_SAVELANGUAGE n'y est pas appelé) : avec deux
 ; langues, le désinstalleur ouvrait alors un sélecteur « Installer Language », et une
@@ -21,6 +49,23 @@
 ; installation et mise à jour, avec la langue que NSIS a prise sur celle de Windows.
 !macro NSIS_HOOK_POSTINSTALL
   WriteRegStr HKCU "${MANUPRODUCTKEY}" "Installer Language" $LANGUAGE
+
+  ; Garde-fou de compilation : si l'éditeur ou le nom changent, TORII_CLE doit suivre.
+  ; (La variante d'essai, « Torii Essai », a sa propre clé et n'a pas d'ancienne
+  ; installation à reprendre.)
+  !if "${PRODUCTNAME}" == "Torii"
+    !if "${MANUPRODUCTKEY}" != "${TORII_CLE}"
+      !error "TORII_CLE (hooks.nsh) ne correspond plus à MANUPRODUCTKEY"
+    !endif
+  !endif
+
+  ; L'ancienne clé a servi (ToriiReprendreAncienneCle) : elle part, et « tompo » avec elle
+  ; s'il ne contient plus rien. Jamais depuis la variante d'essai : ce sont les clés de la
+  ; vraie installation.
+  !if "${PRODUCTNAME}" == "Torii"
+    DeleteRegKey HKCU "${TORII_ANCIENNE_CLE}"
+    DeleteRegKey /ifempty HKCU "Software\tompo"
+  !endif
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
@@ -47,5 +92,13 @@
   ${If} $UpdateMode <> 1
   ${AndIf} $DeleteAppDataCheckboxState = 1
     DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\${BUNDLEID}"
+    ; Restes de l'ancien identifiant : ses réglages de notifications, et ses dossiers si le
+    ; déménagement du premier démarrage n'a pas pu se faire (src-tauri/src/demenagement.rs).
+    ; Jamais depuis la variante d'essai : ce seraient les données de la vraie installation.
+    !if "${PRODUCTNAME}" == "Torii"
+      DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\${TORII_ANCIEN_BUNDLEID}"
+      RmDir /r "$APPDATA\${TORII_ANCIEN_BUNDLEID}"
+      RmDir /r "$LOCALAPPDATA\${TORII_ANCIEN_BUNDLEID}"
+    !endif
   ${EndIf}
 !macroend

@@ -22,6 +22,15 @@ export default {
   demandes: "{n} demande d'ami | {n} demandes d'ami",
   accepter: "Accepter",
   refuser: "Refuser",
+  bloquer: "Bloquer",
+  bloquerQuestion: "Bloquer {nom} ?",
+  bloquerAide:
+    "Vous ne serez plus amis. Ce compte ne pourra plus t'envoyer de demande ni voir ton profil, et il n'en sera pas prévenu.",
+  bloquerRetour: "Tu pourras le débloquer dans Réglages, Réseau Torii.",
+  blocage: "Blocage…",
+  bloque: "{nom} est bloqué.",
+  blocageImpossible: "Blocage impossible : {erreur}",
+  reponseImpossible: "Réponse impossible : {erreur}",
   personne: "Personne à afficher pour l'instant",
   personneAide:
     "Connecte ton compte Steam, ou crée un compte Torii pour voir tes amis quel que soit leur launcher.",

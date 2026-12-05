@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 fn main() {
     let appdata = std::env::var("APPDATA").expect("APPDATA introuvable");
-    let dir = std::path::Path::new(&appdata).join("com.tompo.ludo");
+    let dir = std::path::Path::new(&appdata).join("fr.torii-app.torii");
 
     println!("Scan de la bibliothèque…");
     let games = torii_lib::platforms::scan_all(Some(&dir));
