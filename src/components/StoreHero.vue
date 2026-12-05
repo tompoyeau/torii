@@ -174,8 +174,11 @@ function quitterFocus(e: FocusEvent) {
 </template>
 
 <style scoped>
+/* Hauteur fixe : la bannière ne doit pas sauter d'un jeu à l'autre. Le texte est borné en
+   conséquence (titre sur deux lignes, description sur trois, tags et prix sur une ligne) ;
+   le cadre de chargement de StoreView.vue (`.vedette-fantome`) a les mêmes hauteurs. */
 .vedette {
-  position: relative; border-radius: 22px; overflow: hidden; min-height: 400px;
+  position: relative; border-radius: 22px; overflow: hidden; height: 460px;
   display: flex; flex-direction: column; justify-content: space-between;
   box-shadow: var(--shadow-hero); border: 1px solid var(--border); isolation: isolate;
 }
@@ -194,26 +197,37 @@ function quitterFocus(e: FocusEvent) {
 .surtitre {
   font-family: var(--mono); font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #ffd9c9;
 }
-.titre { margin: 0; font-size: 38px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; text-wrap: balance; }
+.titre {
+  margin: 0; font-size: 38px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; text-wrap: balance;
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
 .desc {
   margin: 0; font-size: 14px; line-height: 1.5; color: rgba(255, 255, 255, 0.82);
   display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
-.infos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
-.tag { padding: 3px 9px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.92); }
+/* Une seule ligne : un tag trop long se coupe (…) plutôt que d'en ouvrir une deuxième. */
+.infos { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; }
+.infos > * { flex: none; white-space: nowrap; }
+.tag {
+  padding: 3px 9px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.92);
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+}
 .infos .avis { color: rgba(255, 255, 255, 0.82); margin-left: 4px; }
-.offre { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+/* Une seule ligne aussi : c'est le nom de la boutique qui cède la place. */
+.offre { display: flex; align-items: center; gap: 10px; margin-top: 4px; min-width: 0; }
+.offre > * { flex: none; white-space: nowrap; }
+.offre .chez { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .remise.grande { font-size: 15px; padding: 5px 10px; }
 .avant { font-family: var(--mono); font-size: 13px; color: rgba(255, 255, 255, 0.6); text-decoration: line-through; }
 .maintenant { font-family: var(--mono); font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .chez { font-size: 13px; color: rgba(255, 255, 255, 0.75); }
 .record.sur-image { color: #ffb4a6; }
 .demo-dispo.sur-image { color: #ffb4a6; margin-left: 4px; }
-.boutons { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.boutons { display: flex; gap: 10px; margin-top: 6px; }
 
 .navigation {
   display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap;
-  padding: 20px 24px 22px;
+  padding: 20px 24px 22px; flex: none;
 }
 .rond {
   width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none;
@@ -239,13 +253,14 @@ function quitterFocus(e: FocusEvent) {
 :root[data-reduce-motion] .progression { display: none; }
 
 @media (max-width: 760px) {
+  .vedette { height: 420px; }
   .contenu { padding: 24px 22px 0; }
   .titre { font-size: 30px; }
   .vignette { width: 84px; }
 }
 /* Le texte occupe toute la largeur : le voile s'assombrit vers le bas, plus de gauche à droite. */
 @media (max-width: 620px) {
-  .vedette { min-height: 0; border-radius: 18px; }
+  .vedette { border-radius: 18px; }
   .voile { background: linear-gradient(0deg, rgba(8, 5, 14, 0.95) 0%, rgba(8, 5, 14, 0.78) 55%, rgba(8, 5, 14, 0.25) 100%); }
   .image { object-position: center top; }
   .contenu { padding: 56px 18px 0; gap: 10px; max-width: none; }

@@ -9,6 +9,7 @@ Add each new version here at the same time as in `CHANGELOG.md`, with the same
 - **Your Steam games are back for good.** Steam changed another of its pages in early December: your library went back to “App 2567870”, without your family's games or your playtime, and your friends' games stopped updating. Torii no longer depends on that page. Nothing to do on your side: no need to reconnect Steam.
 - **A clean uninstall.** When you uninstall Torii, a question offers to also erase your data from this PC (connected launcher accounts, settings, favorites, caches). The uninstaller now speaks French too, and nothing is erased during an update.
 - **A single installer.** Torii is no longer published as an .msi, whose uninstaller left everything behind. If you installed it with the .msi, the update switches to the regular installer and removes the old version (Windows may ask for your permission).
+- **The Store's featured banner no longer jumps.** Its height stays the same from one game to the next: a long title fits on two lines, tags and price on one.
 
 ## 0.30.1
 - **Your Steam games are back, with their names.** Steam changed one of its pages in late November: your Steam library could vanish, then come back as “App 2567870” instead of the real titles. Torii now reads your library another way, and gets it back on its own in most cases.

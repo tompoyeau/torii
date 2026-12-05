@@ -533,7 +533,8 @@ function onCoverError(url: string | null) {
 .duo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 28px; align-items: start; }
 #rayon-offerts { scroll-margin-top: 90px; }
 .vedette-fantome {
-  height: 400px; border-radius: 22px; border: 1px solid var(--border); background: var(--surface);
+  /* Mêmes hauteurs que la vedette (StoreHero.vue) : rien ne saute quand elle arrive. */
+  height: 460px; border-radius: 22px; border: 1px solid var(--border); background: var(--surface);
   display: grid; place-items: center;
 }
 .fantome-paysage { aspect-ratio: 460 / 215; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
@@ -580,6 +581,9 @@ function onCoverError(url: string | null) {
 @media (max-width: 980px) {
   .duo { grid-template-columns: minmax(0, 1fr); }
 }
+@media (max-width: 760px) {
+  .vedette-fantome { height: 420px; }
+}
 @media (max-width: 620px) {
   .store-head { flex-direction: column; align-items: stretch; gap: 0; margin-bottom: 14px; }
   .store-outils { margin-left: 0; max-width: none; min-width: 0; flex: none; }
@@ -594,6 +598,5 @@ function onCoverError(url: string | null) {
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
   .meta { flex-wrap: wrap; gap: 2px 8px; }
   .store-name { margin-left: 0; }
-  .vedette-fantome { height: 320px; }
 }
 </style>
