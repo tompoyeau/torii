@@ -1950,7 +1950,7 @@ par la grille de résultats, comme avant.
   `StoreGridItem` côté interface) : c'est le cas de tout jeu pas encore sorti, qu'il faut
   pouvoir trouver pour le mettre en wishlist. Un jeu vendu seulement par des revendeurs
   masqués, lui, reste écarté (sinon des dizaines de « Aucune offre » noient les résultats).
-  ITAD ne date pas un jeu à venir (`releaseDate` nul) : pour les 6 premiers jeux sans
+  ITAD ne date pas un jeu à venir (`releaseDate` nul) : pour les 3 premiers jeux sans
   offre, `games/info/v2` donne l'appid, puis un seul `GetItems` (`include_release`) donne
   la sortie annoncée (`vitrine::sorties`), affichée à la place du prix. La fiche fait
   pareil (`FicheSteam.sortie`, jeux à venir seulement) et garde le bouton wishlist sans

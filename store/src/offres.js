@@ -9,8 +9,11 @@ import { sorties } from "./steam.js";
 
 const PAGE = 48;
 const MAX_RESULTATS = 24;
-/** Au plus autant de jeux sans offre datés par recherche : chacun coûte un `games/info`. */
-const MAX_DATES = 6;
+/**
+ * Au plus autant de jeux sans offre datés par recherche (les plus pertinents) : chacun coûte un
+ * `games/info`, compté dans le plafond partagé `RL_ITAD` (10 appels / 10 s pour tout le service).
+ */
+const MAX_DATES = 3;
 const MAX_SUGGESTIONS = 8;
 const MAX_OFFERTS = 8;
 

@@ -498,9 +498,10 @@ pub fn search(query: &str, excluded: &HashSet<String>) -> Vec<StoreItem> {
     items
 }
 
-/// Au plus autant de jeux sans offre datés par recherche : chacun coûte un appel au
-/// comparateur (`games/info`, gardé 5 min par le proxy).
-const MAX_DATES: usize = 6;
+/// Au plus autant de jeux sans offre datés par recherche (les plus pertinents) : chacun
+/// coûte un appel au comparateur (`games/info`, gardé 5 min par le proxy), dont la clé est
+/// partagée par tous les joueurs et sature vite (voir `store/src/itad.js`).
+const MAX_DATES: usize = 3;
 
 /// Donne leur sortie annoncée aux jeux sans offre qui ne sont pas encore sortis.
 ///
