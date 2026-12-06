@@ -17,6 +17,12 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// Dossier de config retenu par [`init`], pour les modules qui n'en disposent pas (le
+/// comparateur de prix, appelé de partout sans `AppHandle`). Vide hors de l'application
+/// (tests, `examples/`) : [`noter`] n'écrit alors rien.
+static DOSSIER: OnceLock<PathBuf> = OnceLock::new();
 
 /// Au-delà, le journal est archivé en `.1` et un nouveau commence. Assez grand pour
 /// contenir des semaines d'usage, assez petit pour être envoyé par message.
@@ -48,10 +54,18 @@ pub fn write(config_dir: &Path, niveau: &str, message: &str) {
     }
 }
 
+/// Comme [`write`], dans le dossier retenu au démarrage. Sans effet avant [`init`].
+pub fn noter(niveau: &str, message: &str) {
+    if let Some(dir) = DOSSIER.get() {
+        write(dir, niveau, message);
+    }
+}
+
 /// Installe le gestionnaire de paniques et note le démarrage.
 ///
 /// À appeler **le plus tôt possible** : une panique survenue avant ne laisserait rien.
 pub fn init(config_dir: PathBuf) {
+    let _ = DOSSIER.set(config_dir.clone());
     write(
         &config_dir,
         "INFO",

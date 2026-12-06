@@ -196,16 +196,89 @@ pub(super) fn en_pause() -> bool {
     secondes() < PAUSE_JUSQUA.load(Ordering::Relaxed)
 }
 
-/// Retient un refus « trop de requêtes » : plus d'appel avant la fin de la pause.
-fn noter_refus(e: &ureq::Error) {
-    if let ureq::Error::Status(429, reponse) = e {
-        let duree = reponse
-            .header("retry-after")
-            .and_then(|v| v.trim().parse::<u64>().ok())
-            .unwrap_or(PAUSE_DEFAUT)
-            .clamp(10, 300);
-        PAUSE_JUSQUA.store(secondes() + duree, Ordering::Relaxed);
-        eprintln!("[boutique] comparateur saturé (429) : pause de {duree} s");
+/// 🔑 **CHAQUE ÉCHEC DU COMPARATEUR LAISSE UNE LIGNE DANS `torii.log`.** Sans elle, une
+/// Boutique vide ne disait rien : saturation de la clé partagée, limite du proxy, panne
+/// d'ITAD ou réseau coupé se ressemblaient toutes, et le journal n'en gardait aucune trace
+/// (le message partait sur la console, qu'une version installée n'a pas).
+///
+/// Les pannes autres qu'un refus se répètent à chaque appel tant qu'elles durent (réseau
+/// coupé : tous les rayons échouent ensemble) : une ligne par minute au plus, avec le
+/// nombre d'échecs tus depuis la précédente.
+static PANNE_NOTEE: AtomicU64 = AtomicU64::new(0);
+static PANNES_TUES: AtomicU64 = AtomicU64::new(0);
+
+/// L'endpoint d'un appel, sans ses paramètres : ceux de la recherche contiennent le texte
+/// tapé, qui n'a rien à faire dans un journal destiné à être envoyé pour un diagnostic.
+fn endpoint(path: &str) -> &str {
+    path.split('?').next().unwrap_or(path)
+}
+
+/// Qui a refusé : le proxy (limite par adresse IP, réponse en texte qu'il rédige
+/// lui-même, cf. `tropDeRequetes` dans `proxy/src/worker.js`) ou ITAD (quota de la clé
+/// partagée, réponse relayée telle quelle).
+fn origine_du_refus(corps: &str) -> &'static str {
+    if corps.contains("trop de requêtes") {
+        "limite du proxy pour cette adresse IP"
+    } else {
+        "quota de la clé ITAD partagée"
+    }
+}
+
+/// Note un échec dans le journal. Un refus « trop de requêtes » met en plus le
+/// comparateur en pause : plus d'appel avant la fin.
+fn noter_echec(e: ureq::Error, path: &str) {
+    match e {
+        ureq::Error::Status(429, reponse) => {
+            let duree = reponse
+                .header("retry-after")
+                .and_then(|v| v.trim().parse::<u64>().ok())
+                .unwrap_or(PAUSE_DEFAUT)
+                .clamp(10, 300);
+            // Les appels partis en même temps reviennent refusés ensemble : une ligne
+            // pour la pause, pas une par rayon.
+            let deja = en_pause();
+            PAUSE_JUSQUA.store(secondes() + duree, Ordering::Relaxed);
+            if !deja {
+                let corps = reponse.into_string().unwrap_or_default();
+                let extrait: String = corps.chars().take(160).collect();
+                crate::journal::noter(
+                    "AVERT",
+                    &format!(
+                        "comparateur saturé (429, {}) sur {} : pause de {duree} s ; réponse : {}",
+                        origine_du_refus(&corps),
+                        endpoint(path),
+                        extrait.trim()
+                    ),
+                );
+            }
+        }
+        ureq::Error::Status(code, _) => noter_panne(&format!("HTTP {code} sur {}", endpoint(path))),
+        ureq::Error::Transport(t) => noter_panne(&format!("injoignable sur {} : {t}", endpoint(path))),
+    }
+}
+
+/// Note une panne, une ligne par minute au plus (cf. [`PANNE_NOTEE`]).
+fn noter_panne(quoi: &str) {
+    let maintenant = secondes();
+    let derniere = PANNE_NOTEE.load(Ordering::Relaxed);
+    if maintenant < derniere + 60 {
+        PANNES_TUES.fetch_add(1, Ordering::Relaxed);
+        return;
+    }
+    PANNE_NOTEE.store(maintenant, Ordering::Relaxed);
+    let tues = PANNES_TUES.swap(0, Ordering::Relaxed);
+    let suite = if tues > 0 { format!(" ({tues} autres échecs dans la minute précédente)") } else { String::new() };
+    crate::journal::noter("ERREUR", &format!("comparateur : {quoi}{suite}"));
+}
+
+/// Lit le JSON d'une réponse réussie ; une réponse illisible est une panne comme une autre.
+fn lire(r: ureq::Response, path: &str) -> Option<Value> {
+    match r.into_json() {
+        Ok(v) => Some(v),
+        Err(e) => {
+            noter_panne(&format!("réponse illisible sur {} : {e}", endpoint(path)));
+            None
+        }
     }
 }
 
@@ -214,9 +287,9 @@ pub(super) fn get_json(path: &str) -> Option<Value> {
         return None;
     }
     match ureq::get(&format!("{PROXY}/{path}")).timeout(Duration::from_secs(15)).call() {
-        Ok(r) => r.into_json().ok(),
+        Ok(r) => lire(r, path),
         Err(e) => {
-            noter_refus(&e);
+            noter_echec(e, path);
             None
         }
     }
@@ -231,9 +304,9 @@ pub(super) fn post_json(path: &str, body: &Value) -> Option<Value> {
         .set("Content-Type", "application/json")
         .send_string(&body.to_string())
     {
-        Ok(r) => r.into_json().ok(),
+        Ok(r) => lire(r, path),
         Err(e) => {
-            noter_refus(&e);
+            noter_echec(e, path);
             None
         }
     }
@@ -1170,14 +1243,26 @@ mod tests {
     #[test]
     fn un_refus_met_le_comparateur_en_pause() {
         PAUSE_JUSQUA.store(0, Ordering::Relaxed);
-        noter_refus(&ureq::Error::Status(500, ureq::Response::new(500, "Erreur", "").unwrap()));
+        noter_echec(ureq::Error::Status(500, ureq::Response::new(500, "Erreur", "").unwrap()), "deals/v2");
         assert!(!en_pause());
-        noter_refus(&ureq::Error::Status(429, ureq::Response::new(429, "Too Many Requests", "").unwrap()));
+        noter_echec(
+            ureq::Error::Status(429, ureq::Response::new(429, "Too Many Requests", "").unwrap()),
+            "deals/v2",
+        );
         assert!(en_pause());
         let reste = PAUSE_JUSQUA.load(Ordering::Relaxed) - secondes();
         assert!((59..=60).contains(&reste), "pause par défaut de 60 s, reste {reste}");
         assert_eq!(get_json("deals/v2"), None, "aucun appel pendant la pause");
         PAUSE_JUSQUA.store(0, Ordering::Relaxed);
+    }
+
+    /// Le journal dit qui a refusé, et ne garde jamais le texte d'une recherche.
+    #[test]
+    fn le_journal_nomme_le_refus_sans_le_texte_cherche() {
+        assert_eq!(origine_du_refus("trop de requêtes, réessaie dans une minute"), "limite du proxy pour cette adresse IP");
+        assert_eq!(origine_du_refus(r#"{"status_code":429,"reason_phrase":"Too Many Requests"}"#), "quota de la clé ITAD partagée");
+        assert_eq!(endpoint("games/search/v1?title=mon%20jeu&results=20"), "games/search/v1");
+        assert_eq!(endpoint("deals/v2"), "deals/v2");
     }
 
     #[test]
