@@ -274,6 +274,13 @@ const en: Forme<typeof fr> = {
     },
   },
 
+  abonnements: {
+    inclusGamePass: "Included with Game Pass",
+    inclusDans: "Included with {nom}",
+    quitteLe: "Leaving on {date}",
+    aussiDans: "also in {noms}",
+  },
+
   notifications: {
     baisse: "💸 Price drop",
     baisses: "💸 Price drops",

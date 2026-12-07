@@ -276,6 +276,13 @@ export default {
     },
   },
 
+  abonnements: {
+    inclusGamePass: "Inclus dans le Game Pass",
+    inclusDans: "Inclus dans {nom}",
+    quitteLe: "Le quitte le {date}",
+    aussiDans: "aussi dans {noms}",
+  },
+
   notifications: {
     baisse: "💸 Baisse de prix",
     baisses: "💸 Baisses de prix",

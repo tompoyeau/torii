@@ -2,7 +2,7 @@ import { t, type Cle } from "../i18n";
 import { fusionnerAppareils } from "./libraries";
 import { CLE_A_ENVOYER, CLE_COMPTE } from "./revendeurs";
 import type {
-  GameDto, GameMeta, LibGame, LibraryIndex, LibrarySnapshot, OwnedGameSheet, PlatformId, Sortie, StatsJeu, ToriiAccount, ToriiDevice, ToriiSignIn, WishlistItem,
+  Abonnement, GameDto, GameMeta, LibGame, LibraryIndex, LibrarySnapshot, OwnedGameSheet, PlatformId, Sortie, StatsJeu, ToriiAccount, ToriiDevice, ToriiSignIn, WishlistItem,
 } from "../types";
 
 /**
@@ -422,6 +422,8 @@ const COMMANDES: Record<string, (a: Args) => Promise<unknown>> = {
   // Wishlist : le compte est la wishlist. Steam suit quand le PC repasse (`wishlist_compte.rs`).
   wishlist_all: () => wishlistComplete(),
   wishlist_sorties: ({ appIds }) => sortiesWishlist(appIds as number[]),
+  store_abonnements: async ({ ids }) =>
+    (await boutique<{ subs: Record<string, Abonnement[]> }>("/v1/subs", { ids: (ids as string[]).join(",") })).subs,
   wishlist_ids: async () => (await api<WishlistCompte>("/v1/me/wishlist")).items.map((j) => j.gameId),
   wishlist_add: async ({ id, title, coverUrl }) => {
     await envoyer(`/v1/me/wishlist/${encodeURIComponent(String(id))}`, { title, coverUrl }, "PUT");

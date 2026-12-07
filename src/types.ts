@@ -244,6 +244,14 @@ export type StoreGridItem = Omit<StoreItem, "price" | "normalPrice"> & {
   sortie?: Sortie | null;
 };
 
+/** Un abonnement où se trouve un jeu (Game Pass, EA Play…), selon le comparateur (`store_abonnements`). */
+export interface Abonnement {
+  id: number;
+  name: string;
+  /** Date (ISO 8601) à laquelle le jeu quitte l'abonnement, si elle est annoncée. */
+  leaving?: string | null;
+}
+
 /** La sortie d'un jeu selon Steam, à la précision que l'éditeur a donnée. */
 export interface Sortie {
   /** Date de sortie, Unix en secondes. */

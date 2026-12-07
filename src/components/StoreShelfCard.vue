@@ -9,6 +9,7 @@ import { formatPrix } from "../lib/format";
 import { useImageCascade } from "../lib/images";
 import { t } from "../i18n";
 import type { StoreShelfItem } from "../types";
+import BandeauAbonnement from "./BandeauAbonnement.vue";
 import StorePossede from "./StorePossede.vue";
 import { ouvrirPage } from "../composables/usePageWeb";
 
@@ -62,6 +63,7 @@ function basculerWishlist() {
   <button v-if="format === 'portrait'" class="cover-card carte" @click="ouvrir">
     <div class="cover" :style="{ background: gradientFor(String(jeu.appId)) }">
       <img v-if="src" :key="src" class="cover-img" :src="src" alt="" loading="lazy" @error="onError" />
+      <BandeauAbonnement :game-id="jeu.gameId" />
       <span v-if="enPromo" class="badge">-{{ jeu.savings }}%</span>
       <span v-if="etat" class="coin"><StorePossede :etat="etat" /></span>
       <span v-else-if="note || jeu.gameId" class="haut-gauche">
@@ -102,6 +104,7 @@ function basculerWishlist() {
   <button v-else class="carte-paysage carte" @click="ouvrir">
     <span class="visuel" :style="{ background: gradientFor(String(jeu.appId)) }">
       <img v-if="src" :key="src" :src="src" alt="" loading="lazy" @error="onError" />
+      <BandeauAbonnement :game-id="jeu.gameId" />
       <span v-if="etat" class="coin"><StorePossede :etat="etat" /></span>
     </span>
     <span class="titre">{{ jeu.title }}</span>

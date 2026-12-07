@@ -12,6 +12,7 @@ import type { WishlistItem } from "../types";
 import { ouvrirPage } from "../composables/usePageWeb";
 import ChampRecherche from "./ChampRecherche.vue";
 import CalendrierSorties from "./CalendrierSorties.vue";
+import BandeauAbonnement from "./BandeauAbonnement.vue";
 import { MODE_WEB } from "../lib/mode";
 
 const { items, loading, loaded, steamConnected, indisponible, onSaleCount, refresh } = useWishlist();
@@ -166,6 +167,7 @@ function atLow(it: WishlistItem): boolean {
             loading="lazy"
             @error="onImgError(coverSrc(it))"
           />
+          <BandeauAbonnement :game-id="it.gameId" />
           <span v-if="it.savings > 0" class="badge">-{{ it.savings }}%</span>
           <span class="cover-scrim" />
           <span class="cover-title">{{ it.title || t("boutique.wishlist.jeuSteam") }}</span>

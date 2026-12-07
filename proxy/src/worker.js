@@ -87,7 +87,17 @@ const ITAD_ALLOWED = new Set([
   // clients antérieurs à son déploiement (23/10/2026) résolvent jeu par jeu avec
   // `games/lookup/v1`, et y retombent encore si cet appel échoue.
   "lookup/id/shop/61/v1",
+  // Abonnements d'une liste de jeux (Game Pass…), pour le bandeau des cartes de la Boutique
+  // et l'encart de la fiche (`metadata/abonnements.rs`, `store/src/itad.js`).
+  "games/subs/v1",
 ]);
+
+/**
+ * Endpoints en POST mis en cache malgré tout, avec leur durée (secondes) : ce qu'ils décrivent
+ * bouge à l'échelle de la journée, et le même lot de jeux (une page de la Boutique) est demandé
+ * par tout le monde. La clé porte le corps ET la query (le pays).
+ */
+const TTL_ITAD_POST = { "games/subs/v1": 21600 /* 6 h */ };
 
 /**
  * Une requête Apicalypse tient en quelques centaines d'octets ; le plus gros lot Steam
@@ -240,11 +250,18 @@ async function relaisItad(request, url, env, ctx, ip) {
   if (corps === null) return texte(413, "requête trop longue");
 
   const cache = caches.default;
-  // 🔑 GET uniquement, donc jamais les prix : eux arrivent en POST, et une remise affichée
-  // avec cinq minutes de retard vaudrait moins que les appels économisés. La clé est
-  // l'URL entrante telle quelle, sans la clé ITAD — qui n'est ajoutée qu'en aval.
-  const ttl = request.method === "GET" ? ttlItad(endpoint) : 0;
-  const cle = ttl > 0 ? new Request(url.toString(), { method: "GET" }) : null;
+  // 🔑 Jamais les prix : eux arrivent en POST, et une remise affichée avec cinq minutes de
+  // retard vaudrait moins que les appels économisés. Les GET ont pour clé l'URL entrante telle
+  // quelle, sans la clé ITAD — qui n'est ajoutée qu'en aval ; les POST de `TTL_ITAD_POST`,
+  // l'empreinte de leur query et de leur corps.
+  const ttl = request.method === "GET" ? ttlItad(endpoint) : (TTL_ITAD_POST[endpoint] ?? 0);
+  const cle =
+    ttl <= 0
+      ? null
+      : request.method === "GET"
+        ? new Request(url.toString(), { method: "GET" })
+        : await cleDeCache(url.origin, `itad/${endpoint}`, `${url.search}
+${corps}`);
   if (cle) {
     const garde = await cache.match(cle);
     if (garde) return garde;

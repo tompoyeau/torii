@@ -13,6 +13,7 @@ import { formatPrix } from "../lib/format";
 import { libelleSortie } from "../lib/boutique";
 import { etiquetteIntl, t } from "../i18n";
 import type { StoreBrowseSort, StoreGridItem, StoreSuggestion } from "../types";
+import BandeauAbonnement from "./BandeauAbonnement.vue";
 import MenuCategories, { type OptionCategorie } from "./MenuCategories.vue";
 import MenuChoix, { type OptionChoix } from "./MenuChoix.vue";
 import StoreDealCard from "./StoreDealCard.vue";
@@ -436,6 +437,7 @@ function onCoverError(url: string | null) {
                 loading="lazy"
                 @error="onCoverError(coverSrc(it))"
               />
+              <BandeauAbonnement :game-id="it.gameId" />
               <span v-if="it.savings > 0" class="badge">-{{ it.savings }}%</span>
               <span v-else-if="it.sortie" class="badge a-venir">{{ t("boutique.aVenir") }}</span>
               <span v-if="possession(it.title)" class="coin"><StorePossede :etat="possession(it.title)!" /></span>

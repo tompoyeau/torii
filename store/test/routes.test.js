@@ -350,3 +350,34 @@ test("sorties d'une wishlist vide : aucune question à Steam", async () => {
   assert.deepEqual(await reponse.json(), { releases: {} });
   assert.equal(appels.length, 0);
 });
+
+test("abonnements : un appel pour le lot, un jeu non cité n'a aucun abonnement", async () => {
+  repartirDeZero();
+  const corps = [];
+  const { appels, proxy } = installerReseau(async (url, init) => {
+    if (url.includes("games/subs/v1")) {
+      corps.push(JSON.parse(init.body));
+      return reponseJson([
+        { id: "018D937F-0000-7000-8000-000000000001", subs: [{ id: 6, name: "Game Pass", leaving: "2027-02-26T18:00:00+00:00" }, { name: "sans id" }] },
+      ]);
+    }
+  });
+  const ids = "018d937f-0000-7000-8000-000000000002,pas-un-id!,018D937F-0000-7000-8000-000000000001";
+  const reponse = await appeler(environnement({ PROXY: proxy }), `/v1/subs?region=FR&ids=${ids}`);
+  assert.equal(reponse.status, 200);
+  assert.deepEqual(corps, [["018d937f-0000-7000-8000-000000000001", "018d937f-0000-7000-8000-000000000002"]]);
+  assert.ok(appels.some((a) => a.url.includes("games/subs/v1?country=FR")));
+  assert.deepEqual(await reponse.json(), {
+    subs: {
+      "018d937f-0000-7000-8000-000000000001": [{ id: 6, name: "Game Pass", leaving: "2027-02-26T18:00:00+00:00" }],
+      "018d937f-0000-7000-8000-000000000002": [],
+    },
+  });
+});
+
+test("abonnements : le comparateur en panne n'est pas « dans aucun abonnement »", async () => {
+  repartirDeZero();
+  const { proxy } = installerReseau(async () => new Response("panne", { status: 500 }));
+  const reponse = await appeler(environnement({ PROXY: proxy }), "/v1/subs?ids=018d937f-0000-7000-8000-000000000001");
+  assert.equal(reponse.status, 503);
+});

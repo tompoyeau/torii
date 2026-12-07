@@ -206,3 +206,31 @@ export async function prixGroupes(ctx, ids) {
   }
   return entrees;
 }
+
+// --- Abonnements --------------------------------------------------------------------
+
+/** Jeux par appel : la limite de `games/subs/v1`. */
+export const MAX_ABONNEMENTS = 200;
+
+/** Un abonnement tel que le rend l'application (`metadata::abonnements::Abonnement`). */
+function lireAbonnement(s) {
+  const id = num(s?.id);
+  const name = chaine(s?.name);
+  return id === null || name === null ? null : { id, name, leaving: chaine(s?.leaving) };
+}
+
+/**
+ * Les abonnements de ces jeux (Game Pass, EA Play…), en UN appel : `{ subs: { [id]: [...] } }`.
+ * Un jeu demandé que la réponse ne cite pas n'a aucun abonnement (liste vide) ; `null` si le
+ * comparateur n'a pas répondu, pour qu'une panne ne passe pas pour « dans aucun abonnement ».
+ */
+export async function abonnementsGroupes(ctx, ids) {
+  const reponse = await postJson(ctx, `games/subs/v1?country=${ctx.region}`, ids);
+  if (reponse === null) return null;
+  const lus = new Map(
+    tableau(reponse)
+      .map((jeu) => [chaine(jeu?.id)?.toLowerCase(), tableau(jeu?.subs).map(lireAbonnement).filter(Boolean)])
+      .filter(([id]) => id),
+  );
+  return { subs: Object.fromEntries(ids.map((id) => [id, lus.get(id) ?? []])) };
+}

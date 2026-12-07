@@ -26,6 +26,7 @@ import { fichePossede, joueursEnCeMoment } from "./possede.js";
 import { deals, search, suggest, triItad } from "./offres.js";
 import { game } from "./produit.js";
 import { sortiesOuPanne } from "./steam.js";
+import { MAX_ABONNEMENTS, abonnementsGroupes } from "./itad.js";
 import { extras, home, idPourSteam, parcourir, rayonValide, shelf, tagsBoutique, valeurTri } from "./vitrine.js";
 import { MAX_PRIX, prixWishlist } from "./wishlist.js";
 
@@ -46,6 +47,7 @@ const VERSION_CACHE = 1;
 const DIX_MINUTES = 600;
 const CINQ_MINUTES = 300;
 const UN_JOUR = 86_400;
+const SIX_HEURES = 21_600;
 
 // --- Réponses ---------------------------------------------------------------------
 
@@ -186,6 +188,16 @@ const ROUTES = {
       const parAppid = await sortiesOuPanne(ctx, appids);
       return parAppid ? { releases: Object.fromEntries(parAppid) } : null;
     }, { parExclus: false });
+  },
+
+  // Les abonnements (Game Pass…) des cartes affichées : le front regroupe, 200 jeux au plus.
+  "/v1/subs": (ctx, q) => {
+    const ids = jeux(q.get("ids"), MAX_ABONNEMENTS);
+    if (!ids.length) return json({ subs: {} });
+    return servir(ctx, "subs", [ids.join()], SIX_HEURES, () => abonnementsGroupes(ctx, ids), {
+      parLangue: false,
+      parExclus: false,
+    });
   },
 
   "/v1/share": (ctx, q) => {

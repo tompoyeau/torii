@@ -1,4 +1,4 @@
-import type { Friend, FriendsCommon, Game, GameDto, GameMeta, GameSheet, TargetInspection, LibraryIndex, LibrarySnapshot, OwnedGameSheet, Settings, SocialPrefs, SteamAchievements, SteamProfile, StoreExtras, StoreGame, StoreHome, StoreItem, StoreGridItem, StoreBrowse, StoreBrowseSort, StoreShelfItem, StoreShelfKind, StoreSuggestion, StoreTag, Sortie, SyncResult, ToriiAccount, ToriiBlocked, ToriiCircle, ToriiDevice, ToriiPerson, ToriiSignIn, WishlistItem } from "../types";
+import type { Abonnement, Friend, FriendsCommon, Game, GameDto, GameMeta, GameSheet, TargetInspection, LibraryIndex, LibrarySnapshot, OwnedGameSheet, Settings, SocialPrefs, SteamAchievements, SteamProfile, StoreExtras, StoreGame, StoreHome, StoreItem, StoreGridItem, StoreBrowse, StoreBrowseSort, StoreShelfItem, StoreShelfKind, StoreSuggestion, StoreTag, Sortie, SyncResult, ToriiAccount, ToriiBlocked, ToriiCircle, ToriiDevice, ToriiPerson, ToriiSignIn, WishlistItem } from "../types";
 import { avatarFictif } from "./covers";
 import { MODE_WEB } from "./mode";
 import { commandeConnue, commandeWeb } from "./web";
@@ -1064,6 +1064,14 @@ export async function wishlistAll(): Promise<WishlistItem[] | null> {
  */
 export async function wishlistSorties(appIds: number[]): Promise<Record<string, Sortie> | null> {
   return await call<Record<string, Sortie> | null>("wishlist_sorties", { appIds }, null);
+}
+
+/**
+ * Abonnements (Game Pass…) de ces jeux (ids ITAD, 200 au plus). Un jeu sans abonnement a une
+ * liste vide ; `null` si le comparateur n'a pas répondu, ou hors Tauri (→ données fictives).
+ */
+export async function storeAbonnements(ids: string[]): Promise<Record<string, Abonnement[]> | null> {
+  return await call<Record<string, Abonnement[]> | null>("store_abonnements", { ids }, null);
 }
 
 /** Ids (ITAD) présents dans la wishlist Torii (état des boutons ♥). [] hors Tauri. */

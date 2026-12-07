@@ -10,6 +10,7 @@ import { formatPrix } from "../lib/format";
 import { useImageCascade } from "../lib/images";
 import { t } from "../i18n";
 import type { StoreItem } from "../types";
+import BandeauAbonnement from "./BandeauAbonnement.vue";
 import StorePossede from "./StorePossede.vue";
 
 /** Carte paysage d'une offre du comparateur (carrousels « Promos du moment », wishlist). */
@@ -31,6 +32,7 @@ const { src, onError } = useImageCascade(() => [props.offre.bannerUrl, props.off
   <button class="carte-paysage" @click="openProduct(offre.gameId)">
     <span class="visuel" :style="{ background: gradientFor(offre.gameId) }">
       <img v-if="src" :key="src" :src="src" alt="" loading="lazy" @error="onError" />
+      <BandeauAbonnement :game-id="offre.gameId" />
       <span v-if="offre.savings > 0" class="remise coin-droit">-{{ offre.savings }}%</span>
       <span v-if="etat" class="coin"><StorePossede :etat="etat" /></span>
       <span

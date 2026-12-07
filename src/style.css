@@ -41,6 +41,8 @@
   --ubisoft: #2aa3ee;
   --ea: #ff5568;
   --battlenet: #3bb3ff;
+  /* Le vert du Game Pass : bandeau des cartes de la Boutique, encart de la fiche. */
+  --game-pass: #107c10;
   --shadow-card: 0 18px 40px -18px rgba(0, 0, 0, 0.7);
   --shadow-hero: 0 40px 90px -40px rgba(0, 0, 0, 0.85);
   --radius: 16px;
@@ -231,6 +233,19 @@ button { font-family: inherit; cursor: pointer; }
   font-weight: 800; font-size: 19px; line-height: 1.05; letter-spacing: -0.02em; color: #fff;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); text-wrap: balance;
 }
+/* --- Bandeau d'abonnement (`BandeauAbonnement.vue`) -----------------------
+   Un jeu du Game Pass porte un bandeau vert en haut de sa jaquette. Les pastilles du haut
+   (remise, « Dans ta bibliothèque », note, cœur) descendent sous lui plutôt que de le
+   couvrir : `translate`, et non `top`, pour ne pas toucher aux positions propres à chaque
+   carte (ni à leurs `transform` de survol). */
+.bandeau-abo {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 4; height: 20px; pointer-events: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #fff;
+  background: var(--game-pass);
+}
+:is(.cover, .visuel):has(> .bandeau-abo) > :is(.badge, .coin, .haut-gauche, .wish-dot, .remise) { translate: 0 18px; }
+
 /* Pastille de remise (Boutique et Wishlist). */
 .cover-card .badge {
   position: absolute; top: 10px; right: 10px; z-index: 2;

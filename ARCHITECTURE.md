@@ -2031,6 +2031,15 @@ par la grille de résultats, comme avant.
   un trimestre ou une année ont leur colonne après les mois qu'ils couvrent, « Prochainement » la
   sienne, et un jeu sans appid Steam va dans « Date inconnue » (pas « à venir »). Les jeux sortis
   depuis plus d'un an sont groupés par année ; seules les colonnes qui ont des jeux existent.
+- **Game Pass** (et autres abonnements) : un bandeau vert « Game Pass » en haut des jaquettes
+  (`BandeauAbonnement.vue`, posé dans `.cover` / `.visuel` de toutes les cartes de la Boutique, de
+  la Wishlist et du calendrier ; les pastilles du haut descendent par `translate`, `style.css`) et un
+  encart dans la fiche (`EncartAbonnements.vue` : le Game Pass d'abord, la date où il en sort, les
+  autres abonnements). Source : ITAD `POST games/subs/v1?country=` (200 ids au plus). 🔑 Les cartes ne
+  demandent pas jeu par jeu : `useAbonnements` regroupe ce qui s'affiche dans le même instant (60 ms)
+  et n'envoie qu'un appel par lot ; un jeu n'est demandé qu'une fois par session, même en cas
+  d'échec. Cache : 12 h sur disque par région (`metadata/abonnements.rs`, `itad_subs_cache_v1_*.json`),
+  6 h au proxy (seul POST qu'il garde, clé = empreinte du pays et du corps) et au Worker (`/v1/subs`).
 
 ## Boutique — fiche produit étoffée (`metadata/fiche.rs`)
 

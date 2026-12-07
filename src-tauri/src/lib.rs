@@ -1269,6 +1269,19 @@ async fn wishlist_all(app: tauri::AppHandle) -> Result<Vec<metadata::store::Wish
     .map_err(|e| e.to_string())
 }
 
+/// Abonnements (Game Pass, EA Play…) de ces jeux (ids ITAD), pour le bandeau des cartes et
+/// l'encart de la fiche. L'interface regroupe les cartes affichées : un appel par lot.
+#[tauri::command]
+async fn store_abonnements(
+    app: tauri::AppHandle,
+    ids: Vec<String>,
+) -> Result<std::collections::HashMap<String, Vec<metadata::abonnements::Abonnement>>, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || metadata::abonnements::abonnements(&ids, &dir))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Sortie des jeux de la wishlist selon Steam (calendrier des sorties), par appid. Demandée
 /// seulement à l'ouverture du calendrier : `wishlist_all` reste aussi rapide qu'avant.
 #[tauri::command]
@@ -2564,6 +2577,7 @@ pub fn run() {
             owned_game_sheet,
             wishlist_all,
             wishlist_sorties,
+            store_abonnements,
             wishlist_ids,
             wishlist_add,
             wishlist_sync,

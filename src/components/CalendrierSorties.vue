@@ -5,6 +5,7 @@ import { useSortiesWishlist } from "../composables/useSortiesWishlist";
 import { etiquetteIntl, t } from "../i18n";
 import { gradientFor } from "../lib/covers";
 import type { WishlistItem } from "../types";
+import BandeauAbonnement from "./BandeauAbonnement.vue";
 
 /**
  * Le calendrier des sorties de la wishlist : une frise horizontale, les jeux accrochés à leur
@@ -138,6 +139,7 @@ watch(
                   loading="lazy"
                   @error="emit('imgError', coverSrc(c.jeu))"
                 />
+                <BandeauAbonnement :game-id="c.jeu.gameId" />
                 <span v-if="c.jeu.savings > 0" class="badge">-{{ c.jeu.savings }}%</span>
                 <span class="cover-scrim" />
                 <span class="cover-title">{{ c.jeu.title || t("boutique.wishlist.jeuSteam") }}</span>

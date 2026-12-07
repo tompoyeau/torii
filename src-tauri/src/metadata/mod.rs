@@ -1,3 +1,4 @@
+pub mod abonnements;
 pub mod categories;
 pub mod fiche;
 pub mod gog_store;

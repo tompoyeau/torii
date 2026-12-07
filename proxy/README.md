@@ -92,7 +92,8 @@ Relance la même commande avec `-D -` : la seconde doit afficher `CF-Cache-Statu
 - **ITAD** : `/itad/<endpoint>` (GET ou POST) est relayé vers
   `api.isthereanydeal.com/<endpoint>` avec la clé `ITAD_API_KEY` injectée. Endpoints
   autorisés : `deals/v2` (vitrine), `games/search/v1`, `games/info/v2`,
-  `games/overview/v2`, `games/prices/v3`, `games/lookup/v1`.
+  `games/overview/v2`, `games/prices/v3`, `games/lookup/v1`, `lookup/id/shop/61/v1`,
+  `games/subs/v1` (abonnements : Game Pass…).
 - Les secrets (Twitch + ITAD) restent **côté Cloudflare** (jamais dans l'app ni le dépôt git).
 - **Pas d'en-têtes CORS** : aucun client de Torii n'est un navigateur (tout part de Rust,
   et demain d'un client mobile). Les annoncer aurait surtout permis à une page web tierce
@@ -109,7 +110,8 @@ script. Deux mécanismes seulement tiennent la porte :
    ni token Twitch. C'est la meilleure défense parce qu'elle sert aussi les joueurs : tout
    le monde possède Fortnite ou Minecraft, et la première personne qui les demande paie
    pour toutes les suivantes. IGDB : 24 h (7 jours pour `genres`). ITAD : 10 min pour la
-   vitrine, 5 min pour la recherche et les fiches, **rien** pour les prix.
+   vitrine, 5 min pour la recherche et les fiches, 6 h pour les abonnements (POST, clé =
+   empreinte du pays et de la liste), **rien** pour les prix.
 2. **Deux limites par adresse IP.** `RL_AMONT` (600/min) ne compte que ce qui sort
    vraiment vers IGDB ou ITAD — un cache-hit ne consomme donc rien. `RL_TOTAL` (900/min)
    compte tout, et protège le quota de requêtes du compte Cloudflare, que le Worker
