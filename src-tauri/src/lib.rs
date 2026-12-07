@@ -1282,6 +1282,16 @@ async fn store_abonnements(
         .map_err(|e| e.to_string())
 }
 
+/// Les formules du Game Pass (essential, premium, ultimate, pc) qui comprennent ce jeu, pour
+/// l'encart de la fiche. `None` si Microsoft n'a pas répondu.
+#[tauri::command]
+async fn store_gamepass_formules(app: tauri::AppHandle, titre: String) -> Result<Option<Vec<String>>, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || metadata::gamepass::formules(&titre, &dir))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Sortie des jeux de la wishlist selon Steam (calendrier des sorties), par appid. Demandée
 /// seulement à l'ouverture du calendrier : `wishlist_all` reste aussi rapide qu'avant.
 #[tauri::command]
@@ -2578,6 +2588,7 @@ pub fn run() {
             wishlist_all,
             wishlist_sorties,
             store_abonnements,
+            store_gamepass_formules,
             wishlist_ids,
             wishlist_add,
             wishlist_sync,

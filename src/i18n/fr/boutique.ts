@@ -281,6 +281,8 @@ export default {
     inclusDans: "Inclus dans {nom}",
     quitteLe: "Le quitte le {date}",
     aussiDans: "aussi dans {noms}",
+    formules: "Formules",
+    formulesAide: "Les formules du Game Pass qui comprennent ce jeu, selon Microsoft",
   },
 
   notifications: {

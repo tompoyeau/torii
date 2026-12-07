@@ -2040,6 +2040,20 @@ par la grille de résultats, comme avant.
   et n'envoie qu'un appel par lot ; un jeu n'est demandé qu'une fois par session, même en cas
   d'échec. Cache : 12 h sur disque par région (`metadata/abonnements.rs`, `itad_subs_cache_v1_*.json`),
   6 h au proxy (seul POST qu'il garde, clé = empreinte du pays et du corps) et au Worker (`/v1/subs`).
+- **Formules du Game Pass** (fiche seulement) : l'encart liste les formules qui comprennent le jeu
+  (Essential, Premium, Ultimate, PC Game Pass). ITAD ne les donne pas : elles viennent de Microsoft,
+  par deux adresses non documentées, celles de la page catalogue de xbox.com. Les listes de produits
+  par formule viennent de `catalog.gamepass.com/sigls/v2` (identifiants dans `xgpcatPopulate-2025.js`,
+  objet `guidAmpt`). Les produits du jeu viennent de la recherche du Microsoft Store
+  (`displaycatalog…/productFamilies/autosuggest`, environ 1 Ko). On garde les produits dont le titre
+  réduit (`titre_normalise` : sans édition, plateforme ni marque déposée) égale celui du jeu. La
+  version console et la version PC, deux produits, se rejoignent ; Hades et Hades II restent
+  distincts. 🔑 Demandées seulement quand ITAD a déjà dit le jeu dans le Game Pass, une fois par
+  session. Introuvable ou panne : l'encart garde « Inclus dans le Game Pass », sans formule (la
+  recherche du Store ne rend pas toujours le jeu, ex. Batman: Arkham Knight). Même calcul en Rust
+  (`metadata/gamepass.rs`, appel direct sans proxy, cache 24 h `gamepass_cache_v1_*.json`) et dans
+  le Worker (`store/src/gamepass.js`, `/v1/gamepass?titre=`, listes 24 h) : les cas de test de la
+  réduction des titres sont communs aux deux.
 
 ## Boutique — fiche produit étoffée (`metadata/fiche.rs`)
 

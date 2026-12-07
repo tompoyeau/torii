@@ -252,6 +252,9 @@ export interface Abonnement {
   leaving?: string | null;
 }
 
+/** Une formule du Game Pass, du palier le plus bas au plus haut, puis l'offre PC à part. */
+export type FormuleGamePass = "essential" | "premium" | "ultimate" | "pc";
+
 /** La sortie d'un jeu selon Steam, à la précision que l'éditeur a donnée. */
 export interface Sortie {
   /** Date de sortie, Unix en secondes. */

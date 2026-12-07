@@ -516,7 +516,7 @@ fn unix_to_year(ts: i64) -> i64 {
 /// Table écrite à la main plutôt qu'une dépendance de normalisation Unicode : on ne
 /// couvre que le latin, c'est-à-dire l'alphabet dans lequel les jeux sont titrés, et
 /// trente lignes valent mieux qu'une caisse de plus à compiler dans le binaire.
-fn plier(c: char) -> Option<&'static str> {
+pub(super) fn plier(c: char) -> Option<&'static str> {
     Some(match c {
         'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => "a",
         'æ' => "ae",

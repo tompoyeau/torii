@@ -27,6 +27,7 @@ import { deals, search, suggest, triItad } from "./offres.js";
 import { game } from "./produit.js";
 import { sortiesOuPanne } from "./steam.js";
 import { MAX_ABONNEMENTS, abonnementsGroupes } from "./itad.js";
+import { MAX_TITRE_GAMEPASS, formulesGamePass, titreNormalise } from "./gamepass.js";
 import { extras, home, idPourSteam, parcourir, rayonValide, shelf, tagsBoutique, valeurTri } from "./vitrine.js";
 import { MAX_PRIX, prixWishlist } from "./wishlist.js";
 
@@ -195,6 +196,18 @@ const ROUTES = {
     const ids = jeux(q.get("ids"), MAX_ABONNEMENTS);
     if (!ids.length) return json({ subs: {} });
     return servir(ctx, "subs", [ids.join()], SIX_HEURES, () => abonnementsGroupes(ctx, ids), {
+      parLangue: false,
+      parExclus: false,
+    });
+  },
+
+  // Les formules du Game Pass d'un jeu, pour l'encart de la fiche : demandées seulement quand le
+  // comparateur l'a déjà dit dans le Game Pass. La clé porte le titre réduit à l'essentiel.
+  "/v1/gamepass": (ctx, q) => {
+    const titre = (q.get("titre") ?? "").trim().slice(0, MAX_TITRE_GAMEPASS);
+    const cle = titreNormalise(titre);
+    if (!cle) return json({ formules: [] });
+    return servir(ctx, "gamepass", [cle], UN_JOUR, () => formulesGamePass(ctx, titre), {
       parLangue: false,
       parExclus: false,
     });

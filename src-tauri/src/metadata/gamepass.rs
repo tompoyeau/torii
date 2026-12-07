@@ -1,0 +1,368 @@
+//! Les formules du Game Pass (Essential, Premium, Ultimate, PC) qui comprennent un jeu, pour
+//! l'encart de la fiche de la Boutique. Le comparateur dit seulement « Game Pass » : la formule
+//! vient de Microsoft, qui publie une liste de produits par formule, et du Microsoft Store pour
+//! savoir quels produits sont ce jeu-là.
+//!
+//! Même calcul que `store/src/gamepass.js` pour la version web : les deux doivent rester
+//! d'accord, en particulier sur `titre_normalise`, dont les cas de test sont communs.
+//!
+//! ⚠️ Ni l'une ni l'autre adresse n'est une API documentée : ce sont celles qu'utilise la page
+//! du catalogue sur xbox.com (`xgpcatPopulate-2025.js`, objet `guidAmpt`). Si elles changent,
+//! la fiche retombe simplement sur « Inclus dans le Game Pass », sans formule.
+//!
+//! Aucune clé ici : Microsoft est appelé directement, pas par le proxy. La fiche ne demande la
+//! formule que d'un jeu que le comparateur a déjà dit dans le Game Pass.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// Les listes de produits de chaque formule, du palier le plus bas au plus haut, puis le PC.
+const LISTES: [(&str, &str); 4] = [
+    ("essential", "34031711-5a70-4196-bab7-45757dc2294e"),
+    ("premium", "09a72c0d-c466-426a-9580-b78955d8173a"),
+    ("ultimate", "97c6c862-d28a-4907-a3d5-c401f2296a53"),
+    ("pc", "609d944c-d395-4c0a-9ea4-e9f39b52c1ad"),
+];
+
+/// Les listes bougent quelques fois par mois, la réponse pour un titre aussi.
+const DUREE_SECS: u64 = 24 * 3600;
+const MAX_TITRE: usize = 120;
+
+// --- Titres ---------------------------------------------------------------------------
+
+/// Un titre réduit à ce qui désigne le jeu : sans accents ni marques déposées, sans l'édition
+/// (« Édition standard », « : Voidheart Edition ») ni la plateforme (« for Windows »,
+/// « (Game Preview) »). Hades et Hades II restent distincts ; la version console et la version
+/// PC d'un même jeu, deux produits chez Microsoft, se rejoignent.
+pub fn titre_normalise(titre: &str) -> String {
+    // 1. Minuscules, sans accents ni marques déposées.
+    let mut plie = String::with_capacity(titre.len());
+    for c in titre.chars().flat_map(|c| c.to_lowercase()) {
+        if matches!(c, '™' | '®' | '©') {
+            continue;
+        }
+        match super::igdb::plier(c) {
+            Some(ascii) => plie.push_str(ascii),
+            None => plie.push(c),
+        }
+    }
+    // 2. Les parenthèses de plateforme : « (Game Preview) », « (PC) », « (Windows) », « (Xbox One) ».
+    let sans_plateforme = sans_parentheses_de_plateforme(&plie);
+    // 3. Par segments (« : », « - » entouré d'espaces) : l'édition et tout ce qui la suit tombent.
+    let segments = segments(&sans_plateforme);
+    let fin = segments
+        .iter()
+        .enumerate()
+        .position(|(i, s)| i > 0 && mots(s).iter().any(|m| m == "edition" || m == "editions"))
+        .unwrap_or(segments.len());
+    // 4. Les mots, et les fins d'édition sans séparateur (« Standard Edition », « Édition standard »).
+    let reste = mots(&segments[..fin].join(" "));
+    sans_fin(reste).join(" ")
+}
+
+fn mots(texte: &str) -> Vec<String> {
+    texte
+        .split(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit()))
+        .filter(|m| !m.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+fn est_plateforme(texte: &str) -> bool {
+    matches!(texte, "game preview" | "pc" | "windows") || texte.starts_with("xbox")
+}
+
+fn sans_parentheses_de_plateforme(texte: &str) -> String {
+    let c: Vec<char> = texte.chars().collect();
+    let mut out = String::with_capacity(texte.len());
+    let mut i = 0;
+    while i < c.len() {
+        if c[i] == '(' {
+            if let Some(n) = c[i + 1..].iter().position(|&x| x == '(' || x == ')') {
+                if c[i + 1 + n] == ')' {
+                    let dedans: String = c[i + 1..i + 1 + n].iter().collect();
+                    if est_plateforme(dedans.trim()) {
+                        out.push(' ');
+                        i += n + 2;
+                        continue;
+                    }
+                }
+            }
+        }
+        out.push(c[i]);
+        i += 1;
+    }
+    out
+}
+
+/// Découpe sur « : » et sur un tiret (-, –, —) entouré de blancs.
+fn segments(texte: &str) -> Vec<String> {
+    let c: Vec<char> = texte.chars().collect();
+    let mut parts = Vec::new();
+    let mut courant = String::new();
+    let mut i = 0;
+    while i < c.len() {
+        if c[i] == ':' {
+            parts.push(std::mem::take(&mut courant));
+            i += 1;
+        } else if i + 2 < c.len() && c[i].is_whitespace() && matches!(c[i + 1], '-' | '–' | '—') && c[i + 2].is_whitespace() {
+            parts.push(std::mem::take(&mut courant));
+            i += 3;
+        } else {
+            courant.push(c[i]);
+            i += 1;
+        }
+    }
+    parts.push(courant);
+    parts
+}
+
+const EDITION_AVANT: [&str; 9] = ["standard", "deluxe", "gold", "ultimate", "complete", "definitive", "anniversary", "premium", "goty"];
+const EDITION_APRES: [&str; 7] = ["standard", "deluxe", "gold", "anniversaire", "ultime", "complete", "definitive"];
+
+fn sans_fin(mut m: Vec<String>) -> Vec<String> {
+    loop {
+        let n = m.len();
+        let finit = |suite: &[&str]| n > suite.len() && m[n - suite.len()..].iter().zip(suite).all(|(a, b)| a == b);
+        let retire = if finit(&["for", "windows", "launcher"]) || finit(&["for", "windows", "10"]) {
+            3
+        } else if finit(&["for", "windows"]) {
+            2
+        } else if finit(&["game", "of", "the", "year", "edition"]) {
+            m.truncate(n - 5);
+            return m;
+        } else if n > 2
+            && ((m[n - 1] == "edition" && EDITION_AVANT.contains(&m[n - 2].as_str()))
+                || (m[n - 2] == "edition" && EDITION_APRES.contains(&m[n - 1].as_str())))
+        {
+            m.truncate(n - 2);
+            return m;
+        } else {
+            return m;
+        };
+        m.truncate(n - retire);
+    }
+}
+
+// --- Correspondance -------------------------------------------------------------------
+
+/// Un produit du Microsoft Store.
+#[derive(Clone, Debug, PartialEq)]
+struct Produit {
+    id: String,
+    titre: String,
+}
+
+type Listes = HashMap<String, HashSet<String>>;
+
+/// Les formules qui comprennent ce jeu, d'après les produits trouvés au Microsoft Store :
+/// seuls comptent ceux qui portent le même titre et figurent dans une liste. Vide si aucun.
+fn formules_de(titre: &str, produits: &[Produit], listes: &Listes) -> Vec<String> {
+    let voulu = titre_normalise(titre);
+    if voulu.is_empty() {
+        return Vec::new();
+    }
+    let ids: Vec<&str> = produits.iter().filter(|p| titre_normalise(&p.titre) == voulu).map(|p| p.id.as_str()).collect();
+    LISTES
+        .iter()
+        .filter(|(formule, _)| listes.get(*formule).is_some_and(|l| ids.iter().any(|id| l.contains(*id))))
+        .map(|(formule, _)| formule.to_string())
+        .collect()
+}
+
+/// Lit une liste : `[{ siglId, title… }, { id }, { id }…]`.
+fn lire_liste(r: &Value) -> Vec<String> {
+    r.as_array().map(|l| l.iter().filter_map(|e| e["id"].as_str().map(String::from)).collect()).unwrap_or_default()
+}
+
+/// Lit la recherche du Store : `{ Results: [{ Products: [{ ProductId, Title }] }] }`.
+fn lire_recherche(r: &Value) -> Vec<Produit> {
+    r["Results"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|f| f["Products"].as_array().into_iter().flatten())
+        .filter_map(|p| Some(Produit { id: p["ProductId"].as_str()?.to_string(), titre: p["Title"].as_str()?.to_string() }))
+        .collect()
+}
+
+// --- Réseau et cache ------------------------------------------------------------------
+
+fn get(url: &str) -> Option<Value> {
+    ureq::get(url).timeout(Duration::from_secs(15)).call().ok()?.into_json().ok()
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct Cache {
+    /// Date de lecture des listes, et les listes elles-mêmes (formule → ids de produits).
+    listes_at: u64,
+    listes: HashMap<String, Vec<String>>,
+    /// Titre réduit → (date, formules).
+    titres: HashMap<String, (u64, Vec<String>)>,
+}
+
+static VERROU: Mutex<()> = Mutex::new(());
+
+/// ⚠️ « cache » dans le nom : « Vider le cache » (Paramètres) supprime les `*cache*.json`.
+/// Un fichier par région : les listes ne sont pas les mêmes partout.
+fn fichier(dir: &Path, region: &str) -> PathBuf {
+    dir.join(format!("gamepass_cache_v1_{}.json", region.to_lowercase()))
+}
+
+fn lire(dir: &Path, region: &str) -> Cache {
+    std::fs::read_to_string(fichier(dir, region)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+fn ecrire(dir: &Path, region: &str, cache: &Cache) {
+    if std::fs::create_dir_all(dir).is_ok() {
+        if let Ok(json) = serde_json::to_string(cache) {
+            let _ = std::fs::write(fichier(dir, region), json);
+        }
+    }
+}
+
+fn maintenant() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Les formules du Game Pass qui comprennent ce jeu ; vide si Microsoft ne le trouve pas,
+/// `None` s'il n'a pas répondu (la fiche garde alors « Inclus dans le Game Pass »).
+pub fn formules(titre: &str, dir: &Path) -> Option<Vec<String>> {
+    let titre: String = titre.trim().chars().take(MAX_TITRE).collect();
+    let cle = titre_normalise(&titre);
+    if cle.is_empty() {
+        return Some(Vec::new());
+    }
+    let region = crate::locale::region();
+    let t = maintenant();
+
+    let cache = {
+        let _verrou = VERROU.lock().unwrap_or_else(|e| e.into_inner());
+        lire(dir, &region)
+    };
+    if let Some((at, f)) = cache.titres.get(&cle) {
+        if t.saturating_sub(*at) < DUREE_SECS {
+            return Some(f.clone());
+        }
+    }
+
+    let listes_fraiches = t.saturating_sub(cache.listes_at) < DUREE_SECS && cache.listes.len() == LISTES.len();
+    let listes_lues: HashMap<String, Vec<String>> = if listes_fraiches {
+        cache.listes.clone()
+    } else {
+        let mut lues = HashMap::new();
+        for (formule, sigl) in LISTES {
+            let r = get(&format!("https://catalog.gamepass.com/sigls/v2?id={sigl}&language=en-us&market={region}"))?;
+            lues.insert(formule.to_string(), lire_liste(&r));
+        }
+        lues
+    };
+
+    let url = format!(
+        "https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest?market={region}&languages=en-us&productFamilyNames=Games&query={}",
+        super::store::urlencode(&titre)
+    );
+    let produits = lire_recherche(&get(&url)?);
+    let listes: Listes = listes_lues.iter().map(|(f, ids)| (f.clone(), ids.iter().cloned().collect())).collect();
+    let trouvees = formules_de(&titre, &produits, &listes);
+
+    let _verrou = VERROU.lock().unwrap_or_else(|e| e.into_inner());
+    let mut cache = lire(dir, &region);
+    if !listes_fraiches {
+        cache.listes_at = t;
+        cache.listes = listes_lues;
+    }
+    cache.titres.retain(|_, (at, _)| t.saturating_sub(*at) < DUREE_SECS);
+    cache.titres.insert(cle, (t, trouvees.clone()));
+    ecrire(dir, &region, &cache);
+    Some(trouvees)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    // ⚠️ Les mêmes cas que `store/test/gamepass.test.js` : les deux doivent s'accorder.
+    #[test]
+    fn titres_normalises() {
+        let cas = [
+            ("Hades", "hades"),
+            ("Hades II", "hades ii"),
+            ("Hollow Knight: Voidheart Edition", "hollow knight"),
+            ("Hollow Knight: Edition Coeur-du-Vide", "hollow knight"),
+            ("Hollow Knight: Silksong", "hollow knight silksong"),
+            ("Forza Horizon 5 Édition standard", "forza horizon 5"),
+            ("Forza Horizon 5 Standard Edition", "forza horizon 5"),
+            ("Assassin’s Creed IV Black Flag - Édition Gold", "assassin s creed iv black flag"),
+            ("Assassin's Creed® IV Black Flag", "assassin s creed iv black flag"),
+            ("Minecraft Dungeons for Windows + Launcher", "minecraft dungeons"),
+            ("Arkheron (Game Preview)", "arkheron"),
+            ("Batman™: Arkham Knight", "batman arkham knight"),
+            ("Spider-Man: Miles Morales", "spider man miles morales"),
+            ("Warhammer 40,000: Darktide", "warhammer 40 000 darktide"),
+            ("", ""),
+        ];
+        for (titre, attendu) in cas {
+            assert_eq!(titre_normalise(titre), attendu, "{titre}");
+        }
+    }
+
+    fn listes() -> Listes {
+        let l = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<HashSet<_>>();
+        HashMap::from([
+            ("essential".into(), l(&["HADES"])),
+            ("premium".into(), l(&["HADES", "HADES2", "AWO-PC-NON"])),
+            ("ultimate".into(), l(&["HADES", "HADES2", "AWO-CONSOLE", "AWO-PC"])),
+            ("pc".into(), l(&["HADES", "HADES2", "AWO-PC"])),
+        ])
+    }
+
+    fn produit(id: &str, titre: &str) -> Produit {
+        Produit { id: id.into(), titre: titre.into() }
+    }
+
+    #[test]
+    fn formules_des_produits_du_meme_titre() {
+        let produits = [produit("HADES2", "Hades II"), produit("HADES", "Hades")];
+        assert_eq!(formules_de("Hades", &produits, &listes()), ["essential", "premium", "ultimate", "pc"]);
+        assert_eq!(formules_de("Hades II", &produits, &listes()), ["premium", "ultimate", "pc"]);
+        let awo = [produit("AWO-CONSOLE", "A Way Out"), produit("AWO-PC", "A Way Out")];
+        assert_eq!(formules_de("A Way Out", &awo, &listes()), ["ultimate", "pc"]);
+    }
+
+    #[test]
+    fn un_autre_titre_ne_prete_pas_ses_formules() {
+        assert!(formules_de("Hollow Knight", &[produit("HADES", "Hades")], &listes()).is_empty());
+        assert!(formules_de("", &[produit("HADES", "")], &listes()).is_empty());
+    }
+
+    #[test]
+    fn lit_les_reponses_de_microsoft() {
+        let liste = json!([{ "siglId": "x", "title": "Tous les jeux" }, { "id": "A" }, { "id": "B" }]);
+        assert_eq!(lire_liste(&liste), ["A", "B"]);
+        let recherche = json!({ "Results": [
+            { "Products": [{ "ProductId": "HADES", "Title": "Hades" }] },
+            { "Products": [{ "ProductId": "HADES2", "Title": "Hades II" }, { "Title": "sans id" }] }
+        ] });
+        assert_eq!(lire_recherche(&recherche), [produit("HADES", "Hades"), produit("HADES2", "Hades II")]);
+        assert!(lire_recherche(&json!({ "erreur": 1 })).is_empty());
+    }
+
+    #[test]
+    fn le_cache_sert_sans_appel() {
+        let dir = std::env::temp_dir().join(format!("torii-gamepass-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let region = crate::locale::region();
+        let mut cache = Cache::default();
+        cache.titres.insert("hades".into(), (maintenant(), vec!["premium".into()]));
+        ecrire(&dir, &region, &cache);
+        assert_eq!(formules("Hades™", &dir), Some(vec!["premium".to_string()]));
+        assert_eq!(formules("  ", &dir), Some(vec![]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

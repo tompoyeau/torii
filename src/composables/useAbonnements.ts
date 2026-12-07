@@ -1,6 +1,6 @@
 import { shallowRef } from "vue";
-import { modeDemo, storeAbonnements } from "../lib/tauri";
-import type { Abonnement } from "../types";
+import { modeDemo, storeAbonnements, storeFormulesGamePass } from "../lib/tauri";
+import type { Abonnement, FormuleGamePass } from "../types";
 
 /**
  * Les abonnements (Game Pass, EA Play…) des jeux affichés dans la Boutique.
@@ -55,6 +55,46 @@ export function abonnementsDe(gameId: string | null | undefined): Abonnement[] {
  */
 export const estGamePass = (a: Abonnement) => /game\s*pass/i.test(a.name);
 
+// --- Formules du Game Pass (fiche seulement) ---
+
+/**
+ * Les formules du Game Pass d'un jeu (Essential, Premium, Ultimate, PC), selon Microsoft.
+ *
+ * Demandées par la fiche seule, une fois que le comparateur a dit le jeu dans le Game Pass :
+ * jamais par les cartes. Une fois par session et par jeu, même si l'appel échoue : la fiche
+ * garde alors « Inclus dans le Game Pass », sans formule.
+ */
+const formulesConnues = shallowRef<ReadonlyMap<string, FormuleGamePass[]>>(new Map());
+const formulesDemandees = new Set<string>();
+
+const FORMULES: readonly FormuleGamePass[] = ["essential", "premium", "ultimate", "pc"];
+
+/** Les noms tels que Microsoft les affiche : ce sont des noms de produit, pas des mots à traduire. */
+export const NOMS_FORMULES: Record<FormuleGamePass, string> = {
+  essential: "Essential",
+  premium: "Premium",
+  ultimate: "Ultimate",
+  pc: "PC Game Pass",
+};
+
+export async function demanderFormules(gameId: string | null | undefined, titre: string | null | undefined) {
+  const id = gameId ? cle(gameId) : "";
+  const nom = titre?.trim() ?? "";
+  if (!id || !nom || formulesDemandees.has(id)) return;
+  formulesDemandees.add(id);
+  const lues = (await storeFormulesGamePass(nom)) ?? (modeDemo() ? (FORMULES_FICTIVES[id] ?? []) : null);
+  if (!lues) return;
+  const suite = new Map(formulesConnues.value);
+  // Dans l'ordre des paliers, et rien d'inconnu : la liste vient d'un service qui peut changer.
+  suite.set(id, FORMULES.filter((f) => lues.includes(f)));
+  formulesConnues.value = suite;
+}
+
+/** Les formules connues d'un jeu ; vide tant qu'elles ne sont pas arrivées, ou si Microsoft ne le trouve pas. */
+export function formulesDe(gameId: string | null | undefined): FormuleGamePass[] {
+  return gameId ? (formulesConnues.value.get(cle(gameId)) ?? []) : [];
+}
+
 // --- Données fictives (preview web hors Tauri) ---
 
 /** Quelques jeux de la Boutique de démonstration, dans des abonnements où ils ont figuré. */
@@ -66,6 +106,14 @@ const FICTIFS: Record<string, Abonnement[]> = {
     { id: 6, name: "Game Pass", leaving: new Date(Date.now() + 40 * 86_400_000).toISOString() },
     { id: 7, name: "EA Play", leaving: null },
   ],
+};
+
+/** Les formules des jeux fictifs dans le Game Pass, une par cas d'affichage. */
+const FORMULES_FICTIVES: Record<string, FormuleGamePass[]> = {
+  m6: ["essential", "premium", "ultimate", "pc"],
+  m8: ["ultimate", "pc"],
+  "018d937f-09dd-729b-88aa-5496f800b3bd": ["premium", "ultimate", "pc"],
+  "018d937f-15f9-7056-8edf-2e8fa4b8f357": ["essential", "premium", "ultimate", "pc"],
 };
 
 function abonnementsFictifs(ids: string[]): Record<string, Abonnement[]> {

@@ -1,6 +1,7 @@
 pub mod abonnements;
 pub mod categories;
 pub mod fiche;
+pub mod gamepass;
 pub mod gog_store;
 pub mod igdb;
 pub mod instant_gaming;

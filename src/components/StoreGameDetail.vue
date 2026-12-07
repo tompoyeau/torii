@@ -375,7 +375,7 @@ const detailOffre = (p: StorePrice) =>
               <svg viewBox="0 0 24 24" :fill="isWishlisted(product.gameId) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2"><path d="M12 20s-7-4.3-7-9.3A3.7 3.7 0 0 1 12 8a3.7 3.7 0 0 1 7 2.7c0 5-7 9.3-7 9.3Z" /></svg>
               {{ isWishlisted(product.gameId) ? t("boutique.produit.dansWishlist") : t("boutique.ajouterWishlist") }}
             </button>
-            <EncartAbonnements v-if="product" :game-id="product.gameId" />
+            <EncartAbonnements v-if="product" :game-id="product.gameId" :titre="product.title" />
           </div>
           <!-- Aucune offre (jeu pas encore sorti, le plus souvent) : la wishlist reste à portée. -->
           <div v-else-if="product" class="best sans-offre">
@@ -402,7 +402,7 @@ const detailOffre = (p: StorePrice) =>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4" /></svg>
               </button>
             </div>
-            <EncartAbonnements :game-id="product.gameId" />
+            <EncartAbonnements :game-id="product.gameId" :titre="product.title" />
           </div>
 
           <StoreSheetVerdict

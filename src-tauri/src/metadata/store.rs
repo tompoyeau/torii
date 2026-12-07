@@ -1078,7 +1078,7 @@ pub fn wishlist_custom(
 }
 
 /// Encodage minimal d'un paramètre de requête.
-fn urlencode(s: &str) -> String {
+pub(super) fn urlencode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {

@@ -424,6 +424,8 @@ const COMMANDES: Record<string, (a: Args) => Promise<unknown>> = {
   wishlist_sorties: ({ appIds }) => sortiesWishlist(appIds as number[]),
   store_abonnements: async ({ ids }) =>
     (await boutique<{ subs: Record<string, Abonnement[]> }>("/v1/subs", { ids: (ids as string[]).join(",") })).subs,
+  store_gamepass_formules: async ({ titre }) =>
+    (await boutique<{ formules: string[] }>("/v1/gamepass", { titre: titre as string })).formules,
   wishlist_ids: async () => (await api<WishlistCompte>("/v1/me/wishlist")).items.map((j) => j.gameId),
   wishlist_add: async ({ id, title, coverUrl }) => {
     await envoyer(`/v1/me/wishlist/${encodeURIComponent(String(id))}`, { title, coverUrl }, "PUT");

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
-import { abonnementsDe, demanderAbonnements, estGamePass } from "../composables/useAbonnements";
+import { NOMS_FORMULES, abonnementsDe, demanderAbonnements, demanderFormules, estGamePass, formulesDe } from "../composables/useAbonnements";
 import { etiquetteIntl, t } from "../i18n";
 
 /**
  * L'encart « Inclus dans le Game Pass » de la fiche produit, sous les boutons d'achat : les
- * abonnements où se trouve le jeu, la date où il en sort si elle est annoncée.
+ * abonnements où se trouve le jeu, la date où il en sort si elle est annoncée, et pour le Game
+ * Pass les formules qui le comprennent (Essential, Premium, Ultimate, PC).
  */
-const props = defineProps<{ gameId: string | null | undefined }>();
+const props = defineProps<{ gameId: string | null | undefined; titre?: string | null }>();
 
 watch(() => props.gameId, (id) => demanderAbonnements(id), { immediate: true });
 
@@ -15,6 +16,16 @@ const abonnements = computed(() => abonnementsDe(props.gameId));
 /** Le Game Pass d'abord : c'est lui que le bandeau des cartes annonce. */
 const principal = computed(() => abonnements.value.find(estGamePass) ?? abonnements.value[0] ?? null);
 const gamePass = computed(() => !!principal.value && estGamePass(principal.value));
+
+// La formule ne se demande qu'une fois le comparateur d'accord : jamais pour un jeu hors Game Pass.
+watch(
+  () => [props.gameId, props.titre, gamePass.value] as const,
+  ([id, titre, gp]) => {
+    if (gp) void demanderFormules(id, titre);
+  },
+  { immediate: true },
+);
+const formules = computed(() => (gamePass.value ? formulesDe(props.gameId) : []));
 
 const titre = computed(() =>
   gamePass.value ? t("boutique.abonnements.inclusGamePass") : t("boutique.abonnements.inclusDans", { nom: principal.value?.name ?? "" }),
@@ -45,6 +56,10 @@ const details = computed(() => {
     </span>
     <span class="texte">
       <strong>{{ titre }}</strong>
+      <span v-if="formules.length" class="formules" :title="t('boutique.abonnements.formulesAide')">
+        <span class="formules-libelle">{{ t("boutique.abonnements.formules") }}</span>
+        <span v-for="f in formules" :key="f" class="formule">{{ NOMS_FORMULES[f] }}</span>
+      </span>
       <span v-if="details" class="details">{{ details }}</span>
     </span>
   </div>
@@ -62,4 +77,10 @@ const details = computed(() => {
 .texte { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .texte strong { font-weight: 700; }
 .details { font-size: 12px; color: var(--text-dim); }
+.formules { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 2px 0 1px; }
+.formules-libelle { font-size: 12px; color: var(--text-dim); margin-right: 2px; }
+.formule {
+  font-size: 11px; font-weight: 700; line-height: 18px; padding: 0 7px; border-radius: 999px;
+  color: var(--text); background: rgba(16, 124, 16, 0.22); border: 1px solid rgba(63, 191, 63, 0.35);
+}
 </style>

@@ -381,3 +381,27 @@ test("abonnements : le comparateur en panne n'est pas « dans aucun abonnement �
   const reponse = await appeler(environnement({ PROXY: proxy }), "/v1/subs?ids=018d937f-0000-7000-8000-000000000001");
   assert.equal(reponse.status, 503);
 });
+
+test("formules du Game Pass : par titre, gardées pour tout le monde", async () => {
+  repartirDeZero();
+  const { appels, proxy } = installerReseau(async (url) => {
+    if (url.includes("sigls/v2")) return reponseJson([{ siglId: "x" }, { id: "HADES" }]);
+    if (url.includes("autosuggest")) return reponseJson({ Results: [{ Products: [{ ProductId: "HADES", Title: "Hades" }] }] });
+  });
+  const env = environnement({ PROXY: proxy });
+  const reponse = await appeler(env, "/v1/gamepass?region=FR&titre=Hades");
+  assert.equal(reponse.status, 200);
+  assert.deepEqual(await reponse.json(), { formules: ["essential", "premium", "ultimate", "pc"] });
+  const avant = appels.length;
+  await appeler(env, "/v1/gamepass?region=FR&titre=Hades%E2%84%A2");
+  assert.equal(appels.length, avant);
+});
+
+test("formules du Game Pass : sans titre, aucune question à Microsoft ; en panne, 503", async () => {
+  repartirDeZero();
+  const { appels, proxy } = installerReseau(async () => new Response("panne", { status: 500 }));
+  const env = environnement({ PROXY: proxy });
+  assert.deepEqual(await (await appeler(env, "/v1/gamepass?titre=%20")).json(), { formules: [] });
+  assert.equal(appels.length, 0);
+  assert.equal((await appeler(env, "/v1/gamepass?titre=Hades")).status, 503);
+});

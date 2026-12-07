@@ -1074,6 +1074,14 @@ export async function storeAbonnements(ids: string[]): Promise<Record<string, Ab
   return await call<Record<string, Abonnement[]> | null>("store_abonnements", { ids }, null);
 }
 
+/**
+ * Formules du Game Pass (Essential, Premium, Ultimate, PC) qui comprennent ce jeu, d'après
+ * Microsoft. Vide s'il ne le trouve pas ; `null` s'il n'a pas répondu, ou hors Tauri.
+ */
+export async function storeFormulesGamePass(titre: string): Promise<string[] | null> {
+  return await call<string[] | null>("store_gamepass_formules", { titre }, null);
+}
+
 /** Ids (ITAD) présents dans la wishlist Torii (état des boutons ♥). [] hors Tauri. */
 export async function wishlistIds(): Promise<string[]> {
   return await call<string[]>("wishlist_ids", undefined, []);

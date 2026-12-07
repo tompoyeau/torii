@@ -279,6 +279,8 @@ const en: Forme<typeof fr> = {
     inclusDans: "Included with {nom}",
     quitteLe: "Leaving on {date}",
     aussiDans: "also in {noms}",
+    formules: "Plans",
+    formulesAide: "The Game Pass plans that include this game, according to Microsoft",
   },
 
   notifications: {
