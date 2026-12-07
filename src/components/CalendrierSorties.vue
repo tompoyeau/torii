@@ -211,5 +211,12 @@ watch(
 .aujourdhui::before { content: ""; position: absolute; left: 0; right: 0; top: 31px; border-top: 2px solid var(--border-strong); }
 .aujourdhui::after { content: ""; position: absolute; top: 42px; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: linear-gradient(var(--accent), transparent); }
 .aujourdhui .lib { white-space: nowrap; line-height: 20px; }
+/* Téléphone : des colonnes plus étroites, pour en voir deux et demie plutôt que deux. */
+@media (max-width: 620px) {
+  .col { width: 124px; padding: 0 7px; }
+  .axe { margin: 0 -7px 10px; }
+  .point { left: 11px; }
+  .aujourdhui { width: 66px; }
+}
 .aujourdhui .date { position: relative; z-index: 1; margin-top: 2px; padding: 1px 7px; border-radius: 99px; font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--accent-ink); background: var(--accent); }
 </style>

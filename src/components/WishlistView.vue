@@ -98,15 +98,22 @@ function atLow(it: WishlistItem): boolean {
         class="chip calendrier"
         :class="{ active: prefs.wishlistCalendrier }"
         :aria-pressed="prefs.wishlistCalendrier"
+        :aria-label="t('boutique.wishlist.calendrier.bouton')"
         :title="t('boutique.wishlist.calendrier.boutonAide')"
         @click="prefs.wishlistCalendrier = !prefs.wishlistCalendrier"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-        {{ t("boutique.wishlist.calendrier.bouton") }}
+        <span class="libelle">{{ t("boutique.wishlist.calendrier.bouton") }}</span>
       </button>
-      <button class="chip refresh" :disabled="loading" :title="t('boutique.wishlist.actualiser')" @click="actualiser()">
+      <button
+        class="chip refresh"
+        :disabled="loading"
+        :aria-label="t('boutique.wishlist.actualiser')"
+        :title="t('boutique.wishlist.actualiser')"
+        @click="actualiser()"
+      >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" /></svg>
-        {{ t("boutique.wishlist.actualiser") }}
+        <span class="libelle">{{ t("boutique.wishlist.actualiser") }}</span>
       </button>
     </div>
 
@@ -195,7 +202,7 @@ function atLow(it: WishlistItem): boolean {
 .wl { min-width: 0; }
 .sec-head { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
 .sec-head h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
-.sec-head .n { font-family: var(--mono); font-size: 13px; color: var(--text-faint); }
+.sec-head .n { font-family: var(--mono); font-size: 13px; color: var(--text-faint); white-space: nowrap; }
 .sec-head .n.sale { color: #3ad07f; }
 .sec-head .spacer { flex: 1; }
 .back { display: inline-flex; align-items: center; gap: 6px; }
@@ -231,4 +238,18 @@ function atLow(it: WishlistItem): boolean {
 .empty .dim { font-size: 12.5px; opacity: 0.8; }
 .btn-connect { margin-top: 14px; padding: 9px 18px; border-radius: 11px; background: var(--accent); color: var(--accent-ink); border: none; font-weight: 600; font-size: 13.5px; }
 .btn-connect:hover { background: var(--accent-hover); }
+
+/* Téléphone : l'en-tête passe sur deux lignes (retour, titre et compteurs ; puis la recherche
+   et les deux boutons, réduits à leur icône), et la grille sur deux colonnes, comme celle de la
+   Boutique. Sur une ligne, la recherche et les boutons sortaient de l'écran. */
+@media (max-width: 620px) {
+  .sec-head { flex-wrap: wrap; row-gap: 12px; margin-bottom: 16px; }
+  .sec-head .spacer { flex-basis: 100%; height: 0; }
+  .sec-head :deep(.recherche) { flex: 1 1 auto; width: auto; }
+  .chip.calendrier, .chip.refresh { padding: 0; width: 36px; height: 36px; justify-content: center; flex: none; }
+  .chip.calendrier svg, .chip.refresh svg { width: 16px; height: 16px; }
+  .chip .libelle { display: none; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .price-row { gap: 2px 6px; }
+}
 </style>
