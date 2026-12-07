@@ -61,13 +61,19 @@ export function lireSortie(sortie) {
 
 /** La sortie de plusieurs jeux en un seul appel (rien d'autre n'est demandé). Appid → sortie. */
 export async function sorties(ctx, appids) {
+  return (await sortiesOuPanne(ctx, appids)) ?? new Map();
+}
+
+/** Comme `sorties`, mais `null` si Steam n'a pas répondu : une panne ne doit pas passer pour « aucune date ». */
+export async function sortiesOuPanne(ctx, appids) {
   if (!appids.length) return new Map();
   const items = await steamItems(ctx, GET_ITEMS, {
     ids: appids.map((appid) => ({ appid })),
     context: contexteSteam(ctx),
     data_request: { include_release: true },
   });
-  return new Map(tableau(items).map((i) => [entier(i?.appid), lireSortie(i?.release)]));
+  if (items === null) return null;
+  return new Map(items.map((i) => [entier(i?.appid), lireSortie(i?.release)]));
 }
 
 /**

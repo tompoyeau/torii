@@ -258,6 +258,20 @@ const en: Forme<typeof fr> = {
     echec: "Your wishlist couldn't be changed. Try again in a moment.",
     videWeb: "Your wishlist is empty.",
     videWebAide: "The heart on a Store game adds it here. Your Steam wishlist shows up once Torii has read it on your PC.",
+    calendrier: {
+      bouton: "Release calendar",
+      boutonAide: "Your wishlist on a timeline, by release date",
+      aujourdhui: "Today",
+      sortis: "{n} released | {n} released",
+      aVenir: "{n} upcoming | {n} upcoming",
+      prochainement: "Coming soon",
+      inconnue: "Unknown date",
+      inconnueAide: "Torii only knows the release date of games sold on Steam.",
+      jourAPreciser: "Day TBA",
+      recuperation: "Fetching release dates…",
+      indisponible: "Couldn't fetch release dates right now.",
+      reessayer: "Try again",
+    },
   },
 
   notifications: {

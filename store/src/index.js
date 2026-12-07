@@ -25,6 +25,7 @@ import { lienPartage, lienSteam, metaSteam, metaTitre } from "./igdb.js";
 import { fichePossede, joueursEnCeMoment } from "./possede.js";
 import { deals, search, suggest, triItad } from "./offres.js";
 import { game } from "./produit.js";
+import { sortiesOuPanne } from "./steam.js";
 import { extras, home, idPourSteam, parcourir, rayonValide, shelf, tagsBoutique, valeurTri } from "./vitrine.js";
 import { MAX_PRIX, prixWishlist } from "./wishlist.js";
 
@@ -35,6 +36,8 @@ const MAX_TAGS_PARCOURS = 10;
 const MAX_PAGE = 200;
 const MAX_RECHERCHE = 100;
 const MAX_TITRE = 120;
+/** Jeux par demande de sorties : la question à Steam passe dans l'adresse (414 à 300 jeux). */
+const MAX_SORTIES = 100;
 const JEU = /^[0-9a-fA-F-]{8,40}$/;
 
 /** À incrémenter si la forme des réponses change : les anciennes ne seront plus relues. */
@@ -173,6 +176,16 @@ const ROUTES = {
     const ids = jeux(q.get("ids"), MAX_PRIX);
     if (!ids.length) return json({ prices: {} });
     return servir(ctx, "prices", [ids.join()], DIX_MINUTES, () => prixWishlist(ctx, ids), { parLangue: false });
+  },
+
+  // Le calendrier des sorties de la wishlist : la sortie annoncée de chaque jeu, selon Steam.
+  "/v1/releases": (ctx, q) => {
+    const appids = [...new Set(entiers(q.get("appids"), MAX_SORTIES))].filter((a) => a > 0).sort((a, b) => a - b);
+    if (!appids.length) return json({ releases: {} });
+    return servir(ctx, "releases", [appids.join()], DIX_MINUTES, async () => {
+      const parAppid = await sortiesOuPanne(ctx, appids);
+      return parAppid ? { releases: Object.fromEntries(parAppid) } : null;
+    }, { parExclus: false });
   },
 
   "/v1/share": (ctx, q) => {

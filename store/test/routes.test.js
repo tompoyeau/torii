@@ -307,3 +307,46 @@ test("prix d'une wishlist vide : aucune question au comparateur", async () => {
   assert.deepEqual(await reponse.json(), { prices: {} });
   assert.equal(appels.length, 0);
 });
+
+test("sorties d'une wishlist : appids filtrés, dédoublonnés, une seule question à Steam", async () => {
+  repartirDeZero();
+  const { appels, proxy } = installerReseau(async (url) => {
+    if (url.includes("GetItems")) {
+      return reponseJson({
+        response: {
+          store_items: [
+            { appid: 10, release: { steam_release_date: 1_800_000_000, is_coming_soon: true, coming_soon_display: "date_quarter" } },
+            { appid: 20, release: { steam_release_date: 1_600_000_000 } },
+          ],
+        },
+      });
+    }
+  });
+  const reponse = await appeler(environnement({ PROXY: proxy }), "/v1/releases?appids=20,10,x,10,0");
+  assert.equal(reponse.status, 200);
+  assert.deepEqual(await reponse.json(), {
+    releases: {
+      10: { releaseDate: 1_800_000_000, releaseDisplay: "date_quarter", releaseText: null, comingSoon: true },
+      20: { releaseDate: 1_600_000_000, releaseDisplay: "date_full", releaseText: null, comingSoon: false },
+    },
+  });
+  const steam = appels.filter((a) => a.url.includes("GetItems"));
+  assert.equal(steam.length, 1);
+  const question = JSON.parse(new URL(steam[0].url).searchParams.get("input_json"));
+  assert.deepEqual(question.ids, [{ appid: 10 }, { appid: 20 }]);
+});
+
+test("sorties d'une wishlist : Steam en panne n'est pas « aucune date »", async () => {
+  repartirDeZero();
+  const { proxy } = installerReseau(async () => new Response("panne", { status: 500 }));
+  const reponse = await appeler(environnement({ PROXY: proxy }), "/v1/releases?appids=10");
+  assert.equal(reponse.status, 503);
+});
+
+test("sorties d'une wishlist vide : aucune question à Steam", async () => {
+  repartirDeZero();
+  const { appels, proxy } = installerReseau(async () => reponseJson({}));
+  const reponse = await appeler(environnement({ PROXY: proxy }), "/v1/releases?appids=");
+  assert.deepEqual(await reponse.json(), { releases: {} });
+  assert.equal(appels.length, 0);
+});

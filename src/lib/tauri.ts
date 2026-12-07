@@ -1,4 +1,4 @@
-import type { Friend, FriendsCommon, Game, GameDto, GameMeta, GameSheet, TargetInspection, LibraryIndex, LibrarySnapshot, OwnedGameSheet, Settings, SocialPrefs, SteamAchievements, SteamProfile, StoreExtras, StoreGame, StoreHome, StoreItem, StoreGridItem, StoreBrowse, StoreBrowseSort, StoreShelfItem, StoreShelfKind, StoreSuggestion, StoreTag, SyncResult, ToriiAccount, ToriiBlocked, ToriiCircle, ToriiDevice, ToriiPerson, ToriiSignIn, WishlistItem } from "../types";
+import type { Friend, FriendsCommon, Game, GameDto, GameMeta, GameSheet, TargetInspection, LibraryIndex, LibrarySnapshot, OwnedGameSheet, Settings, SocialPrefs, SteamAchievements, SteamProfile, StoreExtras, StoreGame, StoreHome, StoreItem, StoreGridItem, StoreBrowse, StoreBrowseSort, StoreShelfItem, StoreShelfKind, StoreSuggestion, StoreTag, Sortie, SyncResult, ToriiAccount, ToriiBlocked, ToriiCircle, ToriiDevice, ToriiPerson, ToriiSignIn, WishlistItem } from "../types";
 import { avatarFictif } from "./covers";
 import { MODE_WEB } from "./mode";
 import { commandeConnue, commandeWeb } from "./web";
@@ -1056,6 +1056,14 @@ export async function onPageWeb(cb: (etat: EtatPage) => void): Promise<() => voi
 /** Wishlist unifiée (Steam native ∪ Torii) enrichie de prix. `null` hors Tauri (→ mock). */
 export async function wishlistAll(): Promise<WishlistItem[] | null> {
   return await call<WishlistItem[] | null>("wishlist_all", undefined, null);
+}
+
+/**
+ * Sortie des jeux de la wishlist selon Steam, par appid (calendrier des sorties). `null` si
+ * elle n'a pas pu être lue, ou hors Tauri (→ données fictives).
+ */
+export async function wishlistSorties(appIds: number[]): Promise<Record<string, Sortie> | null> {
+  return await call<Record<string, Sortie> | null>("wishlist_sorties", { appIds }, null);
 }
 
 /** Ids (ITAD) présents dans la wishlist Torii (état des boutons ♥). [] hors Tauri. */

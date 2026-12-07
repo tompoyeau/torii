@@ -2023,6 +2023,14 @@ par la grille de résultats, comme avant.
   Dans l'application, une panne s'affiche (« Réessayer ») : jamais de données de démo.
 - Exemple : `cargo run --example vitrine [FR|US|JP] [fr|en]` (dossier temporaire, les
   caches de l'application installée ne sont pas touchés).
+- **Calendrier des sorties** (page Wishlist, bouton « Calendrier des sorties », choix retenu dans
+  `prefs.wishlistCalendrier`) : une frise, les jeux rangés par `lib/calendrier.ts` (pur, testé par
+  `npm test`). Les dates viennent de Steam (`GetItems`, `include_release`) à l'ouverture seulement,
+  par tranches de 100 appids (`vitrine::sorties_par_tranches` / `wishlist_sorties`, `/v1/releases`
+  sur le web : 414 à 300) ; ITAD n'est jamais sollicité. 🔑 La précision de l'éditeur est gardée :
+  un trimestre ou une année ont leur colonne après les mois qu'ils couvrent, « Prochainement » la
+  sienne, et un jeu sans appid Steam va dans « Date inconnue » (pas « à venir »). Les jeux sortis
+  depuis plus d'un an sont groupés par année ; seules les colonnes qui ont des jeux existent.
 
 ## Boutique — fiche produit étoffée (`metadata/fiche.rs`)
 

@@ -28,6 +28,8 @@ interface Prefs {
   returnOnGameExit: boolean;
   /** Notifier quand un jeu de la wishlist passe en promo ou atteint son plus bas historique. */
   wishlistNotifications: boolean;
+  /** La page Wishlist s'ouvre sur le calendrier des sorties plutôt que sur la grille. */
+  wishlistCalendrier: boolean;
   /**
    * L'invitation à partager sa bibliothèque a été écartée. 🔑 Une proposition se fait une
    * fois : la reproposer à chaque ouverture de la vue Amis transformerait une suggestion
@@ -63,6 +65,7 @@ const DEFAULTS: Prefs = {
   reduceMotion: false,
   returnOnGameExit: false,
   wishlistNotifications: false,
+  wishlistCalendrier: false,
   libraryInviteDismissed: false,
   language: null,
   region: null,

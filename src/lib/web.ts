@@ -2,7 +2,7 @@ import { t, type Cle } from "../i18n";
 import { fusionnerAppareils } from "./libraries";
 import { CLE_A_ENVOYER, CLE_COMPTE } from "./revendeurs";
 import type {
-  GameDto, GameMeta, LibGame, LibraryIndex, LibrarySnapshot, OwnedGameSheet, PlatformId, StatsJeu, ToriiAccount, ToriiDevice, ToriiSignIn, WishlistItem,
+  GameDto, GameMeta, LibGame, LibraryIndex, LibrarySnapshot, OwnedGameSheet, PlatformId, Sortie, StatsJeu, ToriiAccount, ToriiDevice, ToriiSignIn, WishlistItem,
 } from "../types";
 
 /**
@@ -263,6 +263,20 @@ type PrixWishlist = Pick<WishlistItem, "price" | "normalPrice" | "savings" | "st
 /** Une tranche d'ITAD par appel au Worker : sa limite, et une adresse qui reste courte. */
 const TRANCHE_PRIX = 200;
 
+/** Une tranche de Steam par appel au Worker : sa limite (`/v1/releases`, 100 jeux). */
+const TRANCHE_SORTIES = 100;
+
+/** La sortie des jeux de la wishlist selon Steam, comme `wishlist_sorties` dans l'application. */
+async function sortiesWishlist(appIds: number[]): Promise<Record<string, Sortie>> {
+  const uniques = [...new Set(appIds.filter((a) => a > 0))];
+  const sorties: Record<string, Sortie> = {};
+  for (let i = 0; i < uniques.length; i += TRANCHE_SORTIES) {
+    const tranche = uniques.slice(i, i + TRANCHE_SORTIES);
+    Object.assign(sorties, (await boutique<{ releases: Record<string, Sortie> }>("/v1/releases", { appids: tranche.join(",") })).releases);
+  }
+  return sorties;
+}
+
 const capsule = (appId: number) => `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/library_600x900.jpg`;
 
 /** Un jeu de la wishlist, encore sans prix : comme `metadata::store` dans l'application. */
@@ -407,6 +421,7 @@ const COMMANDES: Record<string, (a: Args) => Promise<unknown>> = {
 
   // Wishlist : le compte est la wishlist. Steam suit quand le PC repasse (`wishlist_compte.rs`).
   wishlist_all: () => wishlistComplete(),
+  wishlist_sorties: ({ appIds }) => sortiesWishlist(appIds as number[]),
   wishlist_ids: async () => (await api<WishlistCompte>("/v1/me/wishlist")).items.map((j) => j.gameId),
   wishlist_add: async ({ id, title, coverUrl }) => {
     await envoyer(`/v1/me/wishlist/${encodeURIComponent(String(id))}`, { title, coverUrl }, "PUT");

@@ -94,4 +94,10 @@ const MOCK: WishlistItem[] = [
   // Jeu à venir : pas de capsule `library_600x900` sur le CDN Steam (404) → la
   // jaquette de repli ITAD prend le relais. Cas réel, gardé dans la maquette.
   { appId: 2075800, gameId: "01964d1d-d815-72b0-b6fc-74f5633798cd", title: "STAR WARS Zero Company", coverUrl: steamCover(2075800), coverFallbackUrl: "https://assets.isthereanydeal.com/01964d1d-d815-72b0-b6fc-74f5633798cd/boxart.jpg", price: null, normalPrice: null, savings: 0, storeName: "", buyUrl: "", historyLow: null },
+  // Jeux fictifs, pas encore sortis : de quoi remplir le calendrier des sorties de la démo
+  // (dates dans `useSortiesWishlist`, relatives au jour où on la regarde).
+  { appId: 9000001, gameId: "w6", title: "Nébuleuse", coverUrl: "", price: null, normalPrice: null, savings: 0, storeName: "", buyUrl: "", historyLow: null },
+  { appId: 9000002, gameId: "w7", title: "Les Lanternes de Kōri", coverUrl: "", price: null, normalPrice: null, savings: 0, storeName: "", buyUrl: "", historyLow: null },
+  { appId: 9000003, gameId: "w8", title: "Hollow Tide", coverUrl: "", price: null, normalPrice: null, savings: 0, storeName: "", buyUrl: "", historyLow: null },
+  { appId: 9000004, gameId: "w9", title: "Ferraille & Fils", coverUrl: "", price: null, normalPrice: null, savings: 0, storeName: "", buyUrl: "", historyLow: null },
 ];

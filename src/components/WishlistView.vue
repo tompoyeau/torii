@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { useWishlist } from "../composables/useWishlist";
+import { useSortiesWishlist } from "../composables/useSortiesWishlist";
+import { usePreferences } from "../composables/usePreferences";
 import { useStore } from "../composables/useStore";
 import { useUi } from "../composables/useUi";
 import { formatPrix } from "../lib/format";
@@ -9,11 +11,20 @@ import { gradientFor } from "../lib/covers";
 import type { WishlistItem } from "../types";
 import { ouvrirPage } from "../composables/usePageWeb";
 import ChampRecherche from "./ChampRecherche.vue";
+import CalendrierSorties from "./CalendrierSorties.vue";
 import { MODE_WEB } from "../lib/mode";
 
 const { items, loading, loaded, steamConnected, indisponible, onSaleCount, refresh } = useWishlist();
 const { openProduct } = useStore();
 const { openSettings, showStore } = useUi();
+const { prefs } = usePreferences();
+const sorties = useSortiesWishlist();
+
+/** « Actualiser » relit aussi les dates de sortie : un report se voit sans relancer Torii. */
+function actualiser() {
+  sorties.oublier();
+  void refresh();
+}
 
 onMounted(() => {
   if (!loaded.value) void refresh();
@@ -81,7 +92,18 @@ function atLow(it: WishlistItem): boolean {
         :placeholder="t('boutique.wishlist.rechercher')"
         :libelle="t('boutique.wishlist.rechercherAide')"
       />
-      <button class="chip refresh" :disabled="loading" :title="t('boutique.wishlist.actualiser')" @click="refresh()">
+      <button
+        v-if="items.length"
+        class="chip calendrier"
+        :class="{ active: prefs.wishlistCalendrier }"
+        :aria-pressed="prefs.wishlistCalendrier"
+        :title="t('boutique.wishlist.calendrier.boutonAide')"
+        @click="prefs.wishlistCalendrier = !prefs.wishlistCalendrier"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+        {{ t("boutique.wishlist.calendrier.bouton") }}
+      </button>
+      <button class="chip refresh" :disabled="loading" :title="t('boutique.wishlist.actualiser')" @click="actualiser()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" /></svg>
         {{ t("boutique.wishlist.actualiser") }}
       </button>
@@ -118,6 +140,14 @@ function atLow(it: WishlistItem): boolean {
     <div v-else-if="!visibles.length" class="empty">
       <p>{{ t("boutique.wishlist.aucunResultat", { requete: query.trim() }) }}</p>
     </div>
+
+    <CalendrierSorties
+      v-else-if="prefs.wishlistCalendrier"
+      :items="visibles"
+      :cover-src="coverSrc"
+      @open="open"
+      @img-error="onImgError"
+    />
 
     <div v-else class="grid">
       <button
@@ -173,6 +203,8 @@ function atLow(it: WishlistItem): boolean {
   color: var(--text-dim); background: var(--surface); border: 1px solid var(--border);
 }
 .chip.refresh svg { width: 14px; height: 14px; }
+.chip.calendrier { display: inline-flex; align-items: center; gap: 6px; }
+.chip.calendrier svg { width: 14px; height: 14px; }
 .chip.refresh:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); }
 .chip.refresh:disabled { opacity: 0.6; }
 .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent); animation: spin 0.7s linear infinite; display: inline-block; }

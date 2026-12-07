@@ -260,6 +260,20 @@ export default {
     echec: "Ta wishlist n'a pas pu être modifiée. Réessaie dans un instant.",
     videWeb: "Ta wishlist est vide.",
     videWebAide: "Le cœur d'un jeu de la Boutique l'y ajoute. Ta wishlist Steam s'affiche ici dès que Torii l'a lue sur ton PC.",
+    calendrier: {
+      bouton: "Calendrier des sorties",
+      boutonAide: "Ta wishlist sur une frise, par date de sortie",
+      aujourdhui: "Aujourd'hui",
+      sortis: "{n} sorti | {n} sortis",
+      aVenir: "{n} à venir | {n} à venir",
+      prochainement: "Prochainement",
+      inconnue: "Date inconnue",
+      inconnueAide: "Torii connaît la date de sortie des jeux vendus sur Steam seulement.",
+      jourAPreciser: "Jour à préciser",
+      recuperation: "Récupération des dates de sortie…",
+      indisponible: "Impossible de récupérer les dates de sortie pour l'instant.",
+      reessayer: "Réessayer",
+    },
   },
 
   notifications: {

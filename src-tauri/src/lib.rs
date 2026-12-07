@@ -1269,6 +1269,15 @@ async fn wishlist_all(app: tauri::AppHandle) -> Result<Vec<metadata::store::Wish
     .map_err(|e| e.to_string())
 }
 
+/// Sortie des jeux de la wishlist selon Steam (calendrier des sorties), par appid. Demandée
+/// seulement à l'ouverture du calendrier : `wishlist_all` reste aussi rapide qu'avant.
+#[tauri::command]
+async fn wishlist_sorties(app_ids: Vec<u64>) -> Result<std::collections::HashMap<u64, metadata::vitrine::Sortie>, String> {
+    tauri::async_runtime::spawn_blocking(move || metadata::vitrine::sorties_par_tranches(&app_ids))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Ids de la wishlist Torii (pour refléter l'état des boutons « ♥ » côté Boutique). Local, rapide.
 #[tauri::command]
 fn wishlist_ids(app: tauri::AppHandle) -> Vec<String> {
@@ -2554,6 +2563,7 @@ pub fn run() {
             steam_current_players,
             owned_game_sheet,
             wishlist_all,
+            wishlist_sorties,
             wishlist_ids,
             wishlist_add,
             wishlist_sync,

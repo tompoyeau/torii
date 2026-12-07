@@ -104,6 +104,19 @@ pub(super) fn sorties(appids: &[u64]) -> HashMap<u64, Sortie> {
         .collect()
 }
 
+/// Jeux par appel dans `sorties_par_tranches` : la question passe dans l'adresse, et Steam
+/// refuse une adresse trop longue (414 à 300 jeux, 200 passent ; mesuré le 07/12/2026).
+const TRANCHE_SORTIES: usize = 100;
+
+/// La sortie d'autant de jeux qu'on veut (le calendrier des sorties de la wishlist), par
+/// tranches. Une tranche qui échoue laisse ses jeux sans date, les autres arrivent quand même.
+pub fn sorties_par_tranches(appids: &[u64]) -> HashMap<u64, Sortie> {
+    let mut uniques: Vec<u64> = appids.iter().copied().filter(|&a| a > 0).collect();
+    uniques.sort_unstable();
+    uniques.dedup();
+    uniques.chunks(TRANCHE_SORTIES).flat_map(sorties).collect()
+}
+
 /// Un jeu d'un rayon : la fiche Steam (visuels, tags, avis, sortie) et la meilleure
 /// offre toutes boutiques.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
