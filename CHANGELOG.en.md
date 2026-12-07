@@ -5,6 +5,12 @@ English release notes page (`npm run build:notes` → `site/en/release-notes/`).
 Add each new version here at the same time as in `CHANGELOG.md`, with the same
 `## X.Y.Z` heading. UI labels quoted in a note must match the English app.
 
+## 0.32.0
+- **The release calendar.** A “Release calendar” button on the Wishlist page lays out your wishlist on a timeline by release date: released games on the left, “Today” in the middle, and upcoming games on the right, month by month. A game announced for a quarter or a year gets its own column, and a game without an announced date goes into “Unknown date”.
+- **Game Pass in the Store.** A green “Game Pass” band at the top of the covers marks the games included with Game Pass, in the Store and in your wishlist. Their product page lists the plans that include them (Essential, Premium, Ultimate, PC Game Pass), and the date they leave Game Pass when it's announced.
+- **The wishlist on your phone**, on the web version: the header fits on two lines instead of overflowing, and games are shown in two columns.
+- **An empty Store leaves a trace.** When the price comparison service doesn't answer, the diagnostic log now says why.
+
 ## 0.31.1
 - **Upcoming games in the Store.** Search left them out because they had no price, and their product page had no wishlist button, so there was no way to add them. They now show up with their announced release date (“Expected: 2027”, “Coming soon”…) instead of a price, and the product page keeps “Add to wishlist”.
 

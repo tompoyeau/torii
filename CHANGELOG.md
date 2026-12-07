@@ -5,6 +5,12 @@ Les notes de chaque version sont extraites automatiquement par la CI (section
 Ajoute une section en tête avant de tagger une nouvelle version — **et sa traduction
 dans `CHANGELOG.en.md`**, qui alimente la page anglaise des notes de version.
 
+## 0.32.0
+- **Le calendrier des sorties.** Un bouton « Calendrier des sorties », dans la page Wishlist, range ta wishlist sur une frise par date de sortie : ce qui est sorti à gauche, « Aujourd'hui » au milieu, et à droite ce qui arrive, mois par mois. Un jeu annoncé pour un trimestre ou une année a sa propre colonne, et un jeu sans date annoncée va dans « Date inconnue ».
+- **Le Game Pass dans la Boutique.** Un bandeau vert « Game Pass » en haut des jaquettes signale les jeux inclus dans le Game Pass, dans la Boutique comme dans ta wishlist. Leur fiche indique les formules qui les comprennent (Essential, Premium, Ultimate, PC Game Pass), et la date à laquelle ils quittent le Game Pass quand elle est annoncée.
+- **La wishlist sur téléphone**, sur la version web : l'en-tête tient sur deux lignes au lieu de déborder, et les jeux s'affichent sur deux colonnes.
+- **Une Boutique vide laisse une trace.** Quand le comparateur de prix ne répond pas, le journal de diagnostic dit maintenant pourquoi.
+
 ## 0.31.1
 - **Les jeux pas encore sortis dans la Boutique.** La recherche les écartait faute de prix, et leur fiche n'avait pas de bouton wishlist : impossible de les y ajouter. Ils apparaissent maintenant avec leur date de sortie annoncée (« Sortie : 2027 », « Prochainement »…) à la place du prix, et la fiche garde « Ajouter à la wishlist ».
 
