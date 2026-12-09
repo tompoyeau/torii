@@ -58,6 +58,10 @@ struct Target {
     provisoire: bool,
     /// Dossier d'installation et/ou exécutable, normalisés (comparaison façon Windows).
     roots: Vec<String>,
+    /// Famille du paquet Windows d'un jeu du Store ou du Game Pass : ses process portent
+    /// cette identité quel que soit le chemin sous lequel Windows les montre (la racine du
+    /// paquet est une suite de liens vers le dossier choisi dans l'appli Xbox).
+    paquet: Option<String>,
 }
 
 /// Une partie en cours : les process qui la composent et l'instant où elle a commencé.
@@ -118,11 +122,15 @@ fn targets_from(games: &[GameDto]) -> Vec<Target> {
             if roots.is_empty() && g.launch_target.to_lowercase().ends_with(".exe") {
                 roots.push(normalize(&g.launch_target));
             }
-            (!roots.is_empty()).then(|| Target {
+            let paquet = (g.platform == "xbox")
+                .then(|| crate::platforms::xbox::famille_de_cible(&g.launch_target).to_string())
+                .filter(|f| !f.is_empty());
+            (!roots.is_empty() || paquet.is_some()).then(|| Target {
                 id: g.id.clone(),
                 title: g.title.clone(),
                 roots,
                 provisoire: false,
+                paquet,
             })
         })
         .collect()
@@ -134,6 +142,19 @@ fn match_id(targets: &[Target], exe: &str) -> Option<String> {
     targets
         .iter()
         .find(|t| t.roots.iter().any(|r| under(&path, r)))
+        .map(|t| t.id.clone())
+}
+
+/// Id du jeu du Store dont le process porte l'identité de paquet. Ne demande rien à
+/// Windows tant qu'aucun jeu du Store n'est surveillé.
+fn match_paquet(targets: &[Target], pid: u32) -> Option<String> {
+    if !targets.iter().any(|t| t.paquet.is_some()) {
+        return None;
+    }
+    let famille = package_family(pid)?;
+    targets
+        .iter()
+        .find(|t| t.paquet.as_deref().is_some_and(|p| p.eq_ignore_ascii_case(&famille)))
         .map(|t| t.id.clone())
 }
 
@@ -199,6 +220,7 @@ fn adopt(
                 vrai.install_dir.as_deref().unwrap_or(&vrai.launch_target),
             )],
             provisoire: false, // le launcher donne le vrai titre : rien à faire trancher par IGDB
+            paquet: None,
         });
         return Some(Adoption::Rattrape(vrai.id.clone(), vrai));
     }
@@ -210,6 +232,7 @@ fn adopt(
             game.install_dir.as_deref().unwrap_or(&game.launch_target),
         )],
         provisoire: true,
+        paquet: None,
     });
     Some(Adoption::HorsLauncher(game.id.clone(), game))
 }
@@ -460,8 +483,11 @@ fn tick(
     }
 
     for (pid, exe) in examiner {
-        let id = match match_id(&state.targets, &exe) {
-            Some(id) => id,
+        let id = match match_id(&state.targets, &exe).or_else(|| match_paquet(&state.targets, pid)) {
+            Some(id) => {
+                candidats.remove(&pid);
+                id
+            }
             // Inconnu de la bibliothèque : Windows sait peut-être, lui, que c'est un
             // jeu (cf. `platforms::detected`). Si oui, il rejoint les cibles séance
             // tenante — la présence et « Récemment joué » suivent sans attendre un scan.
@@ -758,6 +784,34 @@ mod sys {
             (ok != 0).then(|| String::from_utf16_lossy(&buf[..size as usize]))
         }
     }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetPackageFamilyName(h: Handle, len: *mut u32, buf: *mut u16) -> i32;
+    }
+
+    /// Famille du paquet Windows d'un process (`Éditeur.Jeu_idéditeur`), `None` pour un
+    /// programme classique : la très grande majorité, qui répond aussitôt
+    /// `APPMODEL_ERROR_NO_PACKAGE`. Même droit minimal que pour lire le chemin.
+    pub fn package_family(pid: u32) -> Option<String> {
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                return None;
+            }
+            // PACKAGE_FAMILY_NAME_MAX_LENGTH (64 + 1 + 13) + le zéro final.
+            let mut buf = [0u16; 80];
+            let mut len = buf.len() as u32;
+            let code = GetPackageFamilyName(h, &mut len, buf.as_mut_ptr());
+            CloseHandle(h);
+            if code != 0 || len == 0 {
+                return None;
+            }
+            // `len` compte le zéro final.
+            let fin = buf[..len as usize].iter().position(|&c| c == 0).unwrap_or(len as usize);
+            Some(String::from_utf16_lossy(&buf[..fin])).filter(|f| !f.is_empty())
+        }
+    }
 }
 
 #[cfg(not(windows))]
@@ -768,6 +822,9 @@ mod sys {
     pub fn exe_path(_pid: u32) -> Option<String> {
         None
     }
+    pub fn package_family(_pid: u32) -> Option<String> {
+        None
+    }
     pub fn started_at(_pid: u32) -> Option<i64> {
         None
     }
@@ -776,7 +833,7 @@ mod sys {
     }
 }
 
-use sys::{exe_path, pids, started_at};
+use sys::{exe_path, package_family, pids, started_at};
 
 #[cfg(test)]
 mod tests {

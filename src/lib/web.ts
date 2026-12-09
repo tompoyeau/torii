@@ -180,7 +180,7 @@ function boutique<T>(chemin: string, parametres: Record<string, string | number 
 
 // --- La bibliothèque ----------------------------------------------------------------
 
-const PLATEFORMES: readonly string[] = ["steam", "epic", "gog", "riot", "ubisoft", "ea", "battlenet", "manual", "detected"];
+const PLATEFORMES: readonly string[] = ["steam", "epic", "gog", "riot", "ubisoft", "ea", "battlenet", "xbox", "manual", "detected"];
 
 /**
  * Un jeu synchronisé, une entrée par launcher : `mergeDuplicates` en refait une seule carte

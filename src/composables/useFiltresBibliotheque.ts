@@ -46,6 +46,7 @@ export function useFiltresBibliotheque() {
     { id: "ubisoft", icon: "ubisoft", label: platformName("ubisoft") },
     { id: "ea", icon: "ea", label: platformName("ea") },
     { id: "battlenet", icon: "battlenet", label: platformName("battlenet") },
+    { id: "xbox", icon: "xbox", label: platformName("xbox") },
     { id: "horsLauncher", icon: "manual", label: platformName("manual") },
   ].filter((p) => !MODE_WEB || count(p.id as LibraryFilter).value > 0) as { id: LibraryFilter; icon: PlatformId; label: string }[]);
 

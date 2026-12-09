@@ -6,6 +6,8 @@ export type PlatformId =
   | "ubisoft"
   | "ea"
   | "battlenet"
+  /** Jeux du Microsoft Store et du Game Pass installés sur le PC (paquets Windows). */
+  | "xbox"
   | "manual"
   /** Jeu repéré hors launcher par le surveillant de process (Genshin, Dofus, Game Pass…). */
   | "detected";

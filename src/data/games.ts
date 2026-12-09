@@ -10,7 +10,7 @@ function titleKey(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-const PLATFORM_ORDER: Record<PlatformId, number> = { steam: 0, gog: 1, epic: 2, riot: 3, ubisoft: 4, ea: 5, battlenet: 6, manual: 7, detected: 8 };
+const PLATFORM_ORDER: Record<PlatformId, number> = { steam: 0, gog: 1, epic: 2, riot: 3, ubisoft: 4, ea: 5, battlenet: 6, xbox: 7, manual: 8, detected: 9 };
 
 /**
  * Fusionne les doublons cross-plateforme : un même jeu possédé sur plusieurs

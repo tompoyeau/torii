@@ -41,6 +41,7 @@
   --ubisoft: #2aa3ee;
   --ea: #ff5568;
   --battlenet: #3bb3ff;
+  --xbox: #5cbf4a;
   /* Le vert du Game Pass : bandeau des cartes de la Boutique, encart de la fiche. */
   --game-pass: #107c10;
   --shadow-card: 0 18px 40px -18px rgba(0, 0, 0, 0.7);
@@ -59,7 +60,7 @@
     --border: rgba(23, 17, 33, 0.1); --border-strong: rgba(23, 17, 33, 0.16);
     --text: #1a1626; --text-dim: #5f596d; --text-faint: #6e677d;
     --accent: #c63118; --accent-hover: #a82812; --accent-ink: #fff; --accent-soft: rgba(198, 49, 24, 0.1);
-    --steam: #1668bd; --epic: #2a2a32; --gog: #7b45f0; --manual: #148a63; --detected: #b57d09; --riot: #d6342f; --ubisoft: #1580c8; --ea: #cf2f43; --battlenet: #0077c8;
+    --steam: #1668bd; --epic: #2a2a32; --gog: #7b45f0; --manual: #148a63; --detected: #b57d09; --riot: #d6342f; --ubisoft: #1580c8; --ea: #cf2f43; --battlenet: #0077c8; --xbox: #107c10;
     --shadow-card: 0 18px 38px -20px rgba(40, 20, 60, 0.28);
     --shadow-hero: 0 40px 80px -40px rgba(40, 20, 60, 0.34);
   }
@@ -73,7 +74,7 @@
   --border: rgba(255, 255, 255, 0.08); --border-strong: rgba(255, 255, 255, 0.14);
   --text: #ece9f3; --text-dim: #a39daf; --text-faint: #948fa1;
   --accent: #ff6b57; --accent-hover: #ff8069; --accent-ink: #1a0f0c; --accent-soft: rgba(255, 107, 87, 0.14);
-  --steam: #6cc0f4; --epic: #dcdce2; --gog: #a483ff; --manual: #56d6a6; --detected: #f0b73f; --riot: #ff4655; --ubisoft: #2aa3ee; --ea: #ff5568; --battlenet: #3bb3ff;
+  --steam: #6cc0f4; --epic: #dcdce2; --gog: #a483ff; --manual: #56d6a6; --detected: #f0b73f; --riot: #ff4655; --ubisoft: #2aa3ee; --ea: #ff5568; --battlenet: #3bb3ff; --xbox: #5cbf4a;
   --shadow-card: 0 18px 40px -18px rgba(0, 0, 0, 0.7);
   --shadow-hero: 0 40px 90px -40px rgba(0, 0, 0, 0.85);
 }
@@ -86,7 +87,7 @@
   --border: rgba(23, 17, 33, 0.1); --border-strong: rgba(23, 17, 33, 0.16);
   --text: #1a1626; --text-dim: #5f596d; --text-faint: #6e677d;
   --accent: #c63118; --accent-hover: #a82812; --accent-ink: #fff; --accent-soft: rgba(198, 49, 24, 0.1);
-  --steam: #1668bd; --epic: #2a2a32; --gog: #7b45f0; --manual: #148a63; --detected: #b57d09; --riot: #d6342f; --ubisoft: #1580c8; --ea: #cf2f43; --battlenet: #0077c8;
+  --steam: #1668bd; --epic: #2a2a32; --gog: #7b45f0; --manual: #148a63; --detected: #b57d09; --riot: #d6342f; --ubisoft: #1580c8; --ea: #cf2f43; --battlenet: #0077c8; --xbox: #107c10;
   --shadow-card: 0 18px 38px -20px rgba(40, 20, 60, 0.28);
   --shadow-hero: 0 40px 80px -40px rgba(40, 20, 60, 0.34);
 }

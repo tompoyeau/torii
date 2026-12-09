@@ -15,9 +15,10 @@
 //! zéro éditeur de code — uniquement des jeux et leurs lanceurs. La précision de ce
 //! classement est ce qui rend la détection publiable telle quelle.
 //!
-//! S'y ajoute une règle de chemin pour le Game Pass, dont les jeux s'installent sous
-//! `C:\XboxGames\` (le reste du Microsoft Store, lui, n'est retenu que si la Game Bar
-//! l'a lui aussi classé jeu — `WindowsApps` contient tout et n'importe quoi).
+//! Les jeux du Microsoft Store et du Game Pass n'en font **pas** partie : ils ont leur
+//! propre plateforme (`xbox`, cf. [`super::xbox`]), relevée dès leur installation. Un
+//! exécutable rangé dans l'un d'eux n'est donc jamais « détecté », sinon le même jeu
+//! apparaîtrait deux fois.
 //!
 //! # Ce qu'on en fait
 //!
@@ -417,12 +418,12 @@ pub fn identify(exe: &str) -> Option<GameDto> {
     if !plausible(&path) {
         return None;
     }
-    let fiche = game_bar_entry(&path);
-    // Un jeu Game Pass est reconnu à son chemin même sans fiche de la Game Bar.
-    if fiche.is_none() && !path.contains("\\xboxgames\\") {
+    // Jeu du Store ou du Game Pass : c'est la plateforme `xbox` qui le connaît. Le
+    // surveillant le retrouve par son paquet dès que la bibliothèque l'a relevé.
+    if super::xbox::dans_un_jeu_du_store(exe) {
         return None;
     }
-    let fiche = fiche.unwrap_or_default();
+    let fiche = game_bar_entry(&path)?;
 
     let (title, root) = match runtime_partage(&path) {
         // Moteur partagé (une machine virtuelle Java, un interpréteur…) : le chemin ne

@@ -1326,16 +1326,50 @@ familial sont exclus de la vue, des deux côtés, dans `useFriendsCommon` :
 - 🔑 SteamID et visibilité partent **ensemble** : se déclarer visible sans identifiant lié
   afficherait un interrupteur allumé qui ne rapproche rien.
 
+## Jeux du Microsoft Store et du Game Pass — `platforms/xbox.rs`
+
+Plateforme `xbox` (« Xbox ») : les jeux du Store au format actuel (GDK, tout le Game Pass PC)
+installés pour l'utilisateur, relevés **dès leur installation**, sans connexion à un compte.
+
+- **Aucun chemin supposé.** L'appli Xbox installe où l'utilisateur veut (`C:\XboxGames` par
+  défaut, `E:\Games`, `D:\Xbox`… : le choix est dans un `.GamingRoot` à la racine du disque),
+  et la Game Bar ne note pas le chemin de ces jeux. La liste vient du dépôt de paquets de
+  Windows (`HKCU\…\AppModel\Repository\Packages` : une sous-clé par paquet, avec
+  `PackageRootFolder`) ; un paquet est un jeu s'il porte un `MicrosoftGame.config` à sa
+  racine. Ce fichier documenté donne le titre (`ShellVisuals DefaultDisplayName`, sauf
+  `ms-resource:`), l'exécutable à lancer (`Executable Id`, PC d'abord) et le `StoreId`.
+- **Le vrai dossier.** `C:\Program Files\WindowsApps\<paquet>` est une suite de jonctions
+  (vers `E:\WindowsApps\…`, puis vers `E:\Games\<jeu>\Content`) : `canonicalize` la résout,
+  et on garde le dossier qui contient `Content`. Il sert à la taille et au filet anti-sosie.
+- **Les parties.** Le surveillant reconnaît un process par la **famille de son paquet**
+  (`GetPackageFamilyName`, même droit minimal que le chemin), quel que soit le chemin sous
+  lequel Windows le montre ; le dossier reste un second moyen. Interrogé seulement si au
+  moins un jeu du Store est surveillé.
+- **Id** `xbox:<famille>` (stable d'une version à l'autre), cible `Famille!IdApplication`.
+  Lancement `shell:AppsFolder\<cible>` (comme le menu Démarrer : lancer l'exe du paquet
+  échoue souvent) ; désinstallation = page du jeu dans l'appli Xbox
+  (`msxbox://game/?productId=<StoreId>`), repli sur les applications installées de Windows.
+- **Coût.** Des centaines de paquets par PC, relus toutes les 10 s par la veille : chaque
+  paquet n'est lu qu'une fois (son nom complet contient sa version, il ne change jamais),
+  ensuite seuls les noms sont listés. Mesuré : ~100 ms au premier relevé, ~5 ms ensuite.
+- 🔑 **Accès n'est pas possession.** Rien sur le disque ne dit si le jeu a été acheté ou vient
+  de l'abonnement : `installed` sans `owned`, il quitte la bibliothèque à la désinstallation,
+  et la Boutique ne le compte pas comme possédé (`usePossession`), le bandeau Game Pass en parle.
+- Propre à Windows (`#[cfg(windows)]` pour le registre et le process) : sans objet ailleurs,
+  le relevé y est vide.
+
 ## Jeux détectés hors launcher — `platforms/detected.rs`
 
-Un jeu qui ne vient d'aucun launcher scanné (Genshin, Dofus, un jeu Game Pass, un `.exe`
-posé sur le disque) n'existait pas pour Torii : ni « Récemment joué », ni présence chez
+Un jeu qui ne vient d'aucun launcher scanné (Genshin, Dofus, un `.exe` posé sur le
+disque) n'existait pas pour Torii : ni « Récemment joué », ni présence chez
 les amis. Le surveillant l'adopte désormais tout seul.
 
 - **Classifieur = Windows lui-même.** `HKCU\System\GameConfigStore\Children` est la liste
   de la Game Bar (une entrée par jeu lancé au moins une fois : `MatchedExeFullPath`,
   `WorkingDirectory`, `LastAccessed`). Relevé réel : 278 entrées, **zéro** navigateur /
-  Discord / IDE. S'y ajoute la règle de chemin `C:\XboxGames\` (Game Pass). Index en
+  Discord / IDE. Un exécutable rangé dans un jeu du Store (un dossier parent porte un
+  `MicrosoftGame.config`) est écarté : il appartient à la plateforme `xbox` (section
+  suivante), sinon le même jeu apparaîtrait deux fois. Index en
   mémoire, relu au plus toutes les 30 s — l'entrée d'un jeu **naît à son premier
   lancement**, donc un index périmé doit être rafraîchi avant de conclure « pas un jeu ».
 - **Garde-fous** (`plausible`) : dossiers système, clients de launcher (steam.exe,

@@ -9,7 +9,7 @@ const props = defineProps<{ platform: PlatformId }>();
  * (png/svg/webp). Chargés à la compilation par Vite ; si un fichier existe pour
  * la plateforme, on affiche le vrai logo, sinon on retombe sur l'icône SVG dessinée.
  * Pour ajouter/remplacer un logo : glisser le fichier nommé d'après l'identifiant
- * de plateforme (steam/epic/gog/riot/ubisoft/ea/battlenet/manual).
+ * de plateforme (steam/epic/gog/riot/ubisoft/ea/battlenet/xbox/manual).
  */
 const assets = import.meta.glob("../assets/launchers/*.{png,svg,webp,jpg,jpeg}", {
   eager: true,
@@ -41,6 +41,9 @@ const ICONS: Record<PlatformId, string> = {
   // Nouveau logo Battle.net : orbe bleue + volute blanche.
   battlenet:
     '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.6" fill="var(--battlenet)"/><path d="M8.3 15.4c-1-2.9.5-6 3.5-6.6 1.9-.4 3.3.7 3.3 2.1 0 1.5-1.2 2.2-3 2.2M15.7 8.6c1 2.9-.5 6-3.5 6.6-1.9.4-3.3-.7-3.3-2.1 0-1.5 1.2-2.2 3-2.2" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  // Microsoft Store / Game Pass : sphère verte barrée d'un X (lisible en petit).
+  xbox:
+    '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.6" fill="var(--xbox)"/><path d="M7.6 7.4c2.2 1.4 3.6 3.1 4.4 4.6.8-1.5 2.2-3.2 4.4-4.6M7.2 17.2c1.2-2.4 2.8-4.1 4.8-5.2 2 1.1 3.6 2.8 4.8 5.2" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
   // 🔑 « Hors launcher » : un dossier, la même icône pour les deux plateformes qui
   // composent la catégorie. Le radar de `detected` disait « Torii l'a trouvé tout seul »
   // — une information sur la MÉCANIQUE de Torii, pas sur le jeu. Deux icônes et deux

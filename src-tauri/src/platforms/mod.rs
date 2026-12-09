@@ -12,6 +12,7 @@ pub mod steam;
 pub mod suggestions;
 pub mod ubisoft;
 pub mod wishlist;
+pub mod xbox;
 
 use crate::models::GameDto;
 use std::collections::HashMap;
@@ -37,7 +38,7 @@ pub(crate) fn sous(path: &str, root: &str) -> bool {
 }
 
 /// Les jeux **installés**, relevés à l'instant sur le disque : manifestes Steam et Epic,
-/// registre GOG, Riot, Ubisoft.
+/// registre GOG, Riot, Ubisoft, paquets du Microsoft Store et du Game Pass.
 ///
 /// 🔑 Isolée de [`scan_all`] parce qu'elle ne coûte **aucun appel réseau** — que du
 /// système de fichiers et du registre. C'est ce qui permet de la rejouer seule, au moment
@@ -52,6 +53,7 @@ pub fn scan_installed() -> Vec<GameDto> {
         .chain(gog::scan())
         .chain(riot::scan())
         .chain(ubisoft::scan())
+        .chain(xbox::scan())
         .collect()
 }
 
@@ -276,6 +278,9 @@ pub fn launch(platform: &str, target: &str, args: Option<&str>) -> Result<(), St
                 .map(|_| ())
                 .map_err(|e| if crate::locale::en() { format!("Couldn't launch the Riot game: {e}") } else { format!("Impossible de lancer le jeu Riot : {e}") })
         }
+        // Microsoft Store / Game Pass : comme le menu Démarrer. Lancer l'exécutable du
+        // paquet directement échoue souvent (le jeu attend l'identité de son paquet).
+        "xbox" => open_uri(&xbox::adresse_de_lancement(target)),
         // GOG installé et jeux manuels : on lance directement l'exécutable.
         _ => launch_executable(target, args.map(str::trim).filter(|a| !a.is_empty())),
     }
@@ -359,6 +364,9 @@ pub fn uninstall(platform: &str, target: &str, install_dir: Option<&str>) -> Res
         // ⚠️ Comme pour le lancement, le deeplink ouvre bien la page quand le client est fermé ;
         // si le client tourne déjà, Windows lance un 2e process que l'instance en cours ignore.
         "battlenet" => open_uri(&format!("battlenet://{target}/")),
+        // Microsoft Store / Game Pass : la page du jeu dans l'appli Xbox, qui propose
+        // « Désinstaller » (repli : les applications installées de Windows).
+        "xbox" => open_uri(&xbox::adresse_de_gestion(target)),
         // Riot : pas de mécanisme de désinstallation par jeu — on ouvre le dossier
         // d'installation pour laisser l'utilisateur passer par l'outil du launcher.
         _ => match install_dir {

@@ -1,5 +1,6 @@
 import { computed } from "vue";
 import { useLibrary } from "./useLibrary";
+import type { Game } from "../types";
 
 /** Le jeu est dans la bibliothèque : acheté (`possede`) ou prêté par la famille Steam. */
 export type Possession = "possede" | "famille" | null;
@@ -28,7 +29,17 @@ export function normaliserTitre(titre: string): string {
  * ⚠️ « Partage familial » n'est pas une possession (cf. ARCHITECTURE.md, « accès n'est
  * pas possession ») : le jeu est jouable, mais il disparaît si le proche quitte la
  * famille. La carte le dit, plutôt que d'affirmer « dans ta bibliothèque ».
+ *
+ * ⚠️ Même règle pour un jeu qu'on n'a QUE par le Microsoft Store (`xbox`) : rien sur le
+ * disque ne dit s'il a été acheté ou s'il vient du Game Pass. Il ne compte donc pas comme
+ * possédé ; c'est le bandeau Game Pass de la Boutique qui en parle.
  */
+/** Le jeu ne vient que du Microsoft Store / Game Pass : accès, pas possession. */
+function seulementStore(g: Game): boolean {
+  const plateformes = g.sources?.length ? g.sources.map((s) => s.platform) : [g.platform];
+  return plateformes.every((p) => p === "xbox");
+}
+
 export function usePossession() {
   const { games } = useLibrary();
 
@@ -46,6 +57,7 @@ export function usePossession() {
       if (carte.get(cle)?.etat !== "possede") carte.set(cle, t);
     };
     for (const g of games.value) {
+      if (seulementStore(g)) continue;
       const t: Trouve = { etat: g.familyShared ? "famille" : "possede", id: g.id };
       const ids = [g.id, ...(g.sources ?? []).map((s) => s.id ?? "")];
       for (const id of ids) {

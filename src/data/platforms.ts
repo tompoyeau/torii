@@ -9,6 +9,7 @@ export const PLATFORMS: Record<PlatformId, Platform> = {
   ubisoft: { id: "ubisoft", name: "Ubisoft Connect", color: "var(--ubisoft)" },
   ea: { id: "ea", name: "EA", color: "var(--ea)" },
   battlenet: { id: "battlenet", name: "Battle.net", color: "var(--battlenet)" },
+  xbox: { id: "xbox", name: "Xbox", color: "var(--xbox)" },
   // 🔑 `manual` et `detected` portent le MÊME nom et la même couleur : ce sont deux
   // façons d'arriver au même endroit — un jeu qu'aucun launcher ne fournit. L'un a été
   // ajouté à la main, l'autre repéré tout seul, mais côté bibliothèque c'est une seule
