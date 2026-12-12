@@ -21,9 +21,9 @@
 //!
 //! # Accès n'est pas possession
 //!
-//! Rien sur le disque ne dit si le jeu a été acheté ou s'il vient de l'abonnement : ces jeux
-//! sont donc `installed` sans être `owned`, et ils quittent la bibliothèque quand on les
-//! désinstalle (comme Riot ou Ubisoft hors connexion).
+//! Rien ne dit si le jeu a été acheté ou s'il vient de l'abonnement : ces jeux sont donc
+//! `installed` sans être `owned`. Désinstallés, ils quittent la bibliothèque, sauf si un
+//! compte Xbox est connecté (cf. `accounts::xbox`) : ils y restent alors « non installés ».
 
 use crate::models::GameDto;
 use std::collections::HashMap;
@@ -32,6 +32,26 @@ use std::sync::Mutex;
 
 /// Préfixe des identifiants de jeu : `xbox:<famille du paquet>`.
 const PREFIXE: &str = "xbox:";
+
+/// Identifiant d'un jeu d'après la famille de son paquet. En minuscules : le compte Xbox et
+/// Windows ne l'écrivent pas forcément avec la même casse, et c'est cet id qui réunit le jeu
+/// du compte et le jeu installé.
+pub(crate) fn id(famille: &str) -> String {
+    format!("{PREFIXE}{}", famille.to_lowercase())
+}
+
+/// Retire ce qui ne fait pas partie du nom : marques, et précisions de plateforme que seul le
+/// Store ajoute (« Fallout 4 (PC) ») et qui empêcheraient de reconnaître le jeu ailleurs.
+pub(crate) fn titre_propre(brut: &str) -> String {
+    let sans_marques: String = brut.chars().filter(|c| !matches!(c, '™' | '®' | '©')).collect();
+    let titre = sans_marques.trim();
+    for fin in [" (Windows Version)", " (Windows)", " - Windows 11", " - Windows 10", " - Windows", " (PC)", " - PC", " PC"] {
+        if let Some(reste) = titre.strip_suffix(fin) {
+            return reste.trim_end().to_string();
+        }
+    }
+    titre.to_string()
+}
 
 /// Le fichier qui fait d'un paquet du Store un jeu.
 const CONFIG: &str = "MicrosoftGame.config";
@@ -229,6 +249,51 @@ fn utf16(octets: &[u8], lire: fn([u8; 2]) -> u16) -> String {
     String::from_utf16_lossy(&mots)
 }
 
+#[cfg(windows)]
+fn depot_de_paquets() -> Option<winreg::RegKey> {
+    winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages")
+        .ok()
+}
+
+/// Marque « installés » les jeux du compte dont le paquet est d'un **ancien format**, sans
+/// `MicrosoftGame.config` : rien ne les distingue d'une application ordinaire, mais le compte,
+/// lui, sait que ce sont des jeux. Les paquets au format actuel sont laissés à [`scan`].
+#[cfg(windows)]
+pub(crate) fn completer_anciens_paquets(jeux: &mut [GameDto]) {
+    if jeux.is_empty() {
+        return;
+    }
+    let Some(depot) = depot_de_paquets() else { return };
+    let par_id: HashMap<String, usize> = jeux.iter().enumerate().map(|(i, j)| (j.id.clone(), i)).collect();
+    for nom_complet in depot.enum_keys().flatten() {
+        let Some(famille) = famille(&nom_complet) else { continue };
+        let Some(&i) = par_id.get(&id(&famille)) else { continue };
+        let Ok(cle) = depot.open_subkey(&nom_complet) else { continue };
+        let racine = PathBuf::from(cle.get_value::<String, _>("PackageRootFolder").unwrap_or_default());
+        if racine.join(CONFIG).is_file() {
+            continue;
+        }
+        // Sans manifeste lisible, rien à lancer : Windows garde parfois la trace d'un paquet parti.
+        let Ok(manifeste) = std::fs::read(racine.join("AppxManifest.xml")) else { continue };
+        let Some(application) = application_du_manifeste(&texte(&manifeste)) else { continue };
+        let dossier = dossier_reel(&racine);
+        let jeu = &mut jeux[i];
+        jeu.installed = true;
+        jeu.size_gb = GameDto::bytes_to_gb(super::taille_dossier(&dossier));
+        jeu.install_dir = Some(dossier.to_string_lossy().to_string());
+        jeu.launch_target = cible(&famille, Some(&application));
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn completer_anciens_paquets(_jeux: &mut [GameDto]) {}
+
+/// L'identifiant de la première application d'un `AppxManifest.xml`.
+fn application_du_manifeste(xml: &str) -> Option<String> {
+    balises(xml, "Application").first().and_then(|b| attribut(b, "Id")).filter(|id| !id.is_empty())
+}
+
 /// Les paquets de jeu enregistrés pour l'utilisateur courant, par nom complet.
 ///
 /// Lus dans le dépôt de paquets de Windows (`HKCU\…\AppModel\Repository\Packages`) : une
@@ -236,12 +301,7 @@ fn utf16(octets: &[u8], lire: fn([u8; 2]) -> u16) -> String {
 /// d'administrateur, aucun appel réseau.
 #[cfg(windows)]
 fn paquets_de_jeu() -> Vec<(String, PaquetDeJeu)> {
-    use winreg::enums::HKEY_CURRENT_USER;
-    use winreg::RegKey;
-
-    let Ok(depot) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(
-        r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages",
-    ) else {
+    let Some(depot) = depot_de_paquets() else {
         return Vec::new();
     };
     let Ok(mut connus) = CONNUS.lock() else {
@@ -306,6 +366,11 @@ fn jeux_installes() -> Vec<JeuInstalle> {
     par_famille.into_values().collect()
 }
 
+/// Les jeux installés et leur identifiant de produit : (id du jeu, `StoreId`).
+pub(crate) fn produits_installes() -> Vec<(String, String)> {
+    jeux_installes().into_iter().filter_map(|j| Some((id(&j.famille), j.config.store_id?))).collect()
+}
+
 /// Nom présentable tiré du nom de paquet, en dernier recours (`Publisher.MonJeu` → « MonJeu »).
 fn nom_de_paquet(famille: &str) -> String {
     let nom = famille.split('_').next().unwrap_or(famille);
@@ -325,8 +390,8 @@ pub fn scan() -> Vec<GameDto> {
                 .or(jeu.nom_affiche.clone())
                 .unwrap_or_else(|| nom_de_paquet(&jeu.famille));
             GameDto {
-                id: format!("{PREFIXE}{}", jeu.famille),
-                title: titre,
+                id: id(&jeu.famille),
+                title: titre_propre(&titre),
                 platform: "xbox".into(),
                 installed: true,
                 size_gb: GameDto::bytes_to_gb(super::taille_dossier(&dossier)),
@@ -347,6 +412,17 @@ fn cible(famille: &str, app_id: Option<&str>) -> String {
 /// La famille de paquet d'une cible de lancement (`Famille!Id` → `Famille`).
 pub(crate) fn famille_de_cible(cible: &str) -> &str {
     cible.split('!').next().unwrap_or(cible)
+}
+
+/// Adresse de la page d'un jeu **non installé**, d'où on l'installe. La cible est son
+/// identifiant de produit (page de l'appli Xbox) ou, à défaut, la famille de son paquet
+/// (avec un `_`), que seul le Microsoft Store comprend.
+pub fn adresse_de_page(cible: &str) -> String {
+    if cible.contains('_') {
+        format!("ms-windows-store://pdp/?PFN={cible}")
+    } else {
+        format!("msxbox://game/?productId={cible}")
+    }
 }
 
 /// Adresse qui lance le jeu comme le menu Démarrer.
@@ -412,6 +488,41 @@ mod tests {
         let xml = r#"<ShellVisuals XDefaultDisplayName="faux" DefaultDisplayName="Tom Clancy&apos;s &amp; co" />"#;
         assert_eq!(lire_config(xml).titre.as_deref(), Some("Tom Clancy's & co"));
         assert_eq!(attribut(r#" TitleId="1" Id="2""#, "Id").as_deref(), Some("2"));
+    }
+
+    #[test]
+    fn application_du_manifeste_trouve_le_bon_attribut() {
+        let xml = r#"<Package><Applications>
+            <Application VersionId="faux" Id="Minecraft" Executable="a.exe"><x/></Application>
+        </Applications></Package>"#;
+        assert_eq!(application_du_manifeste(xml).as_deref(), Some("Minecraft"));
+        assert_eq!(application_du_manifeste("<Package><Applications></Applications></Package>"), None);
+    }
+
+    #[test]
+    fn titres_sans_les_precisions_du_store() {
+        assert_eq!(titre_propre("Fallout 4 (PC)"), "Fallout 4");
+        assert_eq!(titre_propre("Wolfenstein: Youngblood - PC"), "Wolfenstein: Youngblood");
+        assert_eq!(titre_propre("Revenge of the Savage Planet PC"), "Revenge of the Savage Planet");
+        assert_eq!(titre_propre("Golf With Your Friends (Windows Version)"), "Golf With Your Friends");
+        assert_eq!(titre_propre("A Game About Digging A Hole™"), "A Game About Digging A Hole");
+        assert_eq!(titre_propre("Generation Zero®"), "Generation Zero");
+        assert_eq!(titre_propre("A Plague Tale: Innocence - Windows 10"), "A Plague Tale: Innocence");
+        assert_eq!(titre_propre("SnowRunner - Windows"), "SnowRunner");
+        // Un titre qui contient ces lettres ailleurs qu'à la fin ne bouge pas.
+        assert_eq!(titre_propre("PC Building Simulator"), "PC Building Simulator");
+    }
+
+    /// Le compte et Windows doivent tomber sur le même id, sinon le jeu apparaît deux fois.
+    #[test]
+    fn meme_id_quelle_que_soit_la_casse() {
+        assert_eq!(id("Editeur.Jeu_abc"), id("editeur.JEU_abc"));
+    }
+
+    #[test]
+    fn page_d_un_jeu_pas_installe() {
+        assert_eq!(adresse_de_page("9PJ6FV3130QZ"), "msxbox://game/?productId=9PJ6FV3130QZ");
+        assert_eq!(adresse_de_page("Editeur.Jeu_abc"), "ms-windows-store://pdp/?PFN=Editeur.Jeu_abc");
     }
 
     #[test]

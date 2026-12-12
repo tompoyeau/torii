@@ -4,6 +4,7 @@ import { useLibrary } from "../composables/useLibrary";
 import { useFichePossede } from "../composables/useFichePossede";
 import { useFriendsCommon } from "../composables/useFriendsCommon";
 import { usePossession } from "../composables/usePossession";
+import { useGamePassXbox } from "../composables/useGamePassXbox";
 import { useStore } from "../composables/useStore";
 import { useUi } from "../composables/useUi";
 import { useModaleDeNavigation, useNavigation } from "../composables/useNavigation";
@@ -29,13 +30,14 @@ import { etiquetteIntl, langueCourante, t } from "../i18n";
 import { useImageCascade } from "../lib/images";
 import { MODE_WEB } from "../lib/mode";
 
-const { games, byId, ensureEnriched, refreshInfo, enrichingId, setFavorite, markPlayed, launchOrInstall, removeManual, marquerDesinstalle, localiser } = useLibrary();
+const { games, byId, ensureEnriched, refreshInfo, enrichingId, setFavorite, setXboxPurchased, markPlayed, launchOrInstall, removeManual, marquerDesinstalle, localiser } = useLibrary();
 const { charger: chargerFiche, entree: entreeFiche } = useFichePossede();
 const { friends, ensureLoaded, ownersOf } = useFriendsCommon();
 const { openForTitle } = useStore();
 const { connected: toriiConnected, isMuted, setMuted } = useTorii();
 const { selectedGameId, closeGame, showStore, openEditGame, openGame, setFilter, clearCategories, toggleCategorie } = useUi();
 const { idBibliotheque } = usePossession();
+const { auGamePass } = useGamePassXbox();
 
 /**
  * Ouvre le comparatif de prix de ce jeu **par-dessus** sa fiche, sans quitter la
@@ -179,6 +181,17 @@ function playFrom(s: GameSource) {
 }
 
 /** Épingle/retire le jeu affiché des favoris. */
+/** Ce qu'on sait d'un jeu Xbox qui n'est pas dit acheté ; vide pour tous les autres. */
+const accesXbox = computed(() => {
+  const g = game.value;
+  if (!g?.xboxAccess) return "";
+  if (auGamePass(g)) return t("bibliotheque.xbox.auGamePass");
+  return g.lastPlayedAt ? t("bibliotheque.xbox.dejaJoue") : t("bibliotheque.xbox.parXbox");
+});
+function marquerAchatXbox(achete: boolean) {
+  if (game.value) void setXboxPurchased(game.value.id, achete);
+}
+
 function toggleFavorite() {
   if (game.value) setFavorite(game.value.id, !game.value.favorite);
 }
@@ -643,6 +656,15 @@ function retour() {
                 @click.stop="toutesLesCategories = !toutesLesCategories"
               >{{ toutesLesCategories ? t("fiche.categories.moins") : t("fiche.categories.plus", { n: categories.length - CATEGORIES_VISIBLES }) }}</button>
             </div>
+            <!-- Ce qu'on sait d'un jeu Xbox. Acheté, c'est l'interrupteur plus bas qui le dit ; sur le
+                 web, où il n'existe pas, cette étiquette. -->
+            <div v-if="accesXbox || (MODE_WEB && game.xboxPurchased)" class="acces-xbox">
+              <span v-if="accesXbox" class="etat" :class="{ catalogue: auGamePass(game) }">{{ accesXbox }}</span>
+              <span v-else class="etat achat">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                {{ t("bibliotheque.xbox.achete") }}
+              </span>
+            </div>
           </div>
           <div class="detail-actions">
             <!-- Sur le web, rien à lancer ni à installer : l'action de la fiche, c'est de voir les prix. -->
@@ -786,6 +808,20 @@ function retour() {
 
       <div class="detail-body">
         <div class="detail-main">
+          <!-- Microsoft ne dit pas si un jeu Xbox a été acheté : ça se règle ici, bien en vue. -->
+          <button
+            v-if="!MODE_WEB && (game.xboxAccess || game.xboxPurchased)"
+            class="achat-xbox"
+            :class="{ on: game.xboxPurchased }"
+            role="switch"
+            :aria-checked="!!game.xboxPurchased"
+            :title="t('bibliotheque.xbox.acheteAide')"
+            @click="marquerAchatXbox(!game.xboxPurchased)"
+          >
+            <PlatformIcon platform="xbox" />
+            {{ t("bibliotheque.xbox.achete") }}
+            <span class="switch petit" :class="{ on: game.xboxPurchased }"><span class="knob" /></span>
+          </button>
           <div v-if="enChargement" class="detail-chargement" role="status">
             <span class="spin" aria-hidden="true" />{{ t("fiche.chargementDetails") }}
           </div>
@@ -972,6 +1008,15 @@ function retour() {
 .detail-header.avec-bandeau .detail-title-wrap { grid-column: 1 / -1; }
 .detail-header.avec-bandeau .detail-actions { grid-row: 2; align-self: center; padding-bottom: 0; }
 
+/* Posée sur l'image du jeu, comme le bandeau : toujours clair sur sombre. */
+.acces-xbox { display: flex; margin-top: 12px; }
+.acces-xbox .etat {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 9px; font-size: 12.5px;
+  font-weight: 600; white-space: nowrap; color: #fff; background: rgba(12, 8, 18, 0.72); border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.acces-xbox .etat.catalogue { background: var(--game-pass); border-color: transparent; }
+.acces-xbox .etat.achat svg { width: 14px; height: 14px; color: #56d6a6; }
+
 /* Bandeau et notes : toujours clair sur sombre, ils sont posés sur l'image du jeu. */
 /* Aussi large que ses cases : deux cases étirées sur tout l'écran flottaient dans le vide. */
 .detail-strip {
@@ -1104,6 +1149,15 @@ function retour() {
   font-weight: 700; margin: 0 0 16px;
 }
 .detail-main { min-width: 0; }
+/* Remonté dans la marge du haut : il suit les notes de la bannière, avant les sections. */
+.achat-xbox {
+  display: inline-flex; align-items: center; gap: 10px; margin: -18px 0 26px; padding: 8px 12px; border-radius: 11px;
+  font: inherit; font-size: 13.5px; font-weight: 600; color: var(--text-dim); cursor: pointer;
+  background: var(--surface); border: 1px solid var(--border-strong); transition: color 0.15s, border-color 0.15s;
+}
+.achat-xbox:hover, .achat-xbox.on { color: var(--text); }
+.achat-xbox:hover { border-color: var(--text-faint); }
+.achat-xbox :deep(.platform-icon) { width: 16px; height: 16px; }
 .titre-ligne { display: flex; align-items: baseline; gap: 10px; margin-bottom: 16px; }
 .titre-ligne h4 { margin: 0; }
 .etiquette { font-size: 11.5px; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); color: var(--text-dim); }

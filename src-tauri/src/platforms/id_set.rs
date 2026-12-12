@@ -15,6 +15,9 @@ pub struct IdSet(&'static str);
 pub const HIDDEN: IdSet = IdSet("hidden.json");
 /// Jeux épinglés par l'utilisateur (filtre « Favoris »).
 pub const FAVORITES: IdSet = IdSet("favorites.json");
+/// Jeux Xbox que l'utilisateur dit avoir achetés : Microsoft ne permet pas de le savoir
+/// (cf. `accounts::xbox`), et sans cette marque un jeu Xbox n'est jamais compté comme possédé.
+pub const XBOX_PURCHASED: IdSet = IdSet("xbox_purchased.json");
 /// Jeux à ne JAMAIS diffuser aux amis. Indispensable : une application permanente
 /// (Wallpaper Engine et consorts) annoncerait sinon une partie 24 h sur 24, et
 /// certains jeux ne regardent personne.

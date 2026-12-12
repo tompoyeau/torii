@@ -1,5 +1,6 @@
 import { t } from "../i18n";
 import { computed, ref } from "vue";
+import { estAMoi } from "../data/games";
 import { friendsCommon, getSettings } from "../lib/tauri";
 import { avatarFictif } from "../lib/covers";
 import { useFriendLibrary } from "./useFriendLibrary";
@@ -103,6 +104,8 @@ export function useFriendsCommon() {
    * lignes qu'on ne savait pas lire : impossible de deviner, en les regardant, qui possède
    * vraiment quoi ni s'il y avait assez de licences pour jouer ensemble.
    *
+   * Même chose d'un jeu qu'on n'a que par Xbox sans l'avoir dit acheté (`estAMoi`).
+   *
    * ⚠️ Le croisement Steam (`friends_games`) est déjà propre des deux côtés : il passe par
    * `GetOwnedGames`, qui ne rend que le possédé. Seule cette source-ci pouvait faire
    * entrer du familial.
@@ -110,7 +113,7 @@ export function useFriendsCommon() {
   const myByKey = computed(() => {
     const m = new Map<string, Game>();
     for (const g of myGames.value) {
-      if (g.hidden || g.familyShared) continue;
+      if (g.hidden || !estAMoi(g)) continue;
       const k = keyOfTitle(g.title);
       if (!m.has(k)) m.set(k, g);
     }

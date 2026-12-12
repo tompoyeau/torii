@@ -12,7 +12,7 @@ import { t } from "../i18n";
 const { ctx, closeContext } = useContextMenu();
 // Le bouton retour de la souris referme le menu avant de toucher à l'historique.
 useModaleDeNavigation({ ouverte: () => ctx.open, fermer: closeContext });
-const { setFavorite, setHidden, removeManual, marquerDesinstalle, launchOrInstall } = useLibrary();
+const { setFavorite, setHidden, setXboxPurchased, removeManual, marquerDesinstalle, launchOrInstall } = useLibrary();
 const { openGame, openEditGame } = useUi();
 const { connected: toriiConnected, isMuted, setMuted } = useTorii();
 
@@ -55,6 +55,11 @@ function onPlay() {
 }
 function onFavorite() {
   if (game.value) setFavorite(game.value.id, !game.value.favorite);
+  closeContext();
+}
+/** Jeu Xbox : le dire acheté, ou plus (Torii ne peut pas le savoir). */
+function onXboxPurchased() {
+  if (game.value) void setXboxPurchased(game.value.id, !game.value.xboxPurchased);
   closeContext();
 }
 function onHide() {
@@ -153,6 +158,11 @@ onBeforeUnmount(() => {
       <button class="ctx-item" @click="onFavorite">
         <svg viewBox="0 0 24 24" :fill="game.favorite ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2"><path d="M12 4.5l2.3 4.7 5.2.8-3.8 3.7.9 5.1L12 16.9l-4.6 2.4.9-5.1L4.5 10l5.2-.8z" /></svg>
         <span>{{ game.favorite ? t("bibliotheque.carte.retirerFavoris") : t("bibliotheque.carte.ajouterFavoris") }}</span>
+      </button>
+      <button v-if="game.xboxAccess || game.xboxPurchased" class="ctx-item" @click="onXboxPurchased">
+        <svg v-if="game.xboxPurchased" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+        <span>{{ game.xboxPurchased ? t("bibliotheque.xbox.retirerAchete") : t("bibliotheque.xbox.marquerAchete") }}</span>
       </button>
       <button class="ctx-item" @click="onHide">
         <svg v-if="game.hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></svg>

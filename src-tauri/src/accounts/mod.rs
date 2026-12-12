@@ -5,6 +5,7 @@ pub mod friends_games;
 pub mod gog;
 pub mod secrets;
 pub mod steam;
+pub mod xbox;
 
 use crate::models::GameDto;
 use std::collections::HashSet;
@@ -238,17 +239,25 @@ pub fn owned_online(config_dir: &Path) -> Vec<GameDto> {
         games.extend(epic::owned_games(config_dir, rt));
     }
 
+    // Xbox : met seulement l'instantané à jour, relu aussitôt par `owned_local`.
+    if let Some(rt) = creds.xbox_refresh_token.as_deref() {
+        xbox::rafraichir(config_dir, rt);
+    }
+
     games
 }
 
-/// Possédés relus sur cette machine, sans réseau : les instantanés EA et Battle.net
-/// pris à la connexion, dont le statut « installé » est relevé à l'instant.
+/// Possédés relus sur cette machine, sans réseau : les instantanés EA, Battle.net
+/// et Xbox, dont le statut « installé » est relevé à l'instant.
 pub fn owned_local(config_dir: &Path) -> Vec<GameDto> {
     // EA : snapshot de la bibliothèque pris à la connexion (API Juno) et mis en cache.
     let mut games = ea::load_library(config_dir);
 
     // Battle.net : snapshot pris à la connexion (API games-and-subs) et mis en cache.
     games.extend(battlenet::load_library(config_dir));
+
+    // Xbox : jeux déjà lancés sur le compte, instantané tenu à jour par `owned_online`.
+    games.extend(xbox::load_library(config_dir));
 
     games
 }

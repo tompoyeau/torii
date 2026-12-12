@@ -1,5 +1,5 @@
 import { computed, ref } from "vue";
-import { fetchCachedGames, fetchGames, fromDto, mergeDuplicates } from "../data/games";
+import { estAMoi, fetchCachedGames, fetchGames, fromDto, mergeDuplicates } from "../data/games";
 import { estHorsLauncher } from "../data/platforms";
 import { relativeTime } from "../lib/covers";
 import {
@@ -19,6 +19,7 @@ import {
   updateManualGame,
   setGameFavorite,
   setGameHidden,
+  setXboxGamePurchased,
   startGameWatch,
   type ManualInput,
 } from "../lib/tauri";
@@ -360,7 +361,7 @@ export function useLibrary() {
     if (game.hidden) return false;
     switch (filter) {
       case "all": return true;
-      case "mine": return !game.familyShared;
+      case "mine": return estAMoi(game);
       case "family": return !!game.familyShared;
       case "recent": return game.recent;
       case "favorite": return game.favorite;
@@ -380,6 +381,17 @@ export function useLibrary() {
     const idx = games.value.findIndex((g) => g.id === id);
     if (idx !== -1) games.value[idx] = { ...games.value[idx], hidden };
     await setGameHidden(id, hidden);
+  }
+
+  /** Dit un jeu Xbox acheté, ou plus : il entre dans « Mes jeux », ou en sort. */
+  async function setXboxPurchased(id: string, achete: boolean) {
+    const idx = games.value.findIndex((g) => g.id === id);
+    if (idx === -1) return;
+    const g = games.value[idx];
+    const idCopie = g.sources?.find((s) => s.platform === "xbox")?.id ?? g.id;
+    // Tout de suite à l'écran ; la bibliothèque recomposée suit et fait foi (`library-updated`).
+    games.value[idx] = { ...g, xboxPurchased: achete, xboxAccess: !achete, familyShared: achete ? false : g.familyShared };
+    await setXboxGamePurchased(idCopie, achete);
   }
 
   /** Épingle ou retire un jeu des favoris ; met à jour le store et persiste côté Rust. */
@@ -650,6 +662,7 @@ export function useLibrary() {
     refreshInfo,
     setHidden,
     setFavorite,
+    setXboxPurchased,
     addManual,
     addManualMany,
     updateManual,

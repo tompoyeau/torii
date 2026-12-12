@@ -208,6 +208,12 @@ pub fn hors_launcher_recus(app: &AppHandle) {
     hors_launcher_recompose(app, true);
 }
 
+/// Un jeu Xbox vient d'être dit acheté, ou plus : sa possession change pour l'interface comme
+/// pour la bibliothèque que voient les amis.
+pub fn achat_xbox_modifie(app: &AppHandle) {
+    hors_launcher_recompose(app, true);
+}
+
 fn hors_launcher_recompose(app: &AppHandle, vers_l_interface: bool) {
     match RELEVE.try_lock() {
         Ok(_verrou) => recomposer(app, vers_l_interface),

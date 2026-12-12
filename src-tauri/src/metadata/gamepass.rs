@@ -205,6 +205,12 @@ struct Cache {
     titres: HashMap<String, (u64, Vec<String>)>,
 }
 
+impl Cache {
+    fn listes_fraiches(&self, t: u64) -> bool {
+        t.saturating_sub(self.listes_at) < DUREE_SECS && self.listes.len() == LISTES.len()
+    }
+}
+
 static VERROU: Mutex<()> = Mutex::new(());
 
 /// ⚠️ « cache » dans le nom : « Vider le cache » (Paramètres) supprime les `*cache*.json`.
@@ -229,6 +235,39 @@ fn maintenant() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+fn telecharger_listes(region: &str) -> Option<HashMap<String, Vec<String>>> {
+    let mut lues = HashMap::new();
+    for (formule, sigl) in LISTES {
+        let r = get(&format!("https://catalog.gamepass.com/sigls/v2?id={sigl}&language=en-us&market={region}"))?;
+        lues.insert(formule.to_string(), lire_liste(&r));
+    }
+    Some(lues)
+}
+
+/// Les identifiants de produit du catalogue PC, pour les jeux Xbox de la bibliothèque : eux ont
+/// déjà leur identifiant, pas besoin de passer par le titre. `None` si Microsoft n'a pas répondu
+/// (ou rend une liste vide, ce qui n'est jamais vrai).
+pub fn catalogue_pc(dir: &Path) -> Option<HashSet<String>> {
+    let region = crate::locale::region();
+    let t = maintenant();
+    let cache = {
+        let _verrou = VERROU.lock().unwrap_or_else(|e| e.into_inner());
+        lire(dir, &region)
+    };
+    let listes = if cache.listes_fraiches(t) {
+        cache.listes
+    } else {
+        let lues = telecharger_listes(&region)?;
+        let _verrou = VERROU.lock().unwrap_or_else(|e| e.into_inner());
+        let mut cache = lire(dir, &region);
+        cache.listes_at = t;
+        cache.listes = lues.clone();
+        ecrire(dir, &region, &cache);
+        lues
+    };
+    listes.get("pc").filter(|l| !l.is_empty()).map(|l| l.iter().cloned().collect())
+}
+
 /// Les formules du Game Pass qui comprennent ce jeu ; vide si Microsoft ne le trouve pas,
 /// `None` s'il n'a pas répondu (la fiche garde alors « Inclus dans le Game Pass »).
 pub fn formules(titre: &str, dir: &Path) -> Option<Vec<String>> {
@@ -250,17 +289,8 @@ pub fn formules(titre: &str, dir: &Path) -> Option<Vec<String>> {
         }
     }
 
-    let listes_fraiches = t.saturating_sub(cache.listes_at) < DUREE_SECS && cache.listes.len() == LISTES.len();
-    let listes_lues: HashMap<String, Vec<String>> = if listes_fraiches {
-        cache.listes.clone()
-    } else {
-        let mut lues = HashMap::new();
-        for (formule, sigl) in LISTES {
-            let r = get(&format!("https://catalog.gamepass.com/sigls/v2?id={sigl}&language=en-us&market={region}"))?;
-            lues.insert(formule.to_string(), lire_liste(&r));
-        }
-        lues
-    };
+    let listes_fraiches = cache.listes_fraiches(t);
+    let listes_lues = if listes_fraiches { cache.listes.clone() } else { telecharger_listes(&region)? };
 
     let url = format!(
         "https://displaycatalog.mp.microsoft.com/v7.0/productFamilies/autosuggest?market={region}&languages=en-us&productFamilyNames=Games&query={}",

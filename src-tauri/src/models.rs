@@ -72,6 +72,12 @@ pub struct GameDto {
 }
 
 impl GameDto {
+    /// Un jeu Xbox auquel on a accès sans que rien ne dise qu'il a été acheté (Game Pass,
+    /// jeu gratuit, achat non signalé) : il est dans la bibliothèque, mais pas à soi.
+    pub fn acces_xbox(&self) -> bool {
+        self.platform == "xbox" && !self.owned
+    }
+
     pub fn bytes_to_gb(bytes: u64) -> f64 {
         (bytes as f64 / 1024.0_f64.powi(3) * 10.0).round() / 10.0
     }

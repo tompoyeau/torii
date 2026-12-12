@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useFiltresBibliotheque } from "../composables/useFiltresBibliotheque";
 import { useUi } from "../composables/useUi";
+import { platformName } from "../data/platforms";
 import { getSettings } from "../lib/tauri";
 import { MODE_WEB } from "../lib/mode";
 import type { Game, LibraryFilter, PlatformId, Settings, SortKey } from "../types";
@@ -15,7 +16,8 @@ import { t } from "../i18n";
  * commande segmentée, puis la plateforme, les catégories et le tri en menus déroulants.
  *
  * 🔑 UN SEUL FILTRE À LA FOIS (`useUi().filter`) : choisir une plateforme remplace la vue,
- * et aucun segment n'est alors allumé ; « Toutes les plateformes » ramène à « Tous ».
+ * et aucun segment n'est alors allumé (sauf Xbox, qui est aussi une vue) ; « Toutes les
+ * plateformes » ramène à « Tous ».
  */
 const props = defineProps<{
   /** Le nombre de jeux affichés, une fois la recherche et les catégories appliquées. */
@@ -25,16 +27,16 @@ const props = defineProps<{
 }>();
 
 const { filter, setFilter, sort, setSort, installedOnly, toggleInstalledOnly, openSettings, settingsOpen } = useUi();
-const { count, platforms } = useFiltresBibliotheque();
+const { count, platforms, aDesAccesXbox } = useFiltresBibliotheque();
 
 const vues = computed(() => {
   const liste: { id: LibraryFilter; label: string }[] = [{ id: "all", label: t("bibliotheque.laterale.tousCourt") }];
-  if (count("family").value) {
-    liste.push(
-      { id: "mine", label: t("bibliotheque.laterale.mesJeux") },
-      { id: "family", label: t("bibliotheque.laterale.famille") },
-    );
-  }
+  // « Mes jeux » ne dit quelque chose que s'il y en a qui ne sont pas à soi.
+  const famille = count("family").value > 0;
+  if (famille || aDesAccesXbox.value) liste.push({ id: "mine", label: t("bibliotheque.laterale.mesJeux") });
+  if (famille) liste.push({ id: "family", label: t("bibliotheque.laterale.famille") });
+  // Le même filtre que « Xbox » du menu Plateforme : un seul sens et un seul compte à l'écran.
+  if (aDesAccesXbox.value) liste.push({ id: "xbox", label: platformName("xbox") });
   // Les favoris n'ont de sens que sur le PC où sont les jeux. Pas de vue « Installés » :
   // la bascule « Installés uniquement », toujours là, fait ce travail sur n'importe quelle vue.
   if (!MODE_WEB) liste.push({ id: "favorite", label: t("bibliotheque.laterale.favoris") });
@@ -83,7 +85,7 @@ async function rafraichirConnexions() {
   // Hors Tauri (aperçu) : état fictif mixte (Steam + Epic connectés) pour la maquette.
   settings.value =
     (await getSettings()) ??
-    { steamConnected: true, steamId: "0", epicConnected: true, eaConnected: false, battlenetConnected: false, gogConnected: false };
+    { steamConnected: true, steamId: "0", epicConnected: true, eaConnected: false, battlenetConnected: false, xboxConnected: false, gogConnected: false };
 }
 onMounted(() => {
   if (!MODE_WEB) void rafraichirConnexions();
@@ -91,10 +93,10 @@ onMounted(() => {
 watch(settingsOpen, (ouvert) => {
   if (!ouvert && !MODE_WEB) void rafraichirConnexions();
 });
-/** Les 5 launchers à compte (les seuls qui se « connectent »). */
+/** Les launchers à compte (les seuls qui se « connectent »). */
 const tousConnectes = computed(() => {
   const s = settings.value;
-  return !!s && s.steamConnected && s.epicConnected && s.eaConnected && s.battlenetConnected && s.gogConnected;
+  return !!s && s.steamConnected && s.epicConnected && s.eaConnected && s.battlenetConnected && s.xboxConnected && s.gogConnected;
 });
 
 /**

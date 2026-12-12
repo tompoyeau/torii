@@ -219,6 +219,41 @@ cargo run --example suggestions      # les jeux que « Trouvés sur ce PC » pro
 - ⏳ NON testé end-to-end (login réel requis, `npm run tauri dev`). Compile + type-check + carte
   SettingsPanel fonctionnelle vérifiés.
 
+## Compte Xbox — `accounts/xbox.rs`
+
+Les jeux PC **déjà lancés** sur le compte (Store et Game Pass), installés ou non. Les jeux installés,
+eux, sont relevés sans compte (`platforms/xbox.rs`).
+
+- **Application inscrite chez Microsoft** (« Torii », comptes personnels, client public) : `CLIENT_ID`
+  n'est pas un secret. `connect_xbox` ouvre la page officielle de Microsoft, en PKCE, et surveille
+  l'adresse jusqu'à `…/oauth2/nativeclient?code=…`. On ne garde que `xbox_refresh_token`, que Microsoft
+  fait tourner à chaque usage.
+- 🔑 Portée `XboxLive.signin offline_access` : avec `XboxLive.offline_access`, cette autorité répond
+  `server_error` sans explication.
+- Jetons : Microsoft → `user.auth.xboxlive.com` → `xsts.auth.xboxlive.com`, puis
+  `Authorization: XBL3.0 x=<uhs>;<jeton>`. Compte sans profil Xbox : `XErr` 2148916233, dit à la connexion.
+- Jeux : `titlehub…/titlehistory/decoration/detail,image`. Retenus : type `Game`, appareil `PC`, et un `pfn`
+  (famille du paquet). Les entrées sans `pfn` viennent d'autres launchers, vus par la Game Bar. Temps de jeu
+  par lots de 50 via `userstats.xboxlive.com/batch` (`MinutesPlayed`).
+- ⚠️ **Un historique, pas une liste d'achats** : un jeu jamais lancé n'y est pas, et rien ne distingue un jeu
+  acheté d'un jeu du Game Pass. D'où `owned: false`. Les vraies listes d'achats sont réservées aux
+  éditeurs (`collections.mp.microsoft.com` répond vide). L'état de l'abonnement n'est ni lu ni demandé : le
+  champ `hasGamePass` du profil, non documenté, n'est pas fiable.
+- 🔑 **Un jeu Xbox n'est jamais à soi, sauf si l'utilisateur le dit** (interrupteur « Acheté sur Xbox » de la fiche, ou clic droit, gardé
+  dans `xbox_purchased.json`) : c'est la seule source de `owned` pour cette plateforme (`marquer_achats_xbox`).
+  Côté interface, `xboxAccess` ; `estAMoi` (`data/games.ts`) est la seule définition de « mes jeux », commune à la
+  vue, à la Boutique et à « En commun ». Une copie à soi sur un autre launcher l'emporte.
+- **Amis et version web** : un jeu Xbox pas dit acheté n'est pas envoyé (`libsync::diffusable`), la liste déposée
+  étant « ce que je possède ».
+- **Vue « Xbox »** : le même filtre que la plateforme, à côté de « Famille », affichée s'il y a de tels jeux.
+- **Repère « Game Pass »** : le jeu est dans la liste PC du catalogue aujourd'hui (`au_game_pass`, par identifiant de
+  produit). Il parle du jeu, pas de l'abonnement, et disparaît une fois le jeu dit acheté.
+- **Instantané** `xbox_library_v2.json`, rafraîchi à chaque relevé en ligne, gardé si Xbox ne répond pas ou
+  répond vide. La fusion par id le réunit aux jeux installés. Les paquets d'ancien format (sans
+  `MicrosoftGame.config`) y sont marqués installés, le compte étant seul à savoir que ce sont des jeux.
+- Non installé : la cible est l'identifiant de produit, et « Installer » ouvre la page du jeu dans l'appli Xbox.
+- Titres nettoyés (`titre_propre`) : « Fallout 4 (PC) » empêcherait la fusion avec un autre launcher.
+
 ## Comptes possédés — Epic (fait, calqué sur Legendary/Heroic)
 
 - **OAuth Epic Launcher** (`accounts/epic.rs`) : client public `34a02cf8f4414e29b15921876da36f9a`
@@ -1345,7 +1380,8 @@ installés pour l'utilisateur, relevés **dès leur installation**, sans connexi
   (`GetPackageFamilyName`, même droit minimal que le chemin), quel que soit le chemin sous
   lequel Windows le montre ; le dossier reste un second moyen. Interrogé seulement si au
   moins un jeu du Store est surveillé.
-- **Id** `xbox:<famille>` (stable d'une version à l'autre), cible `Famille!IdApplication`.
+- **Id** `xbox:<famille en minuscules>` (stable d'une version à l'autre, et commun avec le compte
+  Xbox, qui n'écrit pas forcément la même casse), cible `Famille!IdApplication`.
   Lancement `shell:AppsFolder\<cible>` (comme le menu Démarrer : lancer l'exe du paquet
   échoue souvent) ; désinstallation = page du jeu dans l'appli Xbox
   (`msxbox://game/?productId=<StoreId>`), repli sur les applications installées de Windows.
@@ -1353,7 +1389,8 @@ installés pour l'utilisateur, relevés **dès leur installation**, sans connexi
   paquet n'est lu qu'une fois (son nom complet contient sa version, il ne change jamais),
   ensuite seuls les noms sont listés. Mesuré : ~100 ms au premier relevé, ~5 ms ensuite.
 - 🔑 **Accès n'est pas possession.** Rien sur le disque ne dit si le jeu a été acheté ou vient
-  de l'abonnement : `installed` sans `owned`, il quitte la bibliothèque à la désinstallation,
+  de l'abonnement : `installed` sans `owned`, il quitte la bibliothèque à la désinstallation (il
+  y reste « non installé » si un compte Xbox est connecté),
   et la Boutique ne le compte pas comme possédé (`usePossession`), le bandeau Game Pass en parle.
 - Propre à Windows (`#[cfg(windows)]` pour le registre et le process) : sans objet ailleurs,
   le relevé y est vide.

@@ -93,6 +93,18 @@ export default {
     copiesFamille: "{n} copies dans ta famille Steam",
   },
 
+  // Un jeu Xbox n'est compté comme possédé que si l'utilisateur le dit acheté.
+  xbox: {
+    auGamePass: "Au Game Pass aujourd'hui",
+    auGamePassAide: "Au catalogue du PC Game Pass aujourd'hui",
+    dejaJoue: "Déjà joué sur Xbox",
+    parXbox: "Installé depuis Xbox",
+    achete: "Acheté sur Xbox",
+    acheteAide: "Compter ce jeu dans « Mes jeux »",
+    marquerAchete: "Marquer comme acheté",
+    retirerAchete: "Ne plus marquer comme acheté",
+  },
+
   vedette: {
     reprendre: "Reprendre la partie",
     honneur: "À l'honneur",

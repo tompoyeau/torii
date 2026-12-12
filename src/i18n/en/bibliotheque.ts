@@ -88,6 +88,17 @@ const en: Forme<typeof fr> = {
     copiesFamille: "{n} copies in your Steam family",
   },
 
+  xbox: {
+    auGamePass: "On Game Pass today",
+    auGamePassAide: "In the PC Game Pass catalog today",
+    dejaJoue: "Played on Xbox",
+    parXbox: "Installed from Xbox",
+    achete: "Bought on Xbox",
+    acheteAide: "Count this game in “My games”",
+    marquerAchete: "Mark as bought",
+    retirerAchete: "Unmark as bought",
+  },
+
   vedette: {
     reprendre: "Pick up where you left off",
     honneur: "In the spotlight",

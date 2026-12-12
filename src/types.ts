@@ -6,7 +6,7 @@ export type PlatformId =
   | "ubisoft"
   | "ea"
   | "battlenet"
-  /** Jeux du Microsoft Store et du Game Pass installés sur le PC (paquets Windows). */
+  /** Microsoft Store et Game Pass : jeux installés sur le PC, et déjà joués sur le compte Xbox. */
   | "xbox"
   | "manual"
   /** Jeu repéré hors launcher par le surveillant de process (Genshin, Dofus, Game Pass…). */
@@ -103,6 +103,7 @@ export interface Settings {
   epicConnected: boolean;
   eaConnected: boolean;
   battlenetConnected: boolean;
+  xboxConnected: boolean;
 }
 
 /** Une provenance jouable d'un jeu (une plateforme où il est possédé). */
@@ -148,6 +149,10 @@ export interface Game {
   owned?: boolean;
   /** Accessible via le partage familial Steam (possédé par un proche). */
   familyShared?: boolean;
+  /** On n'y a accès que par Xbox, sans l'avoir dit acheté : Game Pass, ou achat qu'on ignore. */
+  xboxAccess?: boolean;
+  /** L'utilisateur a dit avoir acheté la copie Xbox. */
+  xboxPurchased?: boolean;
   /** SteamIDs des membres de la famille qui possèdent ce jeu (nb de copies). */
   familyOwners?: string[];
   favorite: boolean;

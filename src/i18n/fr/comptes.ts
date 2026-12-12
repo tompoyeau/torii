@@ -2,7 +2,7 @@
 export default {
   launchers: {
     groupe: "Tes launchers",
-    // 🔑 Un seul gabarit pour cinq launchers : le nom est interpolé. Les phrases diffèrent
+    // 🔑 Un seul gabarit pour ces launchers : le nom est interpolé. Les phrases diffèrent
     // pourtant par l'article (« de Steam », « d'Epic Games ») — d'où `fenetre`, où la
     // préposition fait partie de la valeur passée.
     aide:
@@ -11,6 +11,8 @@ export default {
       "Connecte ton compte Steam pour retrouver tous tes jeux, installés ou non, et ta wishlist. Tu te connectes sur la page officielle de Steam : Torii ne voit jamais ton mot de passe.",
     aideBattlenet:
       "Connecte ton compte Battle.net pour retrouver tes jeux Blizzard. Tu te connectes sur la page officielle de Battle.net : Torii ne voit jamais ton mot de passe.",
+    aideXbox:
+      "Connecte ton compte Microsoft pour retrouver les jeux PC Xbox et Game Pass que tu as déjà lancés, installés ou non. Tu te connectes sur la page officielle de Microsoft : Torii ne voit jamais ton mot de passe.",
     fenetreEpic: "d'Epic Games",
     fenetreEa: "d'EA",
     fenetreGog: "de GOG",

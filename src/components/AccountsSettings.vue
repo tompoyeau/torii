@@ -10,11 +10,13 @@ import {
   connectEpic,
   connectGog,
   connectSteam,
+  connectXbox,
   disconnectBattlenet,
   disconnectEa,
   disconnectEpic,
   disconnectGog,
   disconnectSteam,
+  disconnectXbox,
   getSettings,
   setSteamKey,
 } from "../lib/tauri";
@@ -117,6 +119,18 @@ const ACCOUNTS = computed<AccountDef[]>(() => [
     connect: connectGog,
     disconnect: disconnectGog,
     isConnected: (s) => s.gogConnected,
+  },
+  {
+    key: "xbox",
+    name: "Xbox",
+    short: "Xbox",
+    color: "var(--xbox)",
+    hint: t("comptes.launchers.aideXbox"),
+    syncedHint: t("comptes.launchers.synchroniseeDe", { nom: "Xbox" }),
+    connectLabel: t("comptes.launchers.seConnecter", { nom: "Xbox" }),
+    connect: connectXbox,
+    disconnect: disconnectXbox,
+    isConnected: (s) => s.xboxConnected,
   },
 ]);
 

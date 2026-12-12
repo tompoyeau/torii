@@ -127,8 +127,11 @@ pub struct Snapshot {
 /* ── Ce qu'on envoie ───────────────────────────────────────────────────────── */
 
 /// Ce jeu peut-il quitter la machine ? 🔑 La même réponse pour la liste et pour le temps de jeu.
+///
+/// Un jeu Xbox qui n'est pas dit acheté reste ici : la liste envoyée est « ce que je possède »,
+/// et les amis le verraient comme tel.
 fn diffusable(game: &GameDto, muets: &HashSet<String>) -> bool {
-    if game.hidden || muets.contains(&game.id) {
+    if game.hidden || game.acces_xbox() || muets.contains(&game.id) {
         return false;
     }
     if let Some(t) = game.app_type.as_deref() {
@@ -577,6 +580,20 @@ mod tests {
         let liste = partageables(&[installe, possede, clair], &HashSet::new());
         assert_eq!(liste.len(), 1);
         assert_eq!(liste[0].cover.as_deref(), Some("https://img/hk.jpg"));
+    }
+
+    /// Joué par le Game Pass n'est pas possédé : seul un jeu Xbox dit acheté part aux amis, et
+    /// une copie Steam du même jeu part sans se dire aussi sur Xbox.
+    #[test]
+    fn un_jeu_xbox_ne_part_que_s_il_est_achete() {
+        let mut achete = jeu("xbox:a", "Acheté", "xbox");
+        achete.owned = true;
+        let jeux = [achete, jeu("xbox:b", "Game Pass", "xbox"), jeu("xbox:c", "Deux fois", "xbox"), jeu("steam:1", "Deux fois", "steam")];
+        let liste = partageables(&jeux, &HashSet::new());
+        let vus: Vec<(&str, &[String])> = liste.iter().map(|g| (g.title.as_str(), g.platforms.as_slice())).collect();
+        assert_eq!(vus.len(), 2);
+        assert!(vus.contains(&("Acheté", &["xbox".to_string()][..])));
+        assert!(vus.contains(&("Deux fois", &["steam".to_string()][..])));
     }
 
     /// Un jeu qui n'arrive que par la famille Steam doit se dire comme tel, et un jeu

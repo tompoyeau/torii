@@ -37,6 +37,7 @@ struct Settings {
     epic_connected: bool,
     ea_connected: bool,
     battlenet_connected: bool,
+    xbox_connected: bool,
 }
 
 impl Settings {
@@ -52,6 +53,7 @@ impl Settings {
             epic_connected: c.epic_refresh_token.is_some(),
             ea_connected: accounts::ea::is_connected(config_dir),
             battlenet_connected: accounts::battlenet::is_connected(config_dir),
+            xbox_connected: c.xbox_refresh_token.is_some(),
         }
     }
 }
@@ -591,6 +593,76 @@ fn disconnect_steam(app: tauri::AppHandle) -> Result<Settings, String> {
         c.steam_id = None;
         c.steam_refresh_token = None;
     })
+}
+
+// --- Xbox ----------------------------------------------------------------------
+
+const XBOX_LOGIN_LABEL: &str = "xbox-login";
+
+/// Microsoft renvoie la fenêtre sur une page vide, avec `?code=…` ou `?error=…` dans l'adresse.
+fn xbox_retour(win: &tauri::WebviewWindow) -> Option<Result<String, String>> {
+    let url = win.url().ok()?;
+    if !url.path().ends_with("/oauth2/nativeclient") {
+        return None;
+    }
+    let valeur = |cle: &str| url.query_pairs().find(|(k, _)| k == cle).map(|(_, v)| v.into_owned());
+    match (valeur("code"), valeur("error")) {
+        (Some(code), _) => Some(Ok(code)),
+        (None, Some(_)) => Some(Err(crate::locale::tr("Microsoft n'a pas autorisé la connexion.", "Microsoft didn't authorize the sign-in.").into())),
+        (None, None) => None,
+    }
+}
+
+/// Ouvre la fenêtre de connexion officielle de Microsoft, échange le code contre un jeton de
+/// renouvellement stocké localement, et prend le premier instantané de la bibliothèque.
+/// Pas de mot de passe transmis à Torii. `async` pour ne pas bloquer le rendu de la WebView.
+#[tauri::command]
+async fn connect_xbox(app: tauri::AppHandle) -> Result<Settings, String> {
+    let (adresse, verifieur) = accounts::xbox::adresse_connexion()?;
+    open_login_window(
+        &app,
+        XBOX_LOGIN_LABEL,
+        "Connexion Xbox",
+        &adresse,
+        (500.0, 740.0),
+        None,
+        |_title| {},
+    )?;
+
+    let poll_app = app.clone();
+    let retour = tauri::async_runtime::spawn_blocking(move || {
+        poll_login_window(&poll_app, XBOX_LOGIN_LABEL, 180, xbox_retour)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    close_login_window(&app, XBOX_LOGIN_LABEL);
+
+    let Some(retour) = retour else {
+        return Err(crate::locale::tr("Connexion Xbox non détectée (délai dépassé ou fenêtre fermée).", "Xbox sign-in not detected (timed out or window closed).").into());
+    };
+    let code = retour?;
+
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    let dossier = dir.clone();
+    let renouvellement = tauri::async_runtime::spawn_blocking(move || {
+        accounts::xbox::connecter(&dossier, &code, &verifieur)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    let mut creds = accounts::secrets::load(&dir);
+    creds.xbox_refresh_token = Some(renouvellement);
+    accounts::secrets::save(&dir, &creds)?;
+    Ok(Settings::from_creds(&creds, &dir))
+}
+
+/// Déconnecte Xbox (efface le jeton et l'instantané de la bibliothèque).
+#[tauri::command]
+fn disconnect_xbox(app: tauri::AppHandle) -> Result<Settings, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    accounts::xbox::oublier(&dir);
+    forget_credentials(&app, |c| c.xbox_refresh_token = None)
 }
 
 // --- GOG -----------------------------------------------------------------------
@@ -1611,6 +1683,29 @@ fn set_game_favorite(
     platforms::id_set::FAVORITES.set(&dir, &id, favorite)
 }
 
+/// Dit un jeu Xbox acheté, ou plus. La bibliothèque recomposée arrive par `library-updated`.
+#[tauri::command]
+async fn set_xbox_purchased(app: tauri::AppHandle, id: String, purchased: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+        platforms::id_set::XBOX_PURCHASED.set(&dir, &id, purchased)?;
+        libwatch::achat_xbox_modifie(&app);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Les jeux Xbox de la bibliothèque qui sont au catalogue du PC Game Pass, par id.
+/// `None` si Microsoft n'a pas répondu.
+#[tauri::command]
+async fn xbox_game_pass(app: tauri::AppHandle) -> Result<Option<Vec<String>>, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || accounts::xbox::au_game_pass(&dir))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Renvoie la liste des boutiques masquées par l'utilisateur (revendeurs exclus).
 #[tauri::command]
 fn get_excluded_stores(app: tauri::AppHandle) -> Result<Vec<String>, String> {
@@ -2533,6 +2628,8 @@ pub fn run() {
             refresh_game_info,
             set_game_hidden,
             set_game_favorite,
+            set_xbox_purchased,
+            xbox_game_pass,
             get_excluded_stores,
             set_store_excluded,
             clear_excluded_stores,
@@ -2568,6 +2665,8 @@ pub fn run() {
             disconnect_ea,
             connect_battlenet,
             disconnect_battlenet,
+            connect_xbox,
+            disconnect_xbox,
             enrich_igdb,
             store_deals,
             store_home,

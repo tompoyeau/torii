@@ -3,6 +3,7 @@ import { computed } from "vue";
 import type { Game } from "../types";
 import { platformName } from "../data/platforms";
 import { useLibrary } from "../composables/useLibrary";
+import { useGamePassXbox } from "../composables/useGamePassXbox";
 import { useContextMenu } from "../composables/useContextMenu";
 import PlatformIcon from "./PlatformIcon.vue";
 import { t } from "../i18n";
@@ -45,6 +46,17 @@ const { src: coverSrc, onError: onCoverError } = useImageCascade(() => [
 /** Nombre de copies du jeu dans le groupe familial Steam (≥2 = plusieurs copies). */
 const familyCopies = computed(() => props.game.familyOwners?.length ?? 0);
 
+const { auGamePass } = useGamePassXbox();
+/** Jeu Xbox : dit acheté ; sinon au Game Pass aujourd'hui (bandeau), ou seulement déjà joué. */
+const gamePass = computed(() => auGamePass(props.game));
+const provenance = computed(() => {
+  const g = props.game;
+  if (g.sources && g.sources.length > 1) return g.sources.map((s) => platformName(s.platform)).join(" · ");
+  if (g.xboxPurchased) return t("bibliotheque.xbox.achete");
+  if (gamePass.value === false && g.lastPlayedAt) return t("bibliotheque.xbox.dejaJoue");
+  return platformName(g.platform);
+});
+
 /** Bascule le jeu dans/hors la liste d'exclusion (sans ouvrir le détail). */
 function toggleHidden() {
   setHidden(props.game.id, !props.game.hidden);
@@ -75,6 +87,7 @@ function toggleFavorite() {
         decoding="async"
         @error="onCoverError"
       />
+      <span v-if="gamePass" class="bandeau-abo" :title="t('bibliotheque.xbox.auGamePassAide')">Game Pass</span>
       <span class="cover-plat"><PlatformIcon :platform="game.platform" /></span>
       <!-- 🔑 MASQUER À GAUCHE, FAVORIS À DROITE — et l'ordre du DOM est l'ordre à l'écran.
            L'étoile est le seul des deux boutons qui reste affiché hors survol (`.fav.on`
@@ -118,9 +131,7 @@ function toggleFavorite() {
     <div class="card-meta">
       <span class="card-name">{{ game.title }}</span>
       <span class="card-sub">
-        <span>{{ game.sources && game.sources.length > 1
-          ? game.sources.map((s) => platformName(s.platform)).join(" · ")
-          : platformName(game.platform) }}</span>
+        <span>{{ provenance }}</span>
         <template v-if="game.hoursPlayed != null"><span>·</span><span>{{ t("bibliotheque.heures", { n: game.hoursPlayed }) }}</span></template>
         <template v-if="!MODE_WEB">
           <span>·</span>

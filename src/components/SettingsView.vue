@@ -1425,18 +1425,6 @@ async function remettre(o: JeuOublie) {
   background: var(--surface-2); border: 1px solid var(--border); border-bottom-width: 2px;
 }
 
-.switch {
-  flex: none; width: 42px; height: 24px; border-radius: 99px;
-  background: var(--surface-3); border: 1px solid var(--border);
-  display: flex; align-items: center; padding: 0 2px; transition: background 0.15s ease;
-}
-.switch .knob {
-  width: 18px; height: 18px; border-radius: 50%; background: var(--text-faint);
-  transition: transform 0.15s ease, background 0.15s ease;
-}
-.switch.on { background: var(--accent); border-color: var(--accent); }
-.switch.on .knob { transform: translateX(18px); background: var(--accent-ink); }
-
 .segmented { display: inline-flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 2px; gap: 2px; flex: none; }
 .seg { padding: 6px 12px; border-radius: 8px; border: none; background: none; color: var(--text-dim); font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .seg:hover { color: var(--text); }

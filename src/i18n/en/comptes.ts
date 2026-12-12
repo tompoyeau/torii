@@ -10,6 +10,8 @@ const en: Forme<typeof fr> = {
       "Connect your Steam account to get all your games, installed or not, and your wishlist. You sign in on Steam's official page: Torii never sees your password.",
     aideBattlenet:
       "Connect your Battle.net account to get your Blizzard games. You sign in on Battle.net's official page: Torii never sees your password.",
+    aideXbox:
+      "Connect your Microsoft account to get the Xbox and Game Pass PC games you've already launched, installed or not. You sign in on Microsoft's official page: Torii never sees your password.",
     fenetreEpic: "Epic Games'",
     fenetreEa: "EA's",
     fenetreGog: "GOG's",

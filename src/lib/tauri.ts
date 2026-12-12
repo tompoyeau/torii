@@ -334,6 +334,12 @@ export async function connectBattlenet(): Promise<Settings> {
 export async function disconnectBattlenet(): Promise<Settings> {
   return await callOrThrow<Settings>("disconnect_battlenet");
 }
+export async function connectXbox(): Promise<Settings> {
+  return await callOrThrow<Settings>("connect_xbox");
+}
+export async function disconnectXbox(): Promise<Settings> {
+  return await callOrThrow<Settings>("disconnect_xbox");
+}
 
 /** Enregistre la clé API Steam (chemin avancé, chaîne vide = effacement). */
 export async function setSteamKey(key: string): Promise<Settings | null> {
@@ -675,6 +681,16 @@ export async function setGameHidden(id: string, hidden: boolean): Promise<string
 /** Épingle ou retire un jeu des favoris. Renvoie les ids favoris. */
 export async function setGameFavorite(id: string, favorite: boolean): Promise<string[]> {
   return await call<string[]>("set_game_favorite", { id, favorite }, []);
+}
+
+/** Dit un jeu Xbox acheté, ou plus. La bibliothèque à jour arrive par `library-updated`. */
+export async function setXboxGamePurchased(id: string, purchased: boolean): Promise<void> {
+  await call<null>("set_xbox_purchased", { id, purchased }, null);
+}
+
+/** Les jeux Xbox de la bibliothèque au catalogue du PC Game Pass, par id ; `null` si inconnu. */
+export async function xboxGamePass(): Promise<string[] | null> {
+  return await call<string[] | null>("xbox_game_pass", undefined, null);
 }
 
 /**

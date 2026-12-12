@@ -1,5 +1,6 @@
 import { computed } from "vue";
 import { useLibrary } from "./useLibrary";
+import { estAMoi } from "../data/games";
 import { estHorsLauncher, platformName } from "../data/platforms";
 import { MODE_WEB } from "../lib/mode";
 import type { LibraryFilter, PlatformId } from "../types";
@@ -18,7 +19,7 @@ export function useFiltresBibliotheque() {
     computed(() => {
       switch (f) {
         case "all": return visible.value.length;
-        case "mine": return visible.value.filter((g) => !g.familyShared).length;
+        case "mine": return visible.value.filter(estAMoi).length;
         case "family": return visible.value.filter((g) => g.familyShared).length;
         case "recent": return visible.value.filter((g) => g.recent).length;
         case "favorite": return visible.value.filter((g) => g.favorite).length;
@@ -50,5 +51,8 @@ export function useFiltresBibliotheque() {
     { id: "horsLauncher", icon: "manual", label: platformName("manual") },
   ].filter((p) => !MODE_WEB || count(p.id as LibraryFilter).value > 0) as { id: LibraryFilter; icon: PlatformId; label: string }[]);
 
-  return { total, count, platforms };
+  /** Des jeux auxquels on n'a accès que par Xbox : c'est ce qui justifie une vue à part. */
+  const aDesAccesXbox = computed(() => visible.value.some((g) => g.xboxAccess));
+
+  return { total, count, platforms, aDesAccesXbox };
 }

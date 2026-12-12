@@ -245,7 +245,7 @@ button { font-family: inherit; cursor: pointer; }
   font-size: 10.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #fff;
   background: var(--game-pass);
 }
-:is(.cover, .visuel):has(> .bandeau-abo) > :is(.badge, .coin, .haut-gauche, .wish-dot, .remise) { translate: 0 18px; }
+:is(.cover, .visuel):has(> .bandeau-abo) > :is(.badge, .coin, .haut-gauche, .wish-dot, .remise, .cover-plat, .cover-actions) { translate: 0 18px; }
 
 /* Pastille de remise (Boutique et Wishlist). */
 .cover-card .badge {
@@ -279,6 +279,21 @@ button { font-family: inherit; cursor: pointer; }
 /* Le jeu a une démo gratuite sur Steam (cartes, classements, vedette). */
 .demo-dispo { font-size: 11.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
 .demo-dispo::before { content: "▶"; font-size: 8.5px; margin-right: 5px; vertical-align: 1px; }
+/* Interrupteur : Paramètres et fiche d'un jeu. `petit` : dans une ligne de texte. */
+.switch {
+  flex: none; width: 42px; height: 24px; border-radius: 99px;
+  background: var(--surface-3); border: 1px solid var(--border);
+  display: flex; align-items: center; padding: 0 2px; transition: background 0.15s ease;
+}
+.switch .knob {
+  width: 18px; height: 18px; border-radius: 50%; background: var(--text-faint);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.switch.on { background: var(--accent); border-color: var(--accent); }
+.switch.on .knob { transform: translateX(18px); background: var(--accent-ink); }
+.switch.petit { width: 34px; height: 20px; }
+.switch.petit .knob { width: 14px; height: 14px; }
+.switch.petit.on .knob { transform: translateX(14px); }
 /* Possession : le jeu est déjà dans la bibliothèque (ou prêté par la famille Steam). */
 .possede {
   display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600;

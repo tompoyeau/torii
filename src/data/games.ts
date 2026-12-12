@@ -13,6 +13,16 @@ function titleKey(title: string): string {
 const PLATFORM_ORDER: Record<PlatformId, number> = { steam: 0, gog: 1, epic: 2, riot: 3, ubisoft: 4, ea: 5, battlenet: 6, xbox: 7, manual: 8, detected: 9 };
 
 /**
+ * Le jeu est-il à soi ? Ni prêté par la famille Steam, ni seulement accessible par Xbox.
+ *
+ * 🔑 C'est LA définition de « mes jeux » : la vue du même nom, la Boutique et « En commun »
+ * s'y réfèrent toutes.
+ */
+export function estAMoi(g: Game): boolean {
+  return !g.familyShared && !g.xboxAccess;
+}
+
+/**
  * Fusionne les doublons cross-plateforme : un même jeu possédé sur plusieurs
  * launchers devient une carte unique portant plusieurs `sources` (choix du
  * launcher au lancement). On ne fusionne que des titres identiques (clé stricte)
@@ -51,11 +61,17 @@ export function mergeDuplicates(games: Game[]): Game[] {
       installed: g.installed,
     }));
     const installedSrc = group.find((g) => g.installed);
+    // Une seule copie à soi suffit à faire du jeu le sien, quelle que soit celle qu'on affiche
+    // (même règle que la bibliothèque envoyée aux amis, `libsync.rs`).
+    const aMoi = group.some(estAMoi);
     const maxHours = Math.max(0, ...group.map((g) => g.hoursPlayed ?? 0));
     const lastAt = Math.max(0, ...group.map((g) => g.lastPlayedAt ?? 0));
     out.push({
       ...primary,
       installed: group.some((g) => g.installed),
+      familyShared: !aMoi && group.some((g) => g.familyShared),
+      xboxAccess: !aMoi && group.some((g) => g.xboxAccess),
+      xboxPurchased: group.some((g) => g.xboxPurchased),
       hoursPlayed: maxHours > 0 ? maxHours : undefined,
       lastPlayedAt: lastAt > 0 ? lastAt : undefined,
       lastPlayed: lastAt > 0 ? relativeTime(lastAt) : primary.lastPlayed,
@@ -160,6 +176,8 @@ export function fromDto(dto: GameDto): Game {
     installed: dto.installed,
     owned: dto.owned ?? dto.installed,
     familyShared: dto.familyShared ?? false,
+    xboxAccess: dto.platform === "xbox" && !dto.owned,
+    xboxPurchased: dto.platform === "xbox" && !!dto.owned,
     familyOwners: dto.familyOwners?.length ? dto.familyOwners : undefined,
     favorite: dto.favorite ?? false,
     recent: lastPlayed

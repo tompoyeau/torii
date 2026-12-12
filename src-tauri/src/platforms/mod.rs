@@ -59,8 +59,7 @@ pub fn scan_installed() -> Vec<GameDto> {
 
 /// Ce que cette machine dit de la bibliothèque, relu **sans aucun appel réseau** : les
 /// jeux installés, et les possédés que l'on garde sur le disque — cache d'Ubisoft
-/// Connect, instantanés EA et Battle.net pris à la connexion (croisés avec ce qui est
-/// installé).
+/// Connect, instantanés EA, Battle.net et Xbox (croisés avec ce qui est installé).
 ///
 /// 🔑 C'est tout ce que la veille de la bibliothèque relit toutes les 10 s
 /// (`libwatch`) : un jeu installé, désinstallé ou téléchargé y change forcément
@@ -168,6 +167,10 @@ pub fn assembler(local: ReleveLocal, en_ligne: &[GameDto], config_dir: Option<&P
     let mut games: Vec<GameDto> = map.into_values().collect();
     games.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
 
+    if let Some(dir) = config_dir {
+        marquer_achats_xbox(&mut games, &id_set::XBOX_PURCHASED.load(dir));
+    }
+
     // Marque les jeux masqués (exclusion) et favoris (le front s'appuie dessus pour ses filtres).
     if let Some(dir) = config_dir {
         // Les jeux Steam récents n'ont plus d'image à l'adresse déduite de l'appid.
@@ -196,6 +199,13 @@ pub fn assembler(local: ReleveLocal, en_ligne: &[GameDto], config_dir: Option<&P
     games
 }
 
+/// Un jeu Xbox n'est possédé que si l'utilisateur l'a dit.
+fn marquer_achats_xbox(games: &mut [GameDto], achetes: &std::collections::HashSet<String>) {
+    for game in games.iter_mut().filter(|g| g.platform == "xbox") {
+        game.owned = achetes.contains(&game.id);
+    }
+}
+
 /// Un jeu « détecté » est-il en réalité le sosie d'un jeu de launcher déjà présent ?
 ///
 /// Isolée et testée parce que c'est la seule règle de l'application qui **supprime** une
@@ -220,7 +230,10 @@ fn est_un_sosie(detecte: &GameDto, racines: &[String]) -> bool {
 fn merge_owned(map: &mut HashMap<String, GameDto>, mut owned: GameDto) {
     match map.get_mut(&owned.id) {
         Some(existing) => {
-            existing.owned = true;
+            // Un jeu Xbox du compte a été joué, pas forcément acheté (cf. `accounts::xbox`).
+            if existing.platform != "xbox" {
+                existing.owned = true;
+            }
             if existing.playtime_minutes.is_none() {
                 existing.playtime_minutes = owned.playtime_minutes;
             }
@@ -280,7 +293,9 @@ pub fn launch(platform: &str, target: &str, args: Option<&str>) -> Result<(), St
         }
         // Microsoft Store / Game Pass : comme le menu Démarrer. Lancer l'exécutable du
         // paquet directement échoue souvent (le jeu attend l'identité de son paquet).
-        "xbox" => open_uri(&xbox::adresse_de_lancement(target)),
+        "xbox" if target.contains('!') => open_uri(&xbox::adresse_de_lancement(target)),
+        // Pas installé : on ne connaît que sa page.
+        "xbox" => open_uri(&xbox::adresse_de_page(target)),
         // GOG installé et jeux manuels : on lance directement l'exécutable.
         _ => launch_executable(target, args.map(str::trim).filter(|a| !a.is_empty())),
     }
@@ -314,6 +329,8 @@ pub fn install(platform: &str, target: &str, config_dir: &Path) -> Result<(), St
         // Battle.net : même chemin que le lancement (ouvre le client sur le jeu, propose
         // l'install s'il n'est pas installé) — fiable que le client soit ouvert ou non.
         "battlenet" => launch_battlenet(target),
+        // Xbox : l'installation se fait depuis la page du jeu.
+        "xbox" => open_uri(&xbox::adresse_de_page(target)),
         // Riot / manuel : pas d'installation à distance (jeux déjà installés / ajoutés à la main).
         _ => Err(if crate::locale::en() { format!("Installing isn't supported for {platform}.") } else { format!("Installation non prise en charge pour {platform}.") }),
     }
@@ -772,6 +789,45 @@ mod tests {
     fn la_comparaison_survit_a_la_casse_et_aux_slashs() {
         let g = detecte(None, "c:/PROGRAM FILES (X86)/steam/SteamApps/Common/Portal 2/portal2.exe");
         assert!(est_un_sosie(&g, &racines()));
+    }
+
+    #[test]
+    fn un_jeu_xbox_n_est_possede_que_s_il_est_marque_achete() {
+        let jeu = |id: &str, platform: &str, owned: bool| GameDto { id: id.into(), platform: platform.into(), owned, ..Default::default() };
+        let mut jeux = [jeu("xbox:a", "xbox", false), jeu("xbox:b", "xbox", true), jeu("steam:1", "steam", true)];
+        marquer_achats_xbox(&mut jeux, &std::collections::HashSet::from(["xbox:a".to_string()]));
+        assert_eq!(jeux.each_ref().map(|g| g.owned), [true, false, true]);
+        assert_eq!(jeux.each_ref().map(GameDto::acces_xbox), [false, true, false]);
+    }
+
+    /// Le même jeu Xbox, installé et déjà joué sur le compte : une seule entrée, qui garde son
+    /// lancement et gagne jaquette et temps de jeu, sans passer pour acheté.
+    #[test]
+    fn un_jeu_xbox_installe_et_joue_ne_fait_qu_un() {
+        let id = xbox::id("Editeur.Jeu_abc");
+        let installe = GameDto {
+            id: id.clone(),
+            platform: "xbox".into(),
+            installed: true,
+            launch_target: "Editeur.Jeu_abc!Game".into(),
+            ..Default::default()
+        };
+        let du_compte = GameDto {
+            id: xbox::id("editeur.jeu_abc"),
+            platform: "xbox".into(),
+            cover_url: Some("https://i/poster".into()),
+            playtime_minutes: Some(90),
+            launch_target: "9NB".into(),
+            ..Default::default()
+        };
+        let mut map = HashMap::from([(id.clone(), installe)]);
+        merge_owned(&mut map, du_compte);
+        assert_eq!(map.len(), 1);
+        let jeu = &map[&id];
+        assert!(jeu.installed && !jeu.owned);
+        assert_eq!(jeu.launch_target, "Editeur.Jeu_abc!Game");
+        assert_eq!(jeu.playtime_minutes, Some(90));
+        assert_eq!(jeu.cover_url.as_deref(), Some("https://i/poster"));
     }
 
     /// Un jeu du nouveau launcher Epic n'a que le nom de son dossier : le compte lui
