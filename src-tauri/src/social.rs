@@ -248,10 +248,13 @@ pub(crate) fn call<T: for<'de> Deserialize<'de>>(
 /// Demande l'envoi d'un code à cette adresse. Renvoie le code lui-même **uniquement**
 /// si le serveur tourne en mode développement (`DEV_CODES=1`), auquel cas le front
 /// l'affiche pour éviter d'attendre un e-mail qui ne partira pas.
+///
+/// `langue` est celle de l'e-mail : la même que l'interface qui le demande.
 pub fn request_code(email: &str) -> Result<Option<String>, String> {
+    let langue = crate::locale::tr("fr", "en");
     let resp = ureq::post(&format!("{}/v1/auth/request-code", api()))
         .timeout(TIMEOUT)
-        .send_json(serde_json::json!({ "email": email }))
+        .send_json(serde_json::json!({ "email": email, "langue": langue }))
         .map_err(api_error)?;
     let body: serde_json::Value = resp.into_json().map_err(|e| e.to_string())?;
     Ok(body["devCode"].as_str().map(str::to_string))
