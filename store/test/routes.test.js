@@ -15,6 +15,7 @@ function environnement(autres = {}) {
     RL_IP: libre,
     RL_COMPTE: libre,
     RL_ITAD: libre,
+    RL_ITAD_COMPTE: libre,
     ORIGINES: "https://app.torii-app.fr",
     AUTH: {
       fetch: async (url, init) => {
@@ -98,8 +99,21 @@ test("les limites répondent 429 avec Retry-After", async () => {
   assert.equal(parCompte.status, 429);
 });
 
+test("un compte qui épuise sa part du comparateur n'entame plus le plafond commun", async () => {
+  const { appels, proxy } = installerReseau(() => reponseJson({}));
+  const cles = [];
+  const env = environnement({
+    PROXY: proxy,
+    RL_ITAD_COMPTE: { limit: async ({ key }) => (cles.push(key), { success: false }) },
+    RL_ITAD: { limit: async () => assert.fail("le plafond commun ne doit pas être touché") },
+  });
+  await appeler(env, "/v1/game/11111111-2222");
+  assert.equal(appels.length, 0);
+  assert.deepEqual([...new Set(cles)], ["compte-1"]);
+});
+
 test("un binding oublié se voit tout de suite", async () => {
-  for (const manque of ["RL_IP", "RL_COMPTE", "RL_ITAD", "AUTH"]) {
+  for (const manque of ["RL_IP", "RL_COMPTE", "RL_ITAD", "RL_ITAD_COMPTE", "AUTH"]) {
     const r = await appeler(environnement({ [manque]: undefined }), "/v1/suggest?q=hades");
     assert.equal(r.status, 500, manque);
     assert.equal((await r.json()).error, "mal_configure");

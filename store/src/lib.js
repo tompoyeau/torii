@@ -99,6 +99,8 @@ export function lireContexte(request, env, exec) {
   return {
     env,
     exec,
+    // Le compte qui demande, une fois sa session vérifiée (`index.js`).
+    compte: null,
     origin: url.origin,
     ip: request.headers.get("cf-connecting-ip") || null,
     region: REGION.test(region) ? region : "US",

@@ -17,7 +17,7 @@
  * Les routes exigent une session Torii (`Authorization: Bearer <jeton>`) : ce n'est pas que les
  * données soient secrètes, c'est que le quota du comparateur est partagé avec l'application PC.
  *
- * Bindings (wrangler.toml) : PROXY, AUTH, RL_IP, RL_COMPTE, RL_ITAD. Variable : ORIGINES.
+ * Bindings (wrangler.toml) : PROXY, AUTH, RL_IP, RL_COMPTE, RL_ITAD, RL_ITAD_COMPTE. Variable : ORIGINES.
  */
 
 import { empreinte, fail, json, lireContexte, memo } from "./lib.js";
@@ -322,7 +322,7 @@ function trop(message) {
 /** Une requête, sans s'occuper du CORS. */
 async function traiter(request, env, exec) {
   // Une erreur de configuration doit se voir tout de suite, pas produire un service sans limite.
-  if (!env.RL_IP || !env.RL_COMPTE || !env.RL_ITAD || !env.AUTH) {
+  if (!env.RL_IP || !env.RL_COMPTE || !env.RL_ITAD || !env.RL_ITAD_COMPTE || !env.AUTH) {
     return fail(500, "mal_configure", "Le serveur n'est pas configuré.");
   }
 
@@ -348,6 +348,7 @@ async function traiter(request, env, exec) {
   }
 
   const ctx = lireContexte(request, env, exec);
+  ctx.compte = compte.id;
   const reponse = await route.traiter(ctx, url.searchParams, ...route.params);
   // Une source n'a pas répondu : le front sait que ce qu'il affiche est incomplet.
   if (ctx.partiel) reponse.headers.set("x-torii-partiel", "1");

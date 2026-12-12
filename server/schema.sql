@@ -105,6 +105,16 @@ CREATE TABLE IF NOT EXISTS friendships (
 );
 CREATE INDEX IF NOT EXISTS friendships_addressee ON friendships(addressee_id, state);
 
+-- Compteurs journaliers (UTC) : e-mails envoyés, codes et comptes par réseau (cf. src/quotas.js).
+-- 🔑 Les réseaux n'y figurent que par une empreinte, qui change chaque jour : aucune adresse IP
+-- n'est écrite. Les jours passés s'effacent la nuit suivante.
+CREATE TABLE IF NOT EXISTS quotas_jour (
+  cle  TEXT NOT NULL,
+  jour INTEGER NOT NULL,
+  n    INTEGER NOT NULL,
+  PRIMARY KEY (cle, jour)
+) WITHOUT ROWID;
+
 -- Demandes d'ami envoyées par compte et par jour (UTC) : un plafond quotidien.
 CREATE TABLE IF NOT EXISTS invitations_jour (
   account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,

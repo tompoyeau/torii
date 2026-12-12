@@ -38,6 +38,7 @@ d'appels en 4 secondes la saturent pour tout le monde, pendant une à deux minut
 | Vraie adresse du proxy | `versProxy` | Ce qu'une application PC a demandé sert au web, et inversement |
 | Pause après un refus | `enPause` | Plus d'appel pendant `Retry-After`, 60 s par défaut, tout le centre de données le voit |
 | Plafond d'envoi | `RL_ITAD` | Dix appels par 10 s pour le service entier |
+| Part par compte | `RL_ITAD_COMPTE` | 40 appels par minute au plus pour un même compte |
 
 ⚠️ Pour essayer ce Worker sur le vrai comparateur : **pas de rafale**. Au moins 30 secondes entre
 deux chargements de page qui ne sont pas déjà en cache.

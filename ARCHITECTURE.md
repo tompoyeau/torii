@@ -1798,8 +1798,8 @@ Poser une limite sans corriger ça aurait transformé chaque 429 en dégât perm
   possible de l'écran serait de se déconnecter soi-même.
   ⚠️ Ne pas confondre avec les appareils de `libraryIndex` juste au-dessus dans les mêmes
   réglages : ceux-là ont **déposé une bibliothèque**, ceux-ci ont une **session ouverte**.
-- **Trois limites par IP** (`RL_API` 300/min, `RL_CODE` 5/min, `RL_CODE_GLOBAL` 20/min sur
-  une clé unique). 🔑 La globale n'est pas un doublon : les garde-fous de `login_codes`
+- **Limites à la minute** (`RL_API` 300 et `RL_CODE` 5 par connexion, `RL_CODE_GLOBAL` 20 pour le
+  web et 20 pour l'application), complétées par des compteurs journaliers (troisième passe, plus bas). 🔑 La globale n'est pas un doublon : les garde-fous de `login_codes`
   sont **par adresse e-mail**, donc 10 000 adresses les traversent sans en déclencher un
   seul, et une attaque distribuée a autant d'IP qu'elle veut. Ce qu'on protège, c'est le
   compte Resend — suspendu, plus personne ne se connecte, comptes existants compris.
@@ -1856,6 +1856,17 @@ Poser une limite sans corriger ça aurait transformé chaque 429 en dégât perm
   (`texteAffichable`). Réponses `no-store` et `nosniff`. Codes de connexion et codes d'ami
   tirés **sans biais de modulo** (`uniforme`). Site web : HSTS d'un an avec sous-domaines,
   `Cross-Origin-Opener-Policy`.
+
+### Troisième passe (migration `0010`) — compteurs journaliers
+
+Ajoutée avec la création de compte sur le web. 🔑 Les limites à la minute laissaient vider les 100
+e-mails quotidiens en 5 minutes, et la limite globale était comptée avant l'anti-robot : de fausses
+demandes suffisaient à bloquer les connexions de tous. `server/src/quotas.js` tient en base 50 e-mails
+par jour pour le web et 50 pour l'application, 10 codes et 3 comptes par connexion internet (IPv4, ou
+/64 en IPv6 ; une empreinte qui change chaque jour, jamais l'adresse). Adresses jetables courantes
+refusées (`jetables.js`). Côté Boutique, un compte ne prend pas plus de 40 appels par minute au
+comparateur (`RL_ITAD_COMPTE`). Les tests de bout en bout (`server/test/inscription.test.js`) font
+tourner le vrai Worker sur SQLite en mémoire : Node 22.13 au moins.
 
 ## Accessibilité (fait) — langue, contrastes, focus, modales
 
@@ -2487,9 +2498,11 @@ synchronisée et la Boutique, depuis n'importe quel navigateur.
   absente de `COMMANDES` n'existe pas sur le web : `call` rend sa valeur de repli, les autres lèvent.
 - **Tout est derrière la connexion** (`App.vue`, `EcranConnexion.vue`) : le quota du comparateur est
   partagé avec l'application. La fenêtre de connexion est la même, simplement impossible à refermer.
-- 🔑 **Le web se connecte à un compte, il n'en crée pas**, et un contrôle anti-robot (Cloudflare
-  Turnstile, `CaptchaTurnstile.vue`) précède l'envoi du code. C'est le serveur qui l'impose, à tout appel
-  portant l'en-tête `Origin` (`server/src/captcha.js`, voir `server/README.md`).
+- 🔑 **Un compte se crée aussi sur le web**, par le même parcours que l'application (adresse, code,
+  pseudo) : rien n'existe côté serveur avant le pseudo. Il s'y supprime aussi. Un contrôle anti-robot
+  (Cloudflare Turnstile, `CaptchaTurnstile.vue`) précède l'envoi du code : c'est le serveur qui l'impose,
+  à tout appel portant l'en-tête `Origin` (`server/src/captcha.js`). Ce qui borne les robots est dans
+  `server/README.md`, « Ce qui borne l'abus ». Sans PC synchronisé, la bibliothèque reste vide et le dit.
 - **La session est dans le `localStorage`** : pas de cookie, l'API et la page n'étant pas sur le même
   site. Un 401 efface le jeton et recharge la page : rien du compte précédent ne reste en mémoire.
 - **La bibliothèque** est l'union des appareils du compte (`scan_library` → `lib/libraries.ts`),
@@ -2569,7 +2582,7 @@ protections du quota dans `store/README.md`.
 - Ni clé ni compte : ITAD et IGDB passent par `proxy/`, les jetons par `server/`, en service binding.
 - ⚠️ **Le quota du comparateur est partagé avec l'application** : une vingtaine d'appels en 4 s le
   saturent pour tout le monde (mesuré le 01/11/2026). D'où le cache partagé par région et langue, la
-  pause après un refus et le plafond `RL_ITAD`.
+  pause après un refus, le plafond `RL_ITAD` et la part par compte `RL_ITAD_COMPTE`.
 - Mesuré depuis Cloudflare le 01/11/2026 : Steam et Instant Gaming y répondent comme à un PC.
   L'accueil coûte 6 à 8 ms de calcul et une fiche 4 à 9 ms, pour une lecture simplifiée.
 

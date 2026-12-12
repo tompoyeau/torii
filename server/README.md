@@ -46,8 +46,33 @@ connecter, y compris les comptes existants.
 - `RL_CODE` — **5 demandes de code/min par IP**. ⚠️ Les garde-fous de `login_codes` sont
   **par adresse e-mail** : ils protègent la boîte de quelqu'un, pas le service. 10 000
   adresses différentes les traversent sans en déclencher un seul.
-- `RL_CODE_GLOBAL` — **20 codes/min pour le service entier**, une seule clé. C'est le seul
-  rempart contre une attaque distribuée, où chaque requête vient d'une IP différente.
+- `RL_CODE_GLOBAL` — **20 codes/min pour le service entier**, une clé pour le web et une pour
+  l'application. Elle étale une attaque distribuée, où chaque requête vient d'une IP différente.
+
+Ces limites se comptent à la minute et par centre de données. Elles ne protègent pas la journée :
+à 20 par minute, les 100 e-mails quotidiens de l'offre gratuite partent en 5 minutes. D'où les
+compteurs journaliers, tenus en base (`src/quotas.js`, table `quotas_jour`, jour UTC) :
+
+| Compteur | Plafond | Refus |
+|---|---|---|
+| E-mails envoyés au web, e-mails envoyés à l'application | 50 chacun | `envois_epuises` |
+| Codes demandés par connexion internet | 10 | `codes_epuises` |
+| Comptes créés par connexion internet | 3 | `comptes_epuises` |
+
+- 🔑 **Deux réserves d'e-mails** : une attaque sur l'une laisse l'autre entière. Si l'offre d'envoi
+  change, ce sont les constantes `ENVOIS_PAR_JOUR` à relever.
+- 🔑 **L'ordre des contrôles compte** (`requestCode`) : anti-robot et contrôles par adresse d'abord,
+  compteurs partagés en dernier. Dans l'autre sens, des demandes refusées suffiraient à les vider.
+- Une connexion internet est une IPv4, ou un préfixe /64 en IPv6. Elle n'est jamais écrite : la base
+  n'en garde qu'une empreinte qui change chaque jour, effacée au ménage de la nuit suivante.
+- Les services d'adresses jetables les plus courants sont refusés (`src/jetables.js`), sauf pour un
+  compte qui existe déjà. La liste ne sera jamais complète : ce sont les compteurs qui protègent.
+
+Pour voir où en est la journée :
+
+```bash
+npx wrangler d1 execute torii --remote --command "SELECT cle, n FROM quotas_jour WHERE cle LIKE 'envois:%' ORDER BY jour DESC"
+```
 
 ⚠️ Ces limites exigent **wrangler 4** : wrangler 3 ignore la section `[[ratelimits]]` sans
 rien dire et déploie un Worker sans aucune limite. Le Worker répond 500 « mal configuré »
@@ -55,21 +80,22 @@ si les bindings manquent, pour que l'oubli se voie tout de suite.
 
 ## Depuis une page web (`src/captcha.js`)
 
-La version web se connecte à un compte, elle n'en crée pas. Un appel portant l'en-tête `Origin`
+La version web se connecte à un compte et en crée, comme l'application. Un appel portant l'en-tête `Origin`
 vient d'une page ; l'application n'en envoie jamais.
 
 | Route | Depuis une page web |
 |---|---|
 | `POST /v1/auth/request-code` | Exige `captcha`, un jeton Cloudflare Turnstile, sinon 403 `captcha_refuse` |
-| `POST /v1/auth/verify` | Adresse sans compte : 403 `compte_inexistant`, rien n'est créé |
-| `POST /v1/auth/signup` | Toujours 403 `compte_inexistant` |
+| `POST /v1/auth/verify` | Adresse sans compte et sans `deferProfile` : 403 `compte_inexistant`. C'est une version web d'avant l'inscription, restée ouverte, qui ne saurait pas demander un pseudo |
+| `POST /v1/auth/signup` | Comme l'application |
 
 🔑 Le jeton doit venir de l'une des pages de `TURNSTILE_HOSTNAMES` (`wrangler.toml`), pour l'action
 `connexion`. Dans le doute (Cloudflare injoignable, secret absent), c'est un refus : la connexion web
 s'arrête, celle de l'application continue.
 
 ⚠️ **Ce que ça n'arrête pas** : un script peut omettre `Origin` et se faire passer pour l'application.
-Sur ce chemin-là, seules les limites ci-dessus s'appliquent.
+Sur ce chemin-là, seules les limites ci-dessus s'appliquent : avec assez de connexions différentes, il
+peut vider la réserve de l'application pour la journée, pas celle du web.
 
 Mise en place, une seule fois : créer un widget Turnstile (mode géré) pour `app.torii-app.fr` et
 `localhost`, mettre sa clé publique dans `.env.web` (`VITE_TURNSTILE_SITE_KEY`), et poser sa clé secrète :
@@ -156,7 +182,11 @@ npx wrangler d1 execute torii --remote --file=migrations/0006_hidden_stores.sql
 npx wrangler d1 execute torii --remote --file=migrations/0007_wishlist.sql
 npx wrangler d1 execute torii --remote --file=migrations/0008_hors_launcher.sql
 npx wrangler d1 execute torii --remote --file=migrations/0009_securite.sql
+npx wrangler d1 execute torii --remote --file=migrations/0010_quotas_jour.sql
 ```
+
+`0010` crée les compteurs journaliers. ⚠️ À appliquer **avant** le Worker : sans la table, demander un
+code échoue, donc plus personne ne se connecte.
 
 `0009` ajoute la clé d'unicité et la date de changement des pseudos, le plafond d'échecs de
 connexion par adresse, les bornes des demandes d'ami et le blocage. La clé des pseudos existants est

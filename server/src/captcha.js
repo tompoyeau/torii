@@ -1,8 +1,9 @@
 /**
  * Torii — ce qui change quand un appel vient d'une page web et non de l'application.
  *
- * Deux règles pour la version web : le contrôle anti-robot (Cloudflare Turnstile) avant d'envoyer
- * un code, et aucune création de compte. Un compte Torii se crée dans l'application.
+ * Le contrôle anti-robot (Cloudflare Turnstile) est exigé avant d'envoyer un code, et ces envois
+ * sortent d'une réserve à part (`quotas.js`). Le reste du parcours est le même que dans
+ * l'application, création de compte comprise.
  *
  * 🔑 C'EST `Origin` QUI LES DISTINGUE. Un navigateur le pose toujours sur un POST, et une page
  * ne peut pas l'enlever ; l'application parle depuis Rust et n'en envoie jamais. Une page tierce
@@ -10,8 +11,9 @@
  * passe donc par le contrôle elle aussi, et n'a pas de jeton à présenter pour notre site.
  *
  * ⚠️ Un script, lui, peut omettre `Origin` et se faire passer pour l'application : le contrôle ne
- * l'arrête pas. Les limites de `index.js` restent le rempart de ce chemin-là, comme avant, parce
- * qu'il faudrait sinon un contrôle dans l'application, donc une version pour tout le monde.
+ * l'arrête pas. Les compteurs de `quotas.js` sont le rempart de ce chemin-là : il peut vider la
+ * réserve de l'application, pas celle du web. Faire mieux demanderait un contrôle dans
+ * l'application, donc une version pour tout le monde.
  */
 
 const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";

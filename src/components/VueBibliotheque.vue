@@ -71,8 +71,9 @@ const shownGames = computed(() => {
       <p>{{ t("bibliotheque.grille.aucunAvecCategories") }}</p>
       <button class="chip" @click="clearCategories()">{{ t("bibliotheque.grille.effacerCategories") }}</button>
     </div>
-    <!-- Sur le web, une bibliothèque vide veut presque toujours dire : la synchronisation n'est pas
-         activée sur le PC. Autant le dire, et ne pas laisser croire que les jeux ont disparu. -->
+    <!-- Sur le web, une bibliothèque vide veut dire : pas encore de Torii sur un PC (compte créé ici),
+         ou la synchronisation n'y est pas activée. Autant le dire, plutôt que de laisser croire que les
+         jeux ont disparu. -->
     <div v-else-if="MODE_WEB && echec && !games.length" class="empty">
       <p>{{ t("web.bibliotheque.indisponible") }}</p>
       <button class="chip" :disabled="loading" @click="reload()">{{ t("boutique.accueil.reessayer") }}</button>
@@ -80,7 +81,10 @@ const shownGames = computed(() => {
     <div v-else-if="MODE_WEB && !games.length && !loading" class="empty invitation">
       <h3>{{ t("web.bibliotheque.videTitre") }}</h3>
       <p>{{ t("web.bibliotheque.videTexte") }}</p>
-      <button class="chip" @click="showStore()">{{ t("web.bibliotheque.versBoutique") }}</button>
+      <div class="suites">
+        <button class="chip" @click="showStore()">{{ t("web.bibliotheque.versBoutique") }}</button>
+        <a class="chip" href="https://torii-app.fr/#telecharger" target="_blank" rel="noopener">{{ t("web.telecharger") }}</a>
+      </div>
     </div>
     <div v-else-if="!shownGames.length && !(MODE_WEB && loading)" class="empty">{{ t("bibliotheque.grille.aucun") }}</div>
   </div>
@@ -120,6 +124,8 @@ const shownGames = computed(() => {
 .empty p { margin: 0 0 14px; }
 .invitation h3 { margin: 0 0 8px; font-size: 16px; color: var(--text); }
 .invitation p { max-width: 52ch; margin-inline: auto; line-height: 1.5; color: var(--text-dim); }
+.invitation .suites { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.invitation a { text-decoration: none; }
 
 /* Deux jaquettes par ligne sur téléphone : le réglage de leur taille vaut pour un écran de PC. */
 @media (max-width: 620px) {

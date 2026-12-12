@@ -4,8 +4,8 @@
  *
  * 🔑 LA CLÉ ITAD EST UNE POUR TOUS LES UTILISATEURS DE TORII, APPLI PC COMPRISE. C'est la
  * ressource la plus fragile du service : une vingtaine d'appels en 4 s la saturent pour tout
- * le monde (mesuré le 01/11/2026). D'où les trois protections de ce fichier : un plafond
- * d'envoi (`RL_ITAD`), une pause après un refus, et le cache des appels en POST, que le proxy
+ * le monde (mesuré le 01/11/2026). D'où les protections de ce fichier : un plafond d'envoi
+ * (`RL_ITAD`), une part maximale par compte (`RL_ITAD_COMPTE`), une pause après un refus, et le cache des appels en POST, que le proxy
  * ne met pas en cache.
  */
 
@@ -61,6 +61,11 @@ export function oublierEtat() {
  */
 async function appel(ctx, chemin, init) {
   if (await enPause(ctx)) {
+    ctx.partiel = true;
+    return null;
+  }
+  // La part du compte d'abord : au-delà, ses appels n'entament plus le plafond commun.
+  if (ctx.compte && ctx.env.RL_ITAD_COMPTE && !(await ctx.env.RL_ITAD_COMPTE.limit({ key: ctx.compte })).success) {
     ctx.partiel = true;
     return null;
   }

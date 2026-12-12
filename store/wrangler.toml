@@ -49,3 +49,11 @@ simple = { limit = 120, period = 60 }
 name = "RL_ITAD"
 namespace_id = "3003"
 simple = { limit = 10, period = 10 }
+
+# Ce qu'un même compte peut prendre du plafond ci-dessus : les deux tiers au plus, dans la durée.
+# Ouvrir une fiche jamais vue en demande deux ou trois. 🔑 Un compte se crée librement sur le web :
+# sans cette part, un seul suffirait à priver tous les autres de prix.
+[[ratelimits]]
+name = "RL_ITAD_COMPTE"
+namespace_id = "3004"
+simple = { limit = 40, period = 60 }

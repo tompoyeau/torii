@@ -3,10 +3,26 @@ export default {
   navigation: "Navigation principale",
   injoignable: "Le service ne répond pas pour l'instant. Réessaie dans une minute.",
   pasSurLeWeb: "Ça ne se fait que dans Torii sur ton PC.",
-  connexion: "Ta bibliothèque et la Boutique, sur n'importe quel appareil. Connecte-toi avec ton compte Torii.",
-  sansCompte: "Pas encore de compte ? Il se crée dans Torii sur ton PC.",
+  connexion: "Ta bibliothèque et la Boutique, sur n'importe quel appareil. Entre ton adresse pour te connecter ou créer ton compte.",
+  depuisLePc: "Les jeux de ta bibliothèque viennent de Torii sur ton PC.",
   telecharger: "Télécharger Torii",
-  pasDeCompte: "Aucun compte Torii pour cette adresse. Crée-le dans Torii sur ton PC, puis reviens ici.",
+  verrou:
+    "Tant qu'aucun pseudo n'est choisi, aucun compte n'est créé. Fermer cette page maintenant annule l'inscription, sans rien laisser derrière.",
+  refus: {
+    tropDeRequetes: "Trop de demandes en ce moment. Réessaie dans une minute.",
+    emailInvalide: "Cette adresse e-mail n'est pas valide.",
+    adresseJetable: "Torii n'accepte pas les adresses jetables : le jour où elles disparaissent, le compte est perdu.",
+    adresseBloquee: "Trop de codes faux pour cette adresse. Réessaie demain.",
+    tropFrequent: "Un code vient d'être envoyé. Réessaie dans une minute.",
+    tropDEnvois: "Trop de codes demandés. Réessaie dans une heure.",
+    codesEpuises: "Trop de codes demandés depuis cette connexion aujourd'hui. Réessaie demain.",
+    envoisEpuises: "Torii a envoyé tous ses codes pour aujourd'hui. Réessaie demain.",
+    comptesEpuises: "Trop de comptes créés depuis cette connexion aujourd'hui. Réessaie demain.",
+    envoiImpossible: "Impossible d'envoyer le code pour l'instant.",
+    codeExpire: "Ce code n'est plus valable. Demandes-en un nouveau.",
+    codeIncorrect: "Code incorrect.",
+    tropDEssais: "Trop d'essais. Demande un nouveau code.",
+  },
   captcha: {
     echec: "La vérification anti-robot n'a pas pu se charger.",
     reessayer: "Réessayer",
@@ -14,7 +30,7 @@ export default {
   },
   bibliotheque: {
     videTitre: "Ta bibliothèque n'est pas encore ici",
-    videTexte: "Dans Torii sur ton PC, ouvre Paramètres → Réseau Torii et active la synchronisation de la bibliothèque. Tes jeux apparaîtront ici.",
+    videTexte: "Tes jeux viennent de Torii sur ton PC. Connecte-toi là-bas avec ce compte, puis active la synchronisation de la bibliothèque dans Paramètres → Réseau Torii. Ils apparaîtront ici.",
     versBoutique: "Aller à la Boutique",
     indisponible: "Ta bibliothèque n'a pas pu être chargée.",
   },
@@ -22,6 +38,8 @@ export default {
     langueNavigateur: "Suivre le navigateur",
     regionNavigateur: "Suivre le navigateur ({pays})",
     revendeursLocaux: "Cette liste suit ton compte, sur tous tes appareils.",
+    suppressionAide:
+      "Ton compte, ton pseudo, tes amis, ta wishlist Torii et ta bibliothèque synchronisée disparaissent. Les jeux et les réglages de ton PC ne bougent pas.",
   },
   fiche: {
     voirPrix: "Voir les prix",

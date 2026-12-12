@@ -195,6 +195,7 @@ async function logout() {
 async function deleteAccount() {
   await toriiDeleteAccount();
   await oublierLeCompte();
+  if (MODE_WEB) window.location.reload(); // Comme après une déconnexion.
 }
 
 /**

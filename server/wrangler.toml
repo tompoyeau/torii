@@ -58,11 +58,10 @@ name = "RL_CODE"
 namespace_id = "2002"
 simple = { limit = 5, period = 60 }
 
-# 🔑 Envoi de codes, pour le SERVICE ENTIER (une seule clé, « global »). C'est le seul
-# rempart contre une attaque distribuée, où chaque requête vient d'une IP différente — par
-# exemple une page web qui fait appeler la route par le navigateur de ses visiteurs. Sans
-# lui, le compte Resend est suspendu et le domaine grillé : plus personne ne se connecte,
-# y compris les comptes existants. Mieux vaut un 429 passager.
+# 🔑 Envoi de codes, pour le SERVICE ENTIER : une clé pour le web, une pour l'application. Il
+# étale une attaque distribuée, où chaque requête vient d'une IP différente. ⚠️ Il ne protège
+# pas la journée : à 20 par minute, les 100 e-mails quotidiens partent en 5 minutes. C'est le
+# rôle de la réserve du jour (cf. src/quotas.js).
 [[ratelimits]]
 name = "RL_CODE_GLOBAL"
 namespace_id = "2003"

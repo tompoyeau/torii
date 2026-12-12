@@ -185,7 +185,7 @@ onBeforeUnmount(() => {
         <p class="hint">{{ t("comptes.torii.sansMotDePasse") }}</p>
         <CaptchaTurnstile v-if="MODE_WEB" ref="captchaEl" @jeton="captcha = $event" />
         <p v-if="MODE_WEB" class="hint">
-          {{ t("web.sansCompte") }}
+          {{ t("web.depuisLePc") }}
           <a href="https://torii-app.fr/#telecharger" target="_blank" rel="noopener">{{ t("web.telecharger") }}</a>
         </p>
         <div class="actions">
@@ -241,7 +241,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <p class="locked">
-          {{ t("comptes.torii.verrou") }}
+          {{ MODE_WEB ? t("web.verrou") : t("comptes.torii.verrou") }}
         </p>
       </form>
 

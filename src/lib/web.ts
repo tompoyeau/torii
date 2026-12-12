@@ -2,7 +2,7 @@ import { t, type Cle } from "../i18n";
 import { fusionnerAppareils } from "./libraries";
 import { CLE_A_ENVOYER, CLE_COMPTE } from "./revendeurs";
 import type {
-  Abonnement, GameDto, GameMeta, LibGame, LibraryIndex, LibrarySnapshot, OwnedGameSheet, PlatformId, Sortie, StatsJeu, ToriiAccount, ToriiDevice, ToriiSignIn, WishlistItem,
+  Abonnement, GameDto, GameMeta, LibGame, LibraryIndex, LibrarySnapshot, OwnedGameSheet, PlatformId, Sortie, StatsJeu, ToriiAccount, ToriiBlocked, ToriiDevice, ToriiSignIn, WishlistItem,
 } from "../types";
 
 /**
@@ -113,16 +113,31 @@ async function appel<T>(base: string, chemin: string, init: RequestInit = {}): P
     oublierLaSession();
     window.location.reload();
   }
-  // Le serveur n'écrit qu'en français : ces deux-là s'affichent sur le web, dans la langue de l'interface.
-  if (corps?.error === "compte_inexistant") throw new Error(t("web.pasDeCompte"));
-  if (corps?.error === "captcha_refuse") throw new Error(t("web.captcha.refuse"));
-  const refusDePseudo = REFUS_DE_PSEUDO[corps?.error as string];
-  if (refusDePseudo) throw new Error(t(refusDePseudo));
+  const refus = REFUS[corps?.error as string];
+  if (refus) throw new Error(t(refus));
   throw new Error(corps?.message ?? t("web.injoignable"));
 }
 
-/** Les refus d'un pseudo (`server/src/pseudo.js`, `auth.js`), dans la langue de l'interface. */
-const REFUS_DE_PSEUDO: Record<string, Cle> = {
+/**
+ * Les refus du serveur pendant la connexion et l'inscription (`server/src/auth.js`, `quotas.js`,
+ * `pseudo.js`), dans la langue de l'interface : lui n'écrit qu'en français.
+ */
+const REFUS: Record<string, Cle> = {
+  trop_de_requetes: "web.refus.tropDeRequetes",
+  captcha_refuse: "web.captcha.refuse",
+  email_invalide: "web.refus.emailInvalide",
+  adresse_jetable: "web.refus.adresseJetable",
+  adresse_bloquee: "web.refus.adresseBloquee",
+  trop_frequent: "web.refus.tropFrequent",
+  trop_d_envois: "web.refus.tropDEnvois",
+  codes_epuises: "web.refus.codesEpuises",
+  envois_epuises: "web.refus.envoisEpuises",
+  comptes_epuises: "web.refus.comptesEpuises",
+  envoi_impossible: "web.refus.envoiImpossible",
+  code_expire: "web.refus.codeExpire",
+  code_incorrect: "web.refus.codeIncorrect",
+  trop_d_essais: "web.refus.tropDEssais",
+  inscription_expiree: "comptes.torii.inscriptionExpiree",
   pseudo_manquant: "comptes.torii.pseudoErreur.longueur",
   pseudo_longueur: "comptes.torii.pseudoErreur.longueur",
   pseudo_caracteres: "comptes.torii.pseudoErreur.caracteres",
@@ -347,16 +362,27 @@ const COMMANDES: Record<string, (a: Args) => Promise<unknown>> = {
     const r = await envoyer<{ devCode?: string }>("/v1/auth/request-code", { email, captcha });
     return r.devCode ?? null;
   },
-  // 🔑 Pas de création de compte sur le web : un compte se crée dans l'application, et le serveur
-  // refuse d'en créer un depuis une page (`server/src/captcha.js`).
+  // `deferProfile` : comme l'application, rien ne se crée avant le choix du pseudo (`torii_signup`).
   torii_verify: async ({ email, code }): Promise<ToriiSignIn> => {
-    const r = await envoyer<{ token: string; account: ToriiAccount }>("/v1/auth/verify", {
+    const r = await envoyer<{ token?: string; account?: ToriiAccount; signupToken?: string }>("/v1/auth/verify", {
       email,
       code,
       device: nomAppareil(),
+      deferProfile: true,
     });
+    if (r.signupToken) return { account: null, created: true, signupToken: r.signupToken };
+    if (!r.token || !r.account) throw new Error(t("web.injoignable"));
     ecrireJeton(r.token);
     return { account: r.account, created: false, signupToken: null };
+  },
+  torii_signup: async ({ signupToken, displayName }): Promise<ToriiAccount> => {
+    const r = await envoyer<{ token: string; account: ToriiAccount }>("/v1/auth/signup", {
+      signupToken,
+      displayName,
+      device: nomAppareil(),
+    });
+    ecrireJeton(r.token);
+    return r.account;
   },
   torii_me: async () => {
     if (!sessionPresente()) return null;
@@ -370,11 +396,19 @@ const COMMANDES: Record<string, (a: Args) => Promise<unknown>> = {
       oublierLaSession();
     }
   },
+  // La session n'est oubliée qu'une fois le compte effacé : un échec doit pouvoir se retenter.
+  torii_delete_account: async () => {
+    await api("/v1/me", { method: "DELETE" });
+    oublierLaSession();
+  },
   torii_set_profile: async ({ displayName }) =>
     (await envoyer<{ account: ToriiAccount }>("/v1/me", { displayName }, "PATCH")).account,
   torii_devices: async () => (await api<{ sessions: ToriiDevice[] }>("/v1/sessions")).sessions,
   torii_revoke_device: ({ id }) => api(`/v1/sessions/${id}`, { method: "DELETE" }),
   torii_revoke_other_devices: () => api("/v1/sessions", { method: "DELETE" }),
+  // Bloquer se fait depuis la liste d'amis, donc sur le PC. Voir la liste et débloquer marchent partout.
+  torii_blocked: async () => (await api<{ blocked: ToriiBlocked[] }>("/v1/friends/blocked")).blocked,
+  torii_unblock: ({ accountId }) => api(`/v1/friends/blocked/${accountId}`, { method: "DELETE" }),
 
   // Bibliothèque
   scan_library: () => bibliotheque(),

@@ -13,8 +13,10 @@ import {
   normalizeEmail, now, randomCode, randomToken, sameHash,
 } from "./lib.js";
 import { captchaValide, depuisUnePage } from "./captcha.js";
+import { adresseJetable } from "./jetables.js";
 import { forgetAllLibraries } from "./library.js";
 import { clePseudo, DELAI_CHANGEMENT, pseudoParDefaut, verifierPseudo } from "./pseudo.js";
+import { oublierJoursPasses, reserverCompte, reserverEnvoi } from "./quotas.js";
 import { OUBLI_DES_REFUS } from "./social.js";
 
 /** Les colonnes d'un compte que lisent `publicAccount` et les routes connectées. */
@@ -137,7 +139,11 @@ async function lireLaissezPasser(jeton, env) {
  * `POST /v1/auth/request-code` — envoie un code à l'adresse donnée.
  *
  * 🔑 Répond **toujours** la même chose, que l'adresse ait un compte ou non : sinon
- * cette route devient un moyen de savoir qui est inscrit sur Torii.
+ * cette route devient un moyen de savoir qui est inscrit sur Torii. Seule exception, les
+ * adresses jetables, refusées sauf si un compte existe déjà : leurs boîtes n'ont rien de privé.
+ *
+ * 🔑 L'ORDRE COMPTE. Les contrôles gratuits et l'anti-robot d'abord, les compteurs partagés par
+ * tout le service en dernier : sinon des demandes refusées suffiraient à les vider.
  */
 export async function requestCode(request, env) {
   const data = (await body(request)) || {};
@@ -146,7 +152,8 @@ export async function requestCode(request, env) {
     return fail(400, "email_invalide", "Cette adresse e-mail n'est pas valide.");
   }
 
-  if (depuisUnePage(request)) {
+  const provenance = depuisUnePage(request) ? "web" : "appli";
+  if (provenance === "web") {
     const ip = request.headers.get("cf-connecting-ip");
     if (!(await captchaValide(env, data.captcha, ip))) {
       return fail(403, "captcha_refuse", "La vérification anti-robot n'a pas abouti. Réessaie.");
@@ -157,6 +164,10 @@ export async function requestCode(request, env) {
   // blocage vaut pour une adresse, qu'elle ait un compte ou non.
   if (await adresseBloquee(env, email)) {
     return fail(429, "adresse_bloquee", ADRESSE_BLOQUEE);
+  }
+
+  if (adresseJetable(email) && !(await compteExiste(env, email))) {
+    return fail(400, "adresse_jetable", "Torii n'accepte pas les adresses jetables : le jour où elles disparaissent, le compte est perdu.");
   }
 
   const existing = await env.DB.prepare(
@@ -172,6 +183,15 @@ export async function requestCode(request, env) {
   if (!fresh && existing.sends >= MAX_SENDS) {
     return fail(429, "trop_d_envois", "Trop de codes demandés. Réessaie dans une heure.");
   }
+
+  // Une clé par provenance : une rafale sur le web ne doit pas faire attendre l'application.
+  if (!(await env.RL_CODE_GLOBAL.limit({ key: provenance })).success) {
+    const message = "Le service envoie trop de codes en ce moment. Réessaie dans une minute.";
+    return json({ error: "trop_de_requetes", message }, 429, { "retry-after": "60" });
+  }
+  const refus = await reserverEnvoi(env, request, provenance);
+  if (refus) return refus;
+
   const sends = fresh ? 1 : existing.sends + 1;
   const windowStart = fresh ? now() : existing.window_start;
 
@@ -188,6 +208,10 @@ export async function requestCode(request, env) {
     .run();
 
   return await deliver(env, email, code);
+}
+
+async function compteExiste(env, email) {
+  return !!(await env.DB.prepare("SELECT 1 FROM accounts WHERE email = ?").bind(email).first());
 }
 
 /** Corps du message, en texte et en HTML — les deux, pour le rendu et pour l'antispam. */
@@ -303,10 +327,11 @@ export async function verifyCode(request, env) {
   // pseudo tout de suite, plutôt que de laisser le nom dérivé de l'adresse e-mail.
   const created = !account;
 
-  // Un compte se crée dans l'application, jamais depuis une page web. Le dire ici ne révèle rien :
-  // pour arriver jusque-là, il a fallu lire le code reçu dans cette boîte.
-  if (created && depuisUnePage(request)) {
-    return fail(403, "compte_inexistant", "Aucun compte Torii pour cette adresse. Crée-le dans Torii sur ton PC, puis reviens ici.");
+  // Une page qui ne demande pas l'inscription différée est une version web d'avant la création de
+  // compte, restée ouverte dans un onglet : elle ne saurait pas faire choisir un pseudo. Le dire
+  // ici ne révèle rien : pour arriver jusque-là, il a fallu lire le code reçu dans cette boîte.
+  if (created && !data.deferProfile && depuisUnePage(request)) {
+    return fail(403, "compte_inexistant", "Aucun compte Torii pour cette adresse. Recharge la page pour en créer un.");
   }
 
   // 🔑 Inscription différée, quand le client le demande. On ne crée rien ici : on renvoie
@@ -325,6 +350,8 @@ export async function verifyCode(request, env) {
   }
 
   if (!account) {
+    const refus = await reserverCompte(env, request);
+    if (refus) return refus;
     // Ancien client, qui ne demande pas de pseudo : un nom neutre (cf. `pseudoParDefaut`),
     // que le premier changement, libre, remplacera.
     account = await creerCompte(env, email, () => pseudoParDefaut());
@@ -405,9 +432,6 @@ async function ouvrirSession(env, accountId, device) {
  * compte : c'est exactement la garantie demandée côté application.
  */
 export async function signup(request, env) {
-  if (depuisUnePage(request)) {
-    return fail(403, "compte_inexistant", "Un compte Torii se crée dans Torii sur ton PC.");
-  }
   const data = (await body(request)) || {};
   const device = clamp(data.device, 60) || "inconnu";
   const verdict = verifierPseudo(data.displayName);
@@ -427,6 +451,8 @@ export async function signup(request, env) {
 
   if (!account) {
     if (await pseudoPris(env, verdict.cle)) return fail(409, "pseudo_pris", PSEUDO_PRIS);
+    const refus = await reserverCompte(env, request);
+    if (refus) return refus;
     // L'index d'unicité tranche la course que le contrôle ci-dessus ne voit pas.
     account = await creerCompte(env, email, () => verdict.pseudo, 1);
     if (!account) return fail(409, "pseudo_pris", PSEUDO_PRIS);
@@ -561,6 +587,7 @@ export async function menage(env) {
     env.DB.prepare("DELETE FROM login_echecs WHERE depuis < ?").bind(instant - FENETRE_ECHECS),
     env.DB.prepare("DELETE FROM refus_amis WHERE refuse_at < ?").bind(instant - OUBLI_DES_REFUS),
     env.DB.prepare("DELETE FROM invitations_jour WHERE jour < ?").bind(Math.floor(instant / 86400)),
+    oublierJoursPasses(env),
   ]);
 }
 

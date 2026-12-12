@@ -1253,11 +1253,10 @@ async function remettre(o: JeuOublie) {
                 <button class="ghost-btn" @click="toriiLogout()">{{ t("reglages.torii.appareils.deconnecterCompte") }}</button>
               </div>
 
-              <template v-if="!MODE_WEB">
               <div class="divider" />
 
               <h3 class="sub-title danger">{{ t("reglages.torii.suppression.titre") }}</h3>
-              <p class="pane-hint">{{ t("reglages.torii.suppression.aide") }}</p>
+              <p class="pane-hint">{{ MODE_WEB ? t("web.reglages.suppressionAide") : t("reglages.torii.suppression.aide") }}</p>
 
               <div v-if="!deleteOpen" class="row-actions">
                 <button class="danger-btn" @click="openDelete">{{ t("reglages.torii.suppression.bouton") }}</button>
@@ -1287,7 +1286,6 @@ async function remettre(o: JeuOublie) {
                 </div>
                 <p v-if="deleteError" class="row-error" role="alert">{{ deleteError }}</p>
               </div>
-              </template>
             </template>
           </template>
 

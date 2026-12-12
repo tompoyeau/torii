@@ -36,6 +36,7 @@ import { releverGithub, releverStats } from "./releves.js";
 import { addToWishlist, readWishlist, removeFromWishlist, setSteamWishlist } from "./wishlist.js";
 import { readHorsLauncher, setHorsLauncher } from "./horsLauncher.js";
 import { relayerVersUmami } from "./umami.js";
+import { reseauDe } from "./quotas.js";
 
 /**
  * Plafond absolu du corps d'une requête, toutes routes confondues — la plus généreuse est
@@ -160,8 +161,8 @@ export default {
     }
 
     // `cf-connecting-ip` est posée par Cloudflare et ne peut pas être usurpée par le
-    // client. Absente en local (`wrangler dev`), d'où le repli.
-    const ip = request.headers.get("cf-connecting-ip") || "local";
+    // client. En IPv6 on compte par préfixe, pas par adresse (cf. `reseau`).
+    const ip = reseauDe(request);
     if (!(await env.RL_API.limit({ key: ip })).success) {
       return trop("Trop de requêtes depuis cette connexion. Réessaie dans une minute.");
     }
@@ -179,26 +180,18 @@ export default {
     const open = PUBLIC[key];
     if (open) {
       /**
-       * 🔑 Deux verrous distincts sur l'envoi de codes, parce qu'ils protègent deux choses
-       * différentes.
-       *
-       * Par IP : empêche qu'une seule machine ne mitraille des adresses. Les garde-fous
+       * 🔑 Premier verrou sur l'envoi de codes, par connexion : empêche qu'une seule machine ne mitraille des adresses. Les garde-fous
        * déjà en place (`login_codes`) sont **par adresse e-mail** — ils protègent la boîte
        * de quelqu'un, pas le service : 10 000 adresses différentes les traversent sans en
        * déclencher un seul.
        *
-       * Global : plafonne ce que le service entier peut envoyer en une minute. C'est le
-       * seul rempart contre une attaque distribuée (une page web qui fait appeler cette
-       * route par le navigateur de ses visiteurs — autant d'IP différentes). Sans lui, le
-       * compte Resend est suspendu et le domaine grillé : plus personne ne peut se
-       * connecter, y compris les comptes existants. Un 429 passager est moins grave.
+       * Les verrous du service entier (`RL_CODE_GLOBAL` et la réserve du jour) sont dans
+       * `requestCode`, après l'anti-robot. ⚠️ Pas ici : comptés d'abord, ils se videraient
+       * avec des demandes qui n'auraient de toute façon rien envoyé.
        */
       if (key === "POST /v1/auth/request-code") {
         if (!(await env.RL_CODE.limit({ key: ip })).success) {
           return trop("Trop de codes demandés depuis cette connexion. Réessaie dans une minute.");
-        }
-        if (!(await env.RL_CODE_GLOBAL.limit({ key: "global" })).success) {
-          return trop("Le service envoie trop de codes en ce moment. Réessaie dans une minute.");
         }
       }
       return await run(open, request, env);
