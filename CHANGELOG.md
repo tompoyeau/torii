@@ -5,6 +5,14 @@ Les notes de chaque version sont extraites automatiquement par la CI (section
 Ajoute une section en tête avant de tagger une nouvelle version — **et sa traduction
 dans `CHANGELOG.en.md`**, qui alimente la page anglaise des notes de version.
 
+## 0.33.0
+- **Tes jeux Xbox et Game Pass installés.** Un jeu installé depuis l'appli Xbox ou le Microsoft Store apparaît dans ta bibliothèque dès son installation, quel que soit le disque ou le dossier, sans compte à connecter. Torii le lance, retient ta dernière partie et ouvre sa page dans l'appli Xbox pour le désinstaller.
+- **Ton compte Xbox.** Connecte ton compte Microsoft dans Paramètres › Comptes & launchers : les jeux PC Xbox et Game Pass que tu as déjà lancés arrivent avec leur temps de jeu et leur dernière session, installés ou non. Tu te connectes sur la page officielle de Microsoft, et Torii ne voit jamais ton mot de passe.
+- **Acheté ou Game Pass ?** Microsoft ne le dit pas. Les jeux Xbox ont donc leur propre vue, à côté de « Famille », et ne comptent pas dans « Mes jeux ». Si tu en as acheté un, active « Acheté sur Xbox » sur sa fiche : il rejoint tes jeux, et tes amis peuvent le voir si tu partages ta bibliothèque. Un bandeau « Game Pass » signale ceux qui sont au catalogue PC du jour.
+- **Ton compte Torii se crée aussi sur la version web.** Sur app.torii-app.fr, une adresse e-mail suffit pour ouvrir la Boutique et ta wishlist, même sans PC. Tu peux aussi y supprimer ton compte.
+- **L'e-mail de connexion parle ta langue.** Le code arrive en anglais si Torii est en anglais.
+- **Ton compte Torii mieux protégé.** Le nombre de codes demandés et de comptes créés depuis une même connexion internet est limité chaque jour, et les adresses e-mail jetables les plus courantes ne permettent plus d'en créer un.
+
 ## 0.32.0
 - **Le calendrier des sorties.** Un bouton « Calendrier des sorties », dans la page Wishlist, range ta wishlist sur une frise par date de sortie : ce qui est sorti à gauche, « Aujourd'hui » au milieu, et à droite ce qui arrive, mois par mois. Un jeu annoncé pour un trimestre ou une année a sa propre colonne, et un jeu sans date annoncée va dans « Date inconnue ».
 - **Le Game Pass dans la Boutique.** Un bandeau vert « Game Pass » en haut des jaquettes signale les jeux inclus dans le Game Pass, dans la Boutique comme dans ta wishlist. Leur fiche indique les formules qui les comprennent (Essential, Premium, Ultimate, PC Game Pass), et la date à laquelle ils quittent le Game Pass quand elle est annoncée.

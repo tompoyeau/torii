@@ -5,6 +5,14 @@ English release notes page (`npm run build:notes` → `site/en/release-notes/`).
 Add each new version here at the same time as in `CHANGELOG.md`, with the same
 `## X.Y.Z` heading. UI labels quoted in a note must match the English app.
 
+## 0.33.0
+- **Your installed Xbox and Game Pass games.** A game installed from the Xbox app or the Microsoft Store shows up in your library as soon as it's installed, whatever the drive or folder, with no account to connect. Torii launches it, remembers your last session, and opens its page in the Xbox app to uninstall it.
+- **Your Xbox account.** Connect your Microsoft account in Settings › Accounts & launchers: the Xbox and Game Pass PC games you've already launched come in with their playtime and last session, installed or not. You sign in on Microsoft's official page, and Torii never sees your password.
+- **Bought or Game Pass?** Microsoft doesn't say. So Xbox games get their own view, next to “Family”, and don't count in “My games”. If you bought one, turn on “Bought on Xbox” on its page: it joins your games, and your friends can see it if you share your library. A “Game Pass” band marks the ones in today's PC catalog.
+- **You can create your Torii account on the web version too.** On app.torii-app.fr, an email address is all it takes to open the Store and your wishlist, even without a PC. You can also delete your account there.
+- **The sign-in email speaks your language.** The code arrives in English when Torii is in English.
+- **Your Torii account is better protected.** The number of codes requested and accounts created from the same internet connection is limited each day, and the most common disposable email addresses can no longer be used to create one.
+
 ## 0.32.0
 - **The release calendar.** A “Release calendar” button on the Wishlist page lays out your wishlist on a timeline by release date: released games on the left, “Today” in the middle, and upcoming games on the right, month by month. A game announced for a quarter or a year gets its own column, and a game without an announced date goes into “Unknown date”.
 - **Game Pass in the Store.** A green “Game Pass” band at the top of the covers marks the games included with Game Pass, in the Store and in your wishlist. Their product page lists the plans that include them (Essential, Premium, Ultimate, PC Game Pass), and the date they leave Game Pass when it's announced.
