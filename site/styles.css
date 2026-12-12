@@ -162,8 +162,8 @@ h1, h2, h3 { letter-spacing: -0.025em; line-height: 1.12; }
    Les dessins, eux, montrent l'IDÉE de la section — ils ne prétendent pas montrer le
    produit. La seule capture restante est celle de l'en-tête, et la démo fait le reste.
 
-   Les sept dessins partagent ce jeu de classes : c'est ce qui les fait lire comme une
-   famille plutôt que comme sept illustrations trouvées au hasard. Ils héritent des
+   Les huit dessins partagent ce jeu de classes : c'est ce qui les fait lire comme une
+   famille plutôt que comme huit illustrations trouvées au hasard. Ils héritent des
    jetons de couleur, donc ils suivent le thème clair sans une règle de plus. */
 
 .section-illu, .essai-illu { margin: 0; }
@@ -208,6 +208,42 @@ h1, h2, h3 { letter-spacing: -0.025em; line-height: 1.12; }
   color: var(--accent);
   fill: none; stroke: currentColor; stroke-width: 1.8;
   stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* --- Version web : étapes d'installation ----------------------------------------
+   Prolonge la section `#web` : la marge haute rattrape celle de `.section`, pour que les
+   deux blocs se lisent comme un seul. */
+.cta-web { margin-top: 12px; }
+/* `.section p` écraserait sinon la taille et la marge de la ligne sous le bouton. */
+.section .sous-cta { margin: 15px 0 0; font-size: 13.5px; color: var(--text-faint); }
+.installation { max-width: var(--large); margin: -44px auto 96px; padding: 0 24px; }
+.installation > h3 { margin: 0 0 18px; font-size: 19px; font-weight: 700; }
+.grille-installation { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.grille-installation article {
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.grille-installation h4 { margin: 0 0 14px; font-size: 16px; font-weight: 700; letter-spacing: -0.015em; }
+.grille-installation ol { margin: 0; padding: 0; list-style: none; counter-reset: etape; }
+.grille-installation li {
+  counter-increment: etape; position: relative;
+  padding-left: 34px; margin-bottom: 12px;
+  color: var(--text-dim); font-size: 14.5px; line-height: 1.5;
+}
+.grille-installation li:last-child { margin-bottom: 0; }
+.grille-installation li::before {
+  content: counter(etape); position: absolute; left: 0; top: 0;
+  width: 22px; height: 22px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700;
+}
+.grille-installation strong { color: var(--text); font-weight: 600; }
+.installation .limite { margin: 18px 0 0; font-size: 14px; color: var(--text-faint); }
+@media (max-width: 900px) {
+  .installation { margin: -32px auto 68px; }
+  .grille-installation { grid-template-columns: 1fr; }
 }
 
 /* --- Comparaison -------------------------------------------------------------- */

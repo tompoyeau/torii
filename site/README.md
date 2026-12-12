@@ -152,6 +152,18 @@ tête du fichier). Même taille que la française (1700×1020), JPEG qualité 82
 récent, et VALORANT ou Minecraft (sans jaquette publique) donnaient un bandeau uni et des
 cartes vides en tête. Voir le commentaire de `mockGames()` dans `src/data/games.ts`.
 
+## La section « version web »
+
+`#web` présente `app.torii-app.fr` et donne les étapes d'installation sur téléphone. Elle ne
+décrit que ce que cette version fait vraiment (ARCHITECTURE.md, « Version web ») : compte
+obligatoire (il se crée sur place ou dans l'application), bibliothèque synchronisée depuis le PC, ni lancement de jeu ni amis. Si l'un de ces
+points change, la section, la carte « Gratuit », et deux questions de la FAQ (le compte, Mac et
+Linux, plus leur copie en JSON-LD) sont à revoir, dans les deux langues.
+
+⚠️ **`styles.css?v=2` sur les deux accueils.** `.htaccess` garde la feuille 7 jours : une section
+ajoutée avec ses propres règles s'afficherait sans mise en forme chez un visiteur récent. Augmenter
+ce numéro quand une page a besoin de règles nouvelles.
+
 ## Les pages secondaires (`steam/`, `notes-de-version/`)
 
 L'accueil vend le produit ; ces deux pages répondent à une question précise que l'accueil
@@ -209,7 +221,7 @@ traitée comme tel.
 dire la même chose : un balisage qui ne correspond pas au texte affiché est une raison
 d'être ignoré, parfois de se faire sanctionner. Cinq questions des deux côtés, vérifié.
 
-## Une seule capture, et sept dessins
+## Une seule capture, et huit dessins
 
 La page a compté sept copies d'écran ; elle n'en garde **qu'une**, celle de l'en-tête.
 Les sections sont illustrées par des dessins au trait, écrits en SVG directement dans
@@ -240,7 +252,7 @@ Format : 1700 px de large, JPEG qualité 82 (310 Ko). L'hébergement est limité
 
 ### Les dessins
 
-Sept `<svg class="illu">` dans `index.html`, sur une grille `viewBox="0 0 460 300"`
+Huit `<svg class="illu">` dans `index.html`, sur une grille `viewBox="0 0 460 300"`
 commune, plus une petite icône par carte de la section « pourquoi » (`.ico-carte`).
 
 🔑 **Aucune couleur en dur.** Tout passe par les classes définies dans `styles.css`
