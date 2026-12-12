@@ -289,7 +289,7 @@ Les routes privées attendent `Authorization: Bearer <jeton>`.
 
 | Route | Rôle |
 |---|---|
-| `POST /v1/auth/request-code` | Envoie un code à une adresse. Réponse identique que le compte existe ou non. |
+| `POST /v1/auth/request-code` | `{ email, langue, captcha }` : envoie un code à une adresse. Réponse identique que le compte existe ou non. `langue` (`fr` ou `en`) est celle de l'e-mail, en français si elle manque. |
 | `POST /v1/auth/verify` | `{ email, code, device }` → jeton de session. Crée le compte à la première connexion. |
 | `POST /v1/auth/logout` | Révoque la session courante (les autres appareils restent connectés). |
 | `GET /v1/me` | Le compte connecté. |

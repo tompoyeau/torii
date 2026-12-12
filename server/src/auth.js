@@ -207,28 +207,45 @@ export async function requestCode(request, env) {
     .bind(email, await hash(code, env.PEPPER), now() + CODE_TTL, now(), sends, windowStart)
     .run();
 
-  return await deliver(env, email, code);
+  return await deliver(env, email, code, data.langue);
 }
 
 async function compteExiste(env, email) {
   return !!(await env.DB.prepare("SELECT 1 FROM accounts WHERE email = ?").bind(email).first());
 }
 
-/** Corps du message, en texte et en HTML — les deux, pour le rendu et pour l'antispam. */
-function codeMessage(code) {
+/** Les mots du message, par langue. `duree` suit `CODE_TTL`. */
+const MOTS_DU_CODE = {
+  fr: {
+    sujet: "ton code de connexion Torii",
+    titre: "Ton code de connexion Torii :",
+    duree: "Il est valable 10 minutes et ne sert qu'une fois.",
+    doute: "Si tu n'as rien demandé, ignore ce message : personne ne peut se connecter sans ce code.",
+  },
+  en: {
+    sujet: "your Torii sign-in code",
+    titre: "Your Torii sign-in code:",
+    duree: "It's valid for 10 minutes and works only once.",
+    doute: "If you didn't ask for it, ignore this message: no one can sign in without this code.",
+  },
+};
+
+/**
+ * Corps du message, en texte et en HTML — les deux, pour le rendu et pour l'antispam.
+ *
+ * `langue` est celle de l'interface qui demande. Le français pour tout ce qui n'est pas « en » :
+ * les versions de l'application qui ne la disent pas l'ont toujours reçu ainsi.
+ */
+function codeMessage(code, langue) {
+  const mots = langue === "en" ? MOTS_DU_CODE.en : MOTS_DU_CODE.fr;
   return {
-    subject: `${code} — ton code de connexion Torii`,
-    text: [
-      `Ton code de connexion Torii : ${code}`,
-      "",
-      "Il est valable 10 minutes et ne sert qu'une fois.",
-      "Si tu n'as rien demandé, ignore ce message : personne ne peut se connecter sans ce code.",
-    ].join("\n"),
+    subject: `${code} — ${mots.sujet}`,
+    text: [`${mots.titre} ${code}`, "", mots.duree, mots.doute].join("\n"),
     html:
-      `<p>Ton code de connexion Torii :</p>` +
+      `<p>${mots.titre}</p>` +
       `<p style="font-size:30px;font-weight:700;letter-spacing:.18em;margin:16px 0">${code}</p>` +
-      `<p>Il est valable 10 minutes et ne sert qu'une fois.</p>` +
-      `<p style="color:#666">Si tu n'as rien demandé, ignore ce message : personne ne peut se connecter sans ce code.</p>`,
+      `<p>${mots.duree}</p>` +
+      `<p style="color:#666">${mots.doute}</p>`,
   };
 }
 
@@ -243,9 +260,9 @@ function codeMessage(code) {
  *      permet de tester sans aucun service d'envoi. ⚠️ Jamais en production : il suffit
  *      alors de lire la réponse pour se connecter avec n'importe quelle adresse.
  */
-async function deliver(env, email, code) {
+async function deliver(env, email, code, langue) {
   const from = env.EMAIL_FROM || "torii@example.com";
-  const msg = codeMessage(code);
+  const msg = codeMessage(code, langue);
 
   if (env.RESEND_API_KEY) {
     const r = await fetch("https://api.resend.com/emails", {

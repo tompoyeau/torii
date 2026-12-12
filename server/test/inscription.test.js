@@ -179,6 +179,30 @@ test("les adresses jetables sont refusées, sauf pour un compte qui existe déj�
   }
 });
 
+test("l'e-mail part dans la langue de l'interface, en français si elle n'est pas dite", async () => {
+  const env = environnement({ RESEND_API_KEY: "cle", EMAIL_FROM: "torii@exemple.fr" });
+  const envois = [];
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, "https://api.resend.com/emails");
+    envois.push(JSON.parse(init.body));
+    return Response.json({ id: "1" });
+  };
+  const demander = (email, langue) => appeler(env, "/v1/auth/request-code", { email, langue });
+  assert.deepEqual(await demander("a@exemple.fr", "en"), { status: 200, ok: true, sent: true });
+  await demander("b@exemple.fr", "fr");
+  await demander("c@exemple.fr");
+  await demander("d@exemple.fr", { toString: "constructor" });
+
+  const [anglais, ...francais] = envois;
+  assert.match(anglais.subject, /^\d{6} — your Torii sign-in code$/);
+  for (const partie of [anglais.text, anglais.html]) {
+    assert.ok(partie.includes(anglais.subject.slice(0, 6)));
+    assert.doesNotMatch(partie, /valable|connexion/);
+  }
+  assert.equal(francais.length, 3);
+  for (const m of francais) assert.match(m.subject, /^\d{6} — ton code de connexion Torii$/);
+});
+
 test("un réseau : l'adresse en IPv4, le préfixe /64 en IPv6", () => {
   assert.equal(reseau("203.0.113.9"), "203.0.113.9");
   assert.equal(reseau("::ffff:203.0.113.9"), "203.0.113.9");

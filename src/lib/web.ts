@@ -359,7 +359,7 @@ const COMMANDES: Record<string, (a: Args) => Promise<unknown>> = {
 
   // Compte
   torii_request_code: async ({ email, captcha }) => {
-    const r = await envoyer<{ devCode?: string }>("/v1/auth/request-code", { email, captcha });
+    const r = await envoyer<{ devCode?: string }>("/v1/auth/request-code", { email, captcha, langue: locale.langue });
     return r.devCode ?? null;
   },
   // `deferProfile` : comme l'application, rien ne se crée avant le choix du pseudo (`torii_signup`).
