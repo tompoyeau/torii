@@ -303,7 +303,7 @@ fn adresse_image(url: &str, largeur: u32) -> String {
 }
 
 /// Convertit une date UTC « 2026-08-22T11:23:45.1234567Z » en secondes Unix.
-fn date_unix(s: &str) -> Option<i64> {
+pub(crate) fn date_unix(s: &str) -> Option<i64> {
     let num = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
     let (y, mo, d) = (num(0..4)?, num(5..7)?, num(8..10)?);
     let (h, mi, se) = (num(11..13)?, num(14..16)?, num(17..19)?);
@@ -383,7 +383,7 @@ fn instantane(config_dir: &Path) -> Vec<GameDto> {
         .unwrap_or_default()
 }
 
-/// Les jeux Xbox connus (compte et PC) qui sont aujourd'hui au catalogue du PC Game Pass.
+/// Les jeux Xbox connus (compte et PC) que le PC Game Pass comprend aujourd'hui.
 /// `None` si Microsoft n'a pas répondu : on ne sait pas, ce qui n'est pas « non ».
 ///
 /// Ça parle du jeu, pas du joueur : l'abonnement n'est jamais lu, et un jeu acheté peut très
@@ -396,9 +396,10 @@ pub fn au_game_pass(config_dir: &Path) -> Option<Vec<String>> {
     if produits.is_empty() {
         return Some(Vec::new());
     }
-    let catalogue = crate::metadata::gamepass::catalogue_pc(config_dir)?;
+    let demandes: Vec<String> = produits.iter().map(|(_, produit)| produit.clone()).collect();
+    let inclus = crate::metadata::gamepass::inclus_pc(&demandes, config_dir)?;
     let mut ids: Vec<String> =
-        produits.into_iter().filter(|(_, produit)| catalogue.contains(produit)).map(|(id, _)| id).collect();
+        produits.into_iter().filter(|(_, produit)| inclus.contains(produit)).map(|(id, _)| id).collect();
     ids.sort();
     ids.dedup();
     Some(ids)

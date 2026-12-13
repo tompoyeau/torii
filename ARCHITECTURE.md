@@ -246,8 +246,11 @@ eux, sont relevés sans compte (`platforms/xbox.rs`).
 - **Amis et version web** : un jeu Xbox pas dit acheté n'est pas envoyé (`libsync::diffusable`), la liste déposée
   étant « ce que je possède ».
 - **Vue « Xbox »** : le même filtre que la plateforme, à côté de « Famille », affichée s'il y a de tels jeux.
-- **Repère « Game Pass »** : le jeu est dans la liste PC du catalogue aujourd'hui (`au_game_pass`, par identifiant de
-  produit). Il parle du jeu, pas de l'abonnement, et disparaît une fois le jeu dit acheté.
+- **Repère « Game Pass »** : le PC Game Pass comprend le jeu aujourd'hui (`au_game_pass`, par identifiant de
+  produit). Il parle du jeu, pas de l'abonnement, et disparaît une fois le jeu dit acheté. 🔑 La liste PC du
+  catalogue ne suffit pas : elle cite parfois un lot (« Avowed Standard Edition ») ou une réédition au lieu du
+  produit lancé. Pour un jeu absent de la liste, `gamepass::inclus_pc` lit sa licence au Store, qui nomme les
+  abonnements qui le débloquent (PC Game Pass : `CFQ7TTC0KGQ8`). Réponses gardées 24 h dans `gamepass_cache_v1_*`.
 - **Instantané** `xbox_library_v2.json`, rafraîchi à chaque relevé en ligne, gardé si Xbox ne répond pas ou
   répond vide. La fusion par id le réunit aux jeux installés. Les paquets d'ancien format (sans
   `MicrosoftGame.config`) y sont marqués installés, le compte étant seul à savoir que ce sont des jeux.

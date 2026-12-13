@@ -18,7 +18,7 @@ function demarrer() {
   const { games } = useLibrary();
   // Hors de tout composant : le relevé vaut pour toute la session, pas pour une carte.
   effectScope(true).run(() => {
-    const jeux = computed(() => games.value.filter((g) => g.xboxAccess).map(idXbox).sort().join());
+    const jeux = computed(() => games.value.filter((g) => g.xboxAccess).flatMap(idsXbox).sort().join());
     watch(
       jeux,
       async (ids) => {
@@ -32,9 +32,9 @@ function demarrer() {
   });
 }
 
-/** L'id de la copie Xbox d'un jeu (une carte fusionnée porte celui de sa copie principale). */
-export function idXbox(game: Game): string {
-  return game.sources?.find((s) => s.platform === "xbox")?.id ?? game.id;
+/** Les ids des copies Xbox d'un jeu : une carte fusionnée peut en réunir plusieurs (Fallout 4 et sa réédition). */
+function idsXbox(game: Game): string[] {
+  return game.sources?.filter((s) => s.platform === "xbox").map((s) => s.id ?? game.id) ?? [game.id];
 }
 
 export function useGamePassXbox() {
@@ -43,7 +43,8 @@ export function useGamePassXbox() {
   /** Au Game Pass aujourd'hui ? `null` : le jeu n'est pas concerné, ou on ne sait pas. */
   function auGamePass(game: Game): boolean | null {
     if (!game.xboxAccess || !auCatalogue.value) return null;
-    return auCatalogue.value.has(idXbox(game));
+    const connus = auCatalogue.value;
+    return idsXbox(game).some((id) => connus.has(id));
   }
 
   return { auGamePass };

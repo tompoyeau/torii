@@ -28,6 +28,11 @@ const LISTES: [(&str, &str); 4] = [
     ("pc", "609d944c-d395-4c0a-9ea4-e9f39b52c1ad"),
 ];
 
+/// L'abonnement « PC Game Pass » au Microsoft Store, tel que le citent les licences des jeux.
+const ABONNEMENT_PC: &str = "big:CFQ7TTC0KGQ8:";
+/// Produits demandés par appel au Store.
+const LOT_PRODUITS: usize = 20;
+
 /// Les listes bougent quelques fois par mois, la réponse pour un titre aussi.
 const DUREE_SECS: u64 = 24 * 3600;
 const MAX_TITRE: usize = 120;
@@ -203,6 +208,9 @@ struct Cache {
     listes: HashMap<String, Vec<String>>,
     /// Titre réduit → (date, formules).
     titres: HashMap<String, (u64, Vec<String>)>,
+    /// Produit absent de la liste PC → (date, débloqué quand même par le PC Game Pass).
+    #[serde(default)]
+    licences: HashMap<String, (u64, bool)>,
 }
 
 impl Cache {
@@ -244,10 +252,83 @@ fn telecharger_listes(region: &str) -> Option<HashMap<String, Vec<String>>> {
     Some(lues)
 }
 
-/// Les identifiants de produit du catalogue PC, pour les jeux Xbox de la bibliothèque : eux ont
-/// déjà leur identifiant, pas besoin de passer par le titre. `None` si Microsoft n'a pas répondu
-/// (ou rend une liste vide, ce qui n'est jamais vrai).
-pub fn catalogue_pc(dir: &Path) -> Option<HashSet<String>> {
+/// Le PC Game Pass débloque-t-il ce produit ? Lu dans ses licences : chaque offre du Store cite
+/// les produits qui donnent droit au jeu, abonnements compris. Une offre pas encore ouverte ou
+/// déjà close ne compte pas.
+fn debloque_par_abonnement(produit: &Value, maintenant: u64) -> bool {
+    let en_cours = |offre: &Value| {
+        let date = |champ: &str| offre["Conditions"][champ].as_str().and_then(crate::accounts::xbox::date_unix);
+        let t = maintenant as i64;
+        date("StartDate").is_none_or(|d| d <= t) && date("EndDate").is_none_or(|d| t < d)
+    };
+    let liste = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    liste(&produit["DisplaySkuAvailabilities"])
+        .iter()
+        .flat_map(|sku| liste(&sku["Availabilities"]))
+        .filter(en_cours)
+        .flat_map(|offre| liste(&offre["LicensingData"]["SatisfyingEntitlementKeys"]))
+        .flat_map(|droit| liste(&droit["EntitlementKeys"]))
+        .any(|cle| cle.as_str().is_some_and(|c| c.starts_with(ABONNEMENT_PC)))
+}
+
+/// Parmi ces produits du Store, ceux que le PC Game Pass comprend aujourd'hui. `None` si
+/// Microsoft n'a pas répondu.
+///
+/// 🔑 La liste du catalogue ne suffit pas : elle cite parfois un lot (« Avowed Standard
+/// Edition ») ou une réédition à la place du produit que le joueur a lancé. Pour un jeu qui n'y
+/// est pas, c'est sa licence qui tranche.
+pub fn inclus_pc(produits: &[String], dir: &Path) -> Option<HashSet<String>> {
+    let catalogue = catalogue_pc(dir)?;
+    let (mut inclus, reste): (HashSet<String>, HashSet<String>) =
+        produits.iter().filter(|p| !p.is_empty()).cloned().partition(|p| catalogue.contains(p));
+    if reste.is_empty() {
+        return Some(inclus);
+    }
+
+    let region = crate::locale::region();
+    let t = maintenant();
+    let connues = {
+        let _verrou = VERROU.lock().unwrap_or_else(|e| e.into_inner());
+        lire(dir, &region).licences
+    };
+    let fraiche = |p: &String| connues.get(p).is_some_and(|(at, _)| t.saturating_sub(*at) < DUREE_SECS);
+    let a_lire: Vec<&str> = reste.iter().filter(|p| !fraiche(p)).map(String::as_str).collect();
+
+    let mut lues: HashMap<String, (u64, bool)> = HashMap::new();
+    for lot in a_lire.chunks(LOT_PRODUITS) {
+        let url = format!(
+            "https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={}&market={region}&languages=en-us&fieldsTemplate=InstallAgent",
+            lot.join(",")
+        );
+        // Un lot sans réponse garde ce qu'on savait de ses jeux, et sera redemandé.
+        let Some(r) = get(&url) else { continue };
+        let Some(trouves) = r["Products"].as_array() else { continue };
+        // Un produit que le Store ne rend pas n'existe plus : il n'est pas dans l'abonnement.
+        lues.extend(lot.iter().map(|p| (p.to_string(), (t, false))));
+        for p in trouves.iter().filter(|p| debloque_par_abonnement(p, t)) {
+            if let Some(id) = p["ProductId"].as_str() {
+                lues.insert(id.to_string(), (t, true));
+            }
+        }
+    }
+
+    let licences = if lues.is_empty() {
+        connues
+    } else {
+        let _verrou = VERROU.lock().unwrap_or_else(|e| e.into_inner());
+        let mut cache = lire(dir, &region);
+        cache.licences.extend(lues);
+        cache.licences.retain(|p, _| reste.contains(p));
+        ecrire(dir, &region, &cache);
+        cache.licences
+    };
+    inclus.extend(reste.into_iter().filter(|p| licences.get(p).is_some_and(|(_, oui)| *oui)));
+    Some(inclus)
+}
+
+/// Les identifiants de produit du catalogue PC. `None` si Microsoft n'a pas répondu (ou rend une
+/// liste vide, ce qui n'est jamais vrai).
+fn catalogue_pc(dir: &Path) -> Option<HashSet<String>> {
     let region = crate::locale::region();
     let t = maintenant();
     let cache = {
@@ -381,6 +462,41 @@ mod tests {
         ] });
         assert_eq!(lire_recherche(&recherche), [produit("HADES", "Hades"), produit("HADES2", "Hades II")]);
         assert!(lire_recherche(&json!({ "erreur": 1 })).is_empty());
+    }
+
+    fn fiche(debut: &str, fin: &str, cles: &[&str]) -> Value {
+        json!({ "ProductId": "AVOWED", "DisplaySkuAvailabilities": [{ "Availabilities": [
+            { "Actions": ["Details"] },
+            { "Conditions": { "StartDate": debut, "EndDate": fin },
+              "LicensingData": { "SatisfyingEntitlementKeys": [{ "EntitlementKeys": ["big:AVOWED:0010"] }, { "EntitlementKeys": cles }] } }
+        ] }] })
+    }
+
+    #[test]
+    fn la_licence_dit_si_le_pc_game_pass_debloque_le_jeu() {
+        const T: u64 = 1_797_120_000; // 13/12/2026
+        let (avant, apres) = ("2024-11-14T18:00:00.0000000Z", "9998-12-30T00:00:00.0000000Z");
+        let pc = ["big:CFQ7TTC0KGQ8:0001"];
+        assert!(debloque_par_abonnement(&fiche(avant, apres, &pc), T));
+        // Le Game Pass des consoles seul, une offre close ou pas encore ouverte : non.
+        assert!(!debloque_par_abonnement(&fiche(avant, apres, &["big:CFQ7TTC0K6L8:0004"]), T));
+        assert!(!debloque_par_abonnement(&fiche(avant, "2026-01-01T00:00:00.0000000Z", &pc), T));
+        assert!(!debloque_par_abonnement(&fiche("2027-01-01T00:00:00.0000000Z", apres, &pc), T));
+        assert!(!debloque_par_abonnement(&json!({ "ProductId": "AVOWED" }), T));
+    }
+
+    #[test]
+    fn inclus_par_la_liste_ou_par_la_licence() {
+        let dir = std::env::temp_dir().join(format!("torii-gamepass-pc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let t = maintenant();
+        let mut cache = Cache { listes_at: t, ..Default::default() };
+        cache.listes = LISTES.iter().map(|(f, _)| (f.to_string(), vec!["HADES".to_string()])).collect();
+        cache.licences = HashMap::from([("AVOWED".into(), (t, true)), ("FORZA4".into(), (t, false))]);
+        ecrire(&dir, &crate::locale::region(), &cache);
+        let demandes = ["HADES", "AVOWED", "FORZA4", ""].map(String::from);
+        assert_eq!(inclus_pc(&demandes, &dir), Some(HashSet::from(["HADES".to_string(), "AVOWED".to_string()])));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
