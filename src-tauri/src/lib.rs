@@ -1354,12 +1354,42 @@ async fn store_abonnements(
         .map_err(|e| e.to_string())
 }
 
-/// Les formules du Game Pass (essential, premium, ultimate, pc) qui comprennent ce jeu, pour
-/// l'encart de la fiche. `None` si Microsoft n'a pas répondu.
+/// Les formules du Game Pass (essential, premium, ultimate, pc) qui comprennent ce jeu et son
+/// produit PC, pour l'encart de la fiche. `None` si Microsoft n'a pas répondu.
 #[tauri::command]
-async fn store_gamepass_formules(app: tauri::AppHandle, titre: String) -> Result<Option<Vec<String>>, String> {
+async fn store_gamepass_formules(app: tauri::AppHandle, titre: String) -> Result<Option<metadata::gamepass::JeuGamePass>, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || metadata::gamepass::formules(&titre, &dir))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Le catalogue du PC Game Pass : tous les produits, les sélections de Microsoft et les fiches
+/// déjà connues. `None` si Microsoft n'a pas répondu.
+#[tauri::command]
+async fn gamepass_catalogue(app: tauri::AppHandle) -> Result<Option<metadata::gamepass_catalogue::Catalogue>, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || metadata::gamepass_catalogue::catalogue(&dir))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Les fiches (titre, jaquette) de quelques produits du catalogue, 60 au plus par appel.
+#[tauri::command]
+async fn gamepass_fiches(
+    app: tauri::AppHandle,
+    ids: Vec<String>,
+) -> Result<Option<Vec<metadata::gamepass_catalogue::JeuCatalogue>>, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || metadata::gamepass_catalogue::fiches(&ids, &dir))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Les titres anglais d'un jeu du catalogue, sous lesquels le chercher au comparateur de prix.
+#[tauri::command]
+async fn gamepass_titres_anglais(id: String) -> Result<Option<Vec<String>>, String> {
+    tauri::async_runtime::spawn_blocking(move || metadata::gamepass_catalogue::titres_anglais(&id))
         .await
         .map_err(|e| e.to_string())
 }
@@ -2688,6 +2718,9 @@ pub fn run() {
             wishlist_sorties,
             store_abonnements,
             store_gamepass_formules,
+            gamepass_catalogue,
+            gamepass_fiches,
+            gamepass_titres_anglais,
             wishlist_ids,
             wishlist_add,
             wishlist_sync,

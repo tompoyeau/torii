@@ -44,17 +44,27 @@ export function titreNormalise(titre) {
   // 2. Les parenthèses de plateforme : « (Game Preview) », « (PC) », « (Windows) », « (Xbox One) ».
   const sansPlateforme = plie.replace(/\(([^()]*)\)/g, (tout, dedans) => (estPlateforme(dedans.trim()) ? " " : tout));
   // 3. Par segments (« : », « - » entouré d'espaces) : l'édition et tout ce qui la suit tombent.
-  const segments = sansPlateforme.split(/:|\s[-–—]\s/);
-  const fin = segments.findIndex((s, i) => i > 0 && mots(s).some((m) => m === "edition" || m === "editions"));
-  // 4. Les mots, et les fins d'édition sans séparateur (« Standard Edition », « Édition standard »).
-  const reste = mots((fin < 0 ? segments : segments.slice(0, fin)).join(" "));
+  //    Une édition connue ne prend pas avec elle le nom qui la précède (« New Vegas Ultimate Edition »).
+  const reste = [];
+  for (const [i, segment] of sansPlateforme.split(/:|\s[-–—]\s/).entries()) {
+    const m = mots(segment);
+    if (i === 0 || !edition(m)) {
+      reste.push(...m);
+      continue;
+    }
+    const court = sansFin(m);
+    if (!edition(court)) reste.push(...court);
+    break;
+  }
+  // 4. Les fins d'édition sans séparateur (« Standard Edition », « Édition standard »).
   return sansFin(reste).join(" ");
 }
 
+const edition = (m) => m.includes("edition") || m.includes("editions");
 const mots = (texte) => texte.split(/[^a-z0-9]+/).filter(Boolean);
 const estPlateforme = (texte) => ["game preview", "pc", "windows"].includes(texte) || texte.startsWith("xbox");
 
-const EDITION_AVANT = new Set(["standard", "deluxe", "gold", "ultimate", "complete", "definitive", "anniversary", "premium", "goty"]);
+const EDITION_AVANT = new Set(["standard", "deluxe", "gold", "ultimate", "complete", "definitive", "anniversary", "premium", "special", "goty"]);
 const EDITION_APRES = new Set(["standard", "deluxe", "gold", "anniversaire", "ultime", "complete", "definitive"]);
 
 function sansFin(m) {

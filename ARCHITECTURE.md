@@ -250,7 +250,7 @@ eux, sont relevés sans compte (`platforms/xbox.rs`).
   produit). Il parle du jeu, pas de l'abonnement, et disparaît une fois le jeu dit acheté. 🔑 La liste PC du
   catalogue ne suffit pas : elle cite parfois un lot (« Avowed Standard Edition ») ou une réédition au lieu du
   produit lancé. Pour un jeu absent de la liste, `gamepass::inclus_pc` lit sa licence au Store, qui nomme les
-  abonnements qui le débloquent (PC Game Pass : `CFQ7TTC0KGQ8`). Réponses gardées 24 h dans `gamepass_cache_v1_*`.
+  abonnements qui le débloquent (PC Game Pass : `CFQ7TTC0KGQ8`). Réponses gardées 24 h dans `gamepass_cache_v2_*`.
 - **Instantané** `xbox_library_v2.json`, rafraîchi à chaque relevé en ligne, gardé si Xbox ne répond pas ou
   répond vide. La fusion par id le réunit aux jeux installés. Les paquets d'ancien format (sans
   `MicrosoftGame.config`) y sont marqués installés, le compte étant seul à savoir que ce sont des jeux.
@@ -2136,9 +2136,23 @@ par la grille de résultats, comme avant.
   distincts. 🔑 Demandées seulement quand ITAD a déjà dit le jeu dans le Game Pass, une fois par
   session. Introuvable ou panne : l'encart garde « Inclus dans le Game Pass », sans formule (la
   recherche du Store ne rend pas toujours le jeu, ex. Batman: Arkham Knight). Même calcul en Rust
-  (`metadata/gamepass.rs`, appel direct sans proxy, cache 24 h `gamepass_cache_v1_*.json`) et dans
+  (`metadata/gamepass.rs`, appel direct sans proxy, cache 24 h `gamepass_cache_v2_*.json`) et dans
   le Worker (`store/src/gamepass.js`, `/v1/gamepass?titre=`, listes 24 h) : les cas de test de la
   réduction des titres sont communs aux deux.
+- **« Installer avec le Game Pass »** (encart, application seulement) : la même recherche rend aussi le produit de
+  la liste PC (`JeuGamePass::produit_pc`), dont la page s'ouvre dans l'appli Xbox (`install_game`, plateforme
+  `xbox`). 🔑 Le bouton est montré à tous, l'abonnement n'étant jamais lu. Il devient « Jouer » si la
+  bibliothèque a ce titre installé par Xbox. Produit introuvable : pas de bouton.
+- **Page « Game Pass »** (`GamePassView.vue`, section `gamePass`, bouton dans l'en-tête de la Boutique ; application
+  seulement) : ajouts récents, bientôt retirés, plus populaires, puis tout le catalogue du PC Game Pass, avec
+  recherche, tri et « Masquer mes jeux ». `metadata/gamepass_catalogue.rs` lit les listes de Microsoft, qui ne sont
+  que des identifiants, puis titres et jaquettes au Store (gabarit `StoreSDK`). 🔑 Plus de 600 fiches : le front
+  (`useCatalogueGamePass`) les demande par paquets de 60, les sélections d'abord, et affiche ce qui arrive. Ensuite
+  tout sort de `gamepass_catalogue_cache_v1_<région>_<langue>.json` (listes 24 h, fiches 30 jours).
+  - Installé ? Reconnu par le paquet (`xbox:<PackageFamilyName>`), sinon par le titre (`useInstallationXbox`, partagé
+    avec l'encart).
+  - La jaquette ouvre la fiche de la Boutique par titre exact, en anglais, seule langue du comparateur
+    (`openForTitles`). Sans fiche de prix (League of Legends), un message le dit et la page reste.
 
 ## Boutique — fiche produit étoffée (`metadata/fiche.rs`)
 

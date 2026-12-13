@@ -1,4 +1,4 @@
-import type { Abonnement, Friend, FriendsCommon, Game, GameDto, GameMeta, GameSheet, TargetInspection, LibraryIndex, LibrarySnapshot, OwnedGameSheet, Settings, SocialPrefs, SteamAchievements, SteamProfile, StoreExtras, StoreGame, StoreHome, StoreItem, StoreGridItem, StoreBrowse, StoreBrowseSort, StoreShelfItem, StoreShelfKind, StoreSuggestion, StoreTag, Sortie, SyncResult, ToriiAccount, ToriiBlocked, ToriiCircle, ToriiDevice, ToriiPerson, ToriiSignIn, WishlistItem } from "../types";
+import type { Abonnement, Friend, FriendsCommon, Game, GameDto, GameMeta, GameSheet, CatalogueGamePass, JeuCatalogue, JeuGamePass, TargetInspection, LibraryIndex, LibrarySnapshot, OwnedGameSheet, Settings, SocialPrefs, SteamAchievements, SteamProfile, StoreExtras, StoreGame, StoreHome, StoreItem, StoreGridItem, StoreBrowse, StoreBrowseSort, StoreShelfItem, StoreShelfKind, StoreSuggestion, StoreTag, Sortie, SyncResult, ToriiAccount, ToriiBlocked, ToriiCircle, ToriiDevice, ToriiPerson, ToriiSignIn, WishlistItem } from "../types";
 import { avatarFictif } from "./covers";
 import { MODE_WEB } from "./mode";
 import { commandeConnue, commandeWeb } from "./web";
@@ -1091,11 +1091,26 @@ export async function storeAbonnements(ids: string[]): Promise<Record<string, Ab
 }
 
 /**
- * Formules du Game Pass (Essential, Premium, Ultimate, PC) qui comprennent ce jeu, d'après
- * Microsoft. Vide s'il ne le trouve pas ; `null` s'il n'a pas répondu, ou hors Tauri.
+ * Formules du Game Pass (Essential, Premium, Ultimate, PC) qui comprennent ce jeu, et son
+ * produit PC, d'après Microsoft. Vide s'il ne le trouve pas ; `null` s'il n'a pas répondu, ou hors Tauri.
  */
-export async function storeFormulesGamePass(titre: string): Promise<string[] | null> {
-  return await call<string[] | null>("store_gamepass_formules", { titre }, null);
+export async function storeFormulesGamePass(titre: string): Promise<JeuGamePass | null> {
+  return await call<JeuGamePass | null>("store_gamepass_formules", { titre }, null);
+}
+
+/** Le catalogue du PC Game Pass. `null` si Microsoft n'a pas répondu, ou hors Tauri. */
+export async function gamepassCatalogue(): Promise<CatalogueGamePass | null> {
+  return await call<CatalogueGamePass | null>("gamepass_catalogue", undefined, null);
+}
+
+/** Les fiches de produits du catalogue, 60 au plus par appel. `null` si le Store n'a pas répondu. */
+export async function gamepassFiches(ids: string[]): Promise<JeuCatalogue[] | null> {
+  return await call<JeuCatalogue[] | null>("gamepass_fiches", { ids }, null);
+}
+
+/** Les titres anglais d'un jeu du catalogue, ceux que connaît le comparateur de prix. */
+export async function gamepassTitresAnglais(id: string): Promise<string[] | null> {
+  return await call<string[] | null>("gamepass_titres_anglais", { id }, null);
 }
 
 /** Ids (ITAD) présents dans la wishlist Torii (état des boutons ♥). [] hors Tauri. */

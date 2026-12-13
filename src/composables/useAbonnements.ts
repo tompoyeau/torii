@@ -1,6 +1,6 @@
 import { shallowRef } from "vue";
 import { modeDemo, storeAbonnements, storeFormulesGamePass } from "../lib/tauri";
-import type { Abonnement, FormuleGamePass } from "../types";
+import type { Abonnement, FormuleGamePass, JeuGamePass } from "../types";
 
 /**
  * Les abonnements (Game Pass, EA Play…) des jeux affichés dans la Boutique.
@@ -64,7 +64,7 @@ export const estGamePass = (a: Abonnement) => /game\s*pass/i.test(a.name);
  * jamais par les cartes. Une fois par session et par jeu, même si l'appel échoue : la fiche
  * garde alors « Inclus dans le Game Pass », sans formule.
  */
-const formulesConnues = shallowRef<ReadonlyMap<string, FormuleGamePass[]>>(new Map());
+const formulesConnues = shallowRef<ReadonlyMap<string, { formules: FormuleGamePass[]; produitPc: string | null }>>(new Map());
 const formulesDemandees = new Set<string>();
 
 const FORMULES: readonly FormuleGamePass[] = ["essential", "premium", "ultimate", "pc"];
@@ -82,17 +82,22 @@ export async function demanderFormules(gameId: string | null | undefined, titre:
   const nom = titre?.trim() ?? "";
   if (!id || !nom || formulesDemandees.has(id)) return;
   formulesDemandees.add(id);
-  const lues = (await storeFormulesGamePass(nom)) ?? (modeDemo() ? (FORMULES_FICTIVES[id] ?? []) : null);
+  const lues = (await storeFormulesGamePass(nom)) ?? (modeDemo() ? formulesFictives(id) : null);
   if (!lues) return;
   const suite = new Map(formulesConnues.value);
   // Dans l'ordre des paliers, et rien d'inconnu : la liste vient d'un service qui peut changer.
-  suite.set(id, FORMULES.filter((f) => lues.includes(f)));
+  suite.set(id, { formules: FORMULES.filter((f) => lues.formules.includes(f)), produitPc: lues.produitPc });
   formulesConnues.value = suite;
 }
 
 /** Les formules connues d'un jeu ; vide tant qu'elles ne sont pas arrivées, ou si Microsoft ne le trouve pas. */
 export function formulesDe(gameId: string | null | undefined): FormuleGamePass[] {
-  return gameId ? (formulesConnues.value.get(cle(gameId)) ?? []) : [];
+  return gameId ? (formulesConnues.value.get(cle(gameId))?.formules ?? []) : [];
+}
+
+/** Le produit à ouvrir dans l'appli Xbox pour installer ce jeu par le PC Game Pass, s'il y est. */
+export function produitPcDe(gameId: string | null | undefined): string | null {
+  return gameId ? (formulesConnues.value.get(cle(gameId))?.produitPc ?? null) : null;
 }
 
 // --- Données fictives (preview web hors Tauri) ---
@@ -115,6 +120,11 @@ const FORMULES_FICTIVES: Record<string, FormuleGamePass[]> = {
   "018d937f-09dd-729b-88aa-5496f800b3bd": ["premium", "ultimate", "pc"],
   "018d937f-15f9-7056-8edf-2e8fa4b8f357": ["essential", "premium", "ultimate", "pc"],
 };
+
+function formulesFictives(id: string): JeuGamePass {
+  const formules = FORMULES_FICTIVES[id] ?? [];
+  return { formules, produitPc: formules.includes("pc") ? "demo" : null };
+}
 
 function abonnementsFictifs(ids: string[]): Record<string, Abonnement[]> {
   return Object.fromEntries(ids.map((id) => [id, FICTIFS[id] ?? []]));

@@ -5,7 +5,7 @@ import { initialPrefs } from "./usePreferences";
 
 /** Section affichée dans la zone principale : bibliothèque, boutique, amis… */
 export type MainSection =
-  | "library" | "store" | "friends" | "common" | "wishlist"
+  | "library" | "store" | "friends" | "common" | "wishlist" | "gamePass"
   | "friendProfile" | "friendLibrary" | "web";
 
 /** Catégorie affichée dans la pop-in Paramètres. */
@@ -117,6 +117,11 @@ export function useUi() {
     },
     showWishlist: () => {
       state.section = "wishlist";
+      window.scrollTo({ top: 0 });
+    },
+    /** Le catalogue du Game Pass, ouvert depuis la Boutique. */
+    showGamePass: () => {
+      state.section = "gamePass";
       window.scrollTo({ top: 0 });
     },
     /** Affiche une page web dans Torii. Passer par `ouvrirPage` (`usePageWeb`), qui

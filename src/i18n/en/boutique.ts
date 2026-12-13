@@ -281,6 +281,33 @@ const en: Forme<typeof fr> = {
     aussiDans: "also in {noms}",
     formules: "Plans",
     formulesAide: "The Game Pass plans that include this game, according to Microsoft",
+    installer: "Install with Game Pass",
+    installerAide: "Open the game's page in the Xbox app",
+    xboxOuvert: "The game's page is opening in the Xbox app, where you can install it. Without a subscription, you'll have to pay for it.",
+    xboxAbsent: "Couldn't open the Xbox app. Install it from the Microsoft Store, then try again.",
+  },
+
+  gamePass: {
+    titre: "Game Pass",
+    explication: "The games included with PC Game Pass today, according to Microsoft. You need a subscription to play them.",
+    rechercherAide: "Search Game Pass",
+    masquerMiens: "Hide my games",
+    ajouts: "Recently added",
+    departs: "Leaving soon",
+    populaires: "Most popular",
+    tous: "All games",
+    tris: {
+      az: "A → Z",
+      ajouts: "Recently added first",
+    },
+    installerJeu: "Install {titre} with Game Pass",
+    jouerA: "Play {titre}",
+    voirPrix: "See details and prices for {titre}",
+    sansPrix: "“{titre}” has no price page in the Store.",
+    avancee: "{n} of {total} games",
+    chargement: "Fetching the catalog…",
+    echec: "Microsoft isn't providing the Game Pass catalog right now.",
+    incomplet: "Some games couldn't be loaded.",
   },
 
   notifications: {

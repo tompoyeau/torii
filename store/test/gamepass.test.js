@@ -22,6 +22,11 @@ test("un titre se réduit au jeu : ni édition, ni plateforme, ni marque dépos�
     ["Batman™: Arkham Knight", "batman arkham knight"],
     ["Spider-Man: Miles Morales", "spider man miles morales"],
     ["Warhammer 40,000: Darktide", "warhammer 40 000 darktide"],
+    ["The Elder Scrolls V: Skyrim Special Edition", "the elder scrolls v skyrim"],
+    ["Fallout: New Vegas Ultimate Edition", "fallout new vegas"],
+    ["Mass Effect: Andromeda Deluxe Edition", "mass effect andromeda"],
+    ["Diablo III: Reaper of Souls – Ultimate Evil Edition", "diablo iii reaper of souls"],
+    ["Drop Duchy - Complete Edition", "drop duchy"],
     ["", ""],
   ];
   for (const [titre, attendu] of cas) assert.equal(titreNormalise(titre), attendu, titre);

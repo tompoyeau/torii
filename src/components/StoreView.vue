@@ -25,6 +25,7 @@ import StoreRanking from "./StoreRanking.vue";
 import StoreRow from "./StoreRow.vue";
 import StoreShelfCard from "./StoreShelfCard.vue";
 import StoreWishlistDeals from "./StoreWishlistDeals.vue";
+import { MODE_WEB } from "../lib/mode";
 
 const {
   items, loading, sort, query, activeQuery, suggestions, randomLoading, randomMode, hasMore, loadingMore, indisponible,
@@ -34,7 +35,7 @@ const { home, homeEtat, chargerAccueil, chargerRayon, rayon } = useStoreHome();
 const { possession } = usePossession();
 const { isWishlisted, toggle: toggleWishlist } = useToriiWishlist();
 const cats = useStoreCategories();
-const { showWishlist } = useUi();
+const { showGamePass, showWishlist } = useUi();
 
 onMounted(() => {
   void chargerAccueil();
@@ -254,6 +255,11 @@ function onCoverError(url: string | null) {
           @basculer="(cle) => cats.basculer(Number(cle))"
           @effacer="cats.effacer()"
         />
+        <!-- Dans l'application seulement : le site ne sait pas ouvrir l'appli Xbox. -->
+        <button v-if="!MODE_WEB" class="chip store-wl" :aria-label="t('boutique.gamePass.titre')" @click="showGamePass()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9h4M8 7v4M15 9h.01M18 11h.01" /><path d="M7.5 5h9a4.5 4.5 0 0 1 4.4 5.4l-.9 4.6a2.5 2.5 0 0 1-4.3 1.2L13.5 14h-3l-2.2 2.2A2.5 2.5 0 0 1 4 15l-.9-4.6A4.5 4.5 0 0 1 7.5 5z" /></svg>
+          <span class="wl-libelle">{{ t("boutique.gamePass.titre") }}</span>
+        </button>
         <!-- La wishlist n'a plus son onglet : elle s'ouvre d'ici, et l'onglet Boutique reste allumé. -->
         <button class="chip store-wl" :aria-label="t('boutique.wishlist.titre')" @click="showWishlist()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20s-7-4.3-7-9.3A3.7 3.7 0 0 1 12 8a3.7 3.7 0 0 1 7 2.7c0 5-7 9.3-7 9.3Z" /></svg>

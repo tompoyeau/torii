@@ -30,6 +30,8 @@ interface Prefs {
   wishlistNotifications: boolean;
   /** La page Wishlist s'ouvre sur le calendrier des sorties plutôt que sur la grille. */
   wishlistCalendrier: boolean;
+  /** La page Game Pass ne montre que les jeux qu'on n'a pas. */
+  gamePassMasquerMiens: boolean;
   /**
    * L'invitation à partager sa bibliothèque a été écartée. 🔑 Une proposition se fait une
    * fois : la reproposer à chaque ouverture de la vue Amis transformerait une suggestion
@@ -66,6 +68,7 @@ const DEFAULTS: Prefs = {
   returnOnGameExit: false,
   wishlistNotifications: false,
   wishlistCalendrier: false,
+  gamePassMasquerMiens: false,
   libraryInviteDismissed: false,
   language: null,
   region: null,

@@ -357,11 +357,7 @@ async function openForTitle(title: string, steamAppId?: number | null): Promise<
   }
   // Comparateur injoignable : pas de correspondance, on bascule sur la recherche, qui
   // affichera l'indisponibilité à sa place.
-  const res = (await storeSuggest(title)) ?? (demo() ? mockSuggest(title) : []);
-  const cible = normaliserTitre(title);
-  // Un titre sans lettre latine ni chiffre (japonais, coréen…) se réduit à rien : il
-  // « correspondrait » à n'importe quoi, on laisse alors la recherche trancher.
-  const exact = cible ? res.find((s) => normaliserTitre(s.title) === cible) : undefined;
+  const exact = titreExact(title, (await proposer(title)) ?? []);
   if (!exact) {
     selectedGameId.value = null;
     productLoading.value = false;
@@ -371,6 +367,50 @@ async function openForTitle(title: string, steamAppId?: number | null): Promise<
   }
   await openProduct(exact.gameId);
   return true;
+}
+
+const proposer = async (titre: string) => (await storeSuggest(titre)) ?? (demo() ? mockSuggest(titre) : null);
+
+function titreExact(titre: string, res: StoreSuggestion[]): StoreSuggestion | undefined {
+  const cible = normaliserTitre(titre);
+  // Un titre sans lettre latine ni chiffre (japonais, coréen…) se réduit à rien : il
+  // « correspondrait » à n'importe quoi, on laisse alors la recherche trancher.
+  return cible ? res.find((s) => normaliserTitre(s.title) === cible) : undefined;
+}
+
+/**
+ * Ouvre la fiche d'un jeu connu sous plusieurs titres (celui d'une autre boutique, avec ou sans
+ * son édition), essayés dans l'ordre. Même exigence que `openForTitle` : un titre exact.
+ *
+ * Sans fiche, rend `"recherche"` si le comparateur propose des jeux proches (la Boutique les
+ * montre, à l'appelant d'y aller), `"inconnu"` s'il n'a rien : la page ne bouge alors pas.
+ */
+async function openForTitles(titres: () => Promise<string[]>): Promise<"fiche" | "recherche" | "inconnu"> {
+  clearSuggestions();
+  selectedGameId.value = "__loading__";
+  product.value = null;
+  productLoading.value = true;
+  const noms = await titres();
+  let aMontrer = false;
+  for (const nom of noms) {
+    const res = await proposer(nom);
+    // Refermée, ou une autre fiche ouverte, pendant l'attente : elle garde la main.
+    if (selectedGameId.value !== "__loading__") return "fiche";
+    const exact = titreExact(nom, res ?? []);
+    if (exact) {
+      await openProduct(exact.gameId);
+      return "fiche";
+    }
+    // Comparateur injoignable : la recherche le dira.
+    if (!res || res.length) aMontrer = true;
+  }
+  if (selectedGameId.value !== "__loading__") return "fiche";
+  selectedGameId.value = null;
+  productLoading.value = false;
+  if (!aMontrer) return "inconnu";
+  query.value = noms[0];
+  void runSearch();
+  return "recherche";
 }
 
 export function useStore() {
@@ -406,6 +446,7 @@ export function useStore() {
     setSort,
     openProduct,
     openForTitle,
+    openForTitles,
     closeProduct,
     pickRandom,
     fetchSuggestions,

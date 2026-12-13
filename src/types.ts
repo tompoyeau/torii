@@ -262,6 +262,39 @@ export interface Abonnement {
 /** Une formule du Game Pass, du palier le plus bas au plus haut, puis l'offre PC à part. */
 export type FormuleGamePass = "essential" | "premium" | "ultimate" | "pc";
 
+/** Ce que le Game Pass a d'un jeu, selon Microsoft. */
+export interface JeuGamePass {
+  formules: string[];
+  /** Le produit que le PC Game Pass donne : sa page de l'appli Xbox permet de l'installer. */
+  produitPc: string | null;
+}
+
+/** Un jeu du catalogue du PC Game Pass. */
+export interface JeuCatalogue {
+  /** Identifiant de produit : sa page de l'appli Xbox permet de l'installer. */
+  id: string;
+  titre: string;
+  /** Titre sans l'édition, pour le reconnaître ailleurs. */
+  titreCourt: string;
+  studio: string | null;
+  jaquette: string | null;
+  /** Son identifiant dans la bibliothèque, une fois installé : `xbox:<paquet>`. */
+  paquet: string | null;
+}
+
+/** Les sélections de Microsoft : des identifiants de produit, dans son ordre. */
+export interface SelectionsGamePass {
+  ajouts: string[];
+  departs: string[];
+  populaires: string[];
+}
+
+/** Le catalogue du PC Game Pass : tous les produits, et les fiches déjà connues. */
+export interface CatalogueGamePass extends SelectionsGamePass {
+  tous: string[];
+  jeux: JeuCatalogue[];
+}
+
 /** La sortie d'un jeu selon Steam, à la précision que l'éditeur a donnée. */
 export interface Sortie {
   /** Date de sortie, Unix en secondes. */

@@ -457,6 +457,7 @@ function libelle(e: Etape): string {
         ? e.boutique.map((id) => categoriesBoutique.noms.get(id) ?? `#${id}`).join(" + ")
         : t("bibliotheque.laterale.boutique");
     case "wishlist": return t("bibliotheque.laterale.wishlist");
+    case "gamePass": return t("boutique.gamePass.titre");
     case "common": return t("bibliotheque.laterale.enCommun");
     case "friends": return t("amis.titre");
     case "friendProfile": return nomAmi((f) => f.key === e.friendProfileKey);

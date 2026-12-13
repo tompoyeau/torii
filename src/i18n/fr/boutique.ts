@@ -283,6 +283,34 @@ export default {
     aussiDans: "aussi dans {noms}",
     formules: "Formules",
     formulesAide: "Les formules du Game Pass qui comprennent ce jeu, selon Microsoft",
+    installer: "Installer avec le Game Pass",
+    installerAide: "Ouvrir la page du jeu dans l'appli Xbox",
+    xboxOuvert: "La page du jeu s'ouvre dans l'appli Xbox, d'où tu l'installes. Sans abonnement, il y reste payant.",
+    xboxAbsent: "Impossible d'ouvrir l'appli Xbox. Installe-la depuis le Microsoft Store, puis réessaie.",
+  },
+
+  /** La page « Game Pass » : tout le catalogue du PC Game Pass. */
+  gamePass: {
+    titre: "Game Pass",
+    explication: "Les jeux compris aujourd'hui dans le PC Game Pass, selon Microsoft. Il faut être abonné pour y jouer.",
+    rechercherAide: "Rechercher dans le Game Pass",
+    masquerMiens: "Masquer mes jeux",
+    ajouts: "Ajouts récents",
+    departs: "Bientôt retirés",
+    populaires: "Les plus populaires",
+    tous: "Tous les jeux",
+    tris: {
+      az: "A → Z",
+      ajouts: "Ajouts récents d'abord",
+    },
+    installerJeu: "Installer {titre} avec le Game Pass",
+    jouerA: "Jouer à {titre}",
+    voirPrix: "Voir la fiche et les prix de {titre}",
+    sansPrix: "« {titre} » n'a pas de fiche de prix dans la Boutique.",
+    avancee: "{n} jeux sur {total}",
+    chargement: "Récupération du catalogue…",
+    echec: "Microsoft ne donne pas le catalogue du Game Pass pour l'instant.",
+    incomplet: "Certains jeux n'ont pas pu être chargés.",
   },
 
   notifications: {

@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import { computed, watch } from "vue";
-import { NOMS_FORMULES, abonnementsDe, demanderAbonnements, demanderFormules, estGamePass, formulesDe } from "../composables/useAbonnements";
+import { computed, ref, watch } from "vue";
+import {
+  NOMS_FORMULES, abonnementsDe, demanderAbonnements, demanderFormules, estGamePass, formulesDe, produitPcDe,
+} from "../composables/useAbonnements";
+import { useLibrary } from "../composables/useLibrary";
+import { useInstallationXbox } from "../composables/useInstallationXbox";
+import { MODE_WEB } from "../lib/mode";
 import { etiquetteIntl, t } from "../i18n";
 
 /**
  * L'encart « Inclus dans le Game Pass » de la fiche produit, sous les boutons d'achat : les
  * abonnements où se trouve le jeu, la date où il en sort si elle est annoncée, et pour le Game
  * Pass les formules qui le comprennent (Essential, Premium, Ultimate, PC).
+ *
+ * Un jeu du PC Game Pass s'installe d'ici : sa page s'ouvre dans l'appli Xbox. 🔑 Le bouton est
+ * là pour tout le monde, Torii ne sachant pas qui est abonné : c'est l'appli Xbox qui le dit.
  */
 const props = defineProps<{ gameId: string | null | undefined; titre?: string | null }>();
 
@@ -44,6 +52,25 @@ const details = computed(() => {
   }
   return morceaux.join(" · ");
 });
+
+const { launchOrInstall } = useLibrary();
+const { installe: trouverInstalle, installer } = useInstallationXbox();
+
+/** Le jeu, s'il est déjà installé par l'appli Xbox : on y joue au lieu de l'installer. */
+const installe = computed(() => trouverInstalle([props.titre]));
+const produitPc = computed(() => (!MODE_WEB && gamePass.value ? produitPcDe(props.gameId) : null));
+
+/** Ce qu'a donné le dernier clic sur « Installer ». */
+const message = ref<string | null>(null);
+watch(() => props.gameId, () => (message.value = null));
+
+async function actionGamePass() {
+  if (installe.value) {
+    launchOrInstall(installe.value);
+    return;
+  }
+  if (produitPc.value) message.value = await installer(produitPc.value);
+}
 </script>
 
 <template>
@@ -62,19 +89,35 @@ const details = computed(() => {
       </span>
       <span v-if="details" class="details">{{ details }}</span>
     </span>
+    <div v-if="produitPc" class="action">
+      <button class="installer" :title="installe ? undefined : t('boutique.abonnements.installerAide')" @click="actionGamePass">
+        <svg v-if="installe" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" /></svg>
+        <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
+        {{ installe ? t("bibliotheque.jouer") : t("boutique.abonnements.installer") }}
+      </button>
+      <p v-if="message && !installe" class="details" role="status">{{ message }}</p>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .encart {
-  margin-top: 12px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 11px;
+  margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 11px;
   font-size: 13px; color: var(--text); background: var(--surface-2); border: 1px solid var(--border);
 }
 .encart.gp { background: rgba(16, 124, 16, 0.14); border-color: rgba(63, 191, 63, 0.35); }
 .pastille { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--text-faint); }
 .encart.gp .pastille { background: var(--game-pass); }
 .pastille svg { width: 15px; height: 15px; }
-.texte { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.texte { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.action { flex: 0 0 100%; }
+.action .details { margin: 8px 0 2px; line-height: 1.45; }
+.installer {
+  width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px;
+  border-radius: 10px; font-size: 13.5px; font-weight: 700; cursor: pointer; color: #fff; background: var(--game-pass); border: none;
+}
+.installer:hover { filter: brightness(1.12); }
+.installer svg { width: 16px; height: 16px; }
 .texte strong { font-weight: 700; }
 .details { font-size: 12px; color: var(--text-dim); }
 .formules { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 2px 0 1px; }

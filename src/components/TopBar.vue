@@ -27,7 +27,7 @@ const { section, query, openAddGame, showFriends, openSettings, settingsOpen } =
  * amis et ceux que tu convoites — deux jeux de données que le magasin de la bibliothèque
  * ne contient pas. Chacune a désormais **sa propre** recherche, comme la Boutique.
  */
-const SANS_RECHERCHE = ["store", "friends", "friendLibrary", "friendProfile", "common", "wishlist", "web"];
+const SANS_RECHERCHE = ["store", "friends", "friendLibrary", "friendProfile", "common", "wishlist", "gamePass", "web"];
 const chercheDansLaBiblio = computed(() => !SANS_RECHERCHE.includes(section.value));
 
 /**
@@ -151,7 +151,7 @@ async function surFocusRecherche() {
 const SECTIONS_CONTACTS = ["friends", "common", "friendProfile", "friendLibrary"];
 const ONGLETS = computed(() => [
   { id: "library", label: t("bibliotheque.laterale.bibliotheque"), touche: "1", aller: ui.showLibrary, tuto: "bibliotheque", sections: ["library"] },
-  { id: "store", label: t("bibliotheque.laterale.boutique"), touche: "2", aller: ui.showStore, tuto: "boutique", sections: ["store", "wishlist"] },
+  { id: "store", label: t("bibliotheque.laterale.boutique"), touche: "2", aller: ui.showStore, tuto: "boutique", sections: ["store", "wishlist", "gamePass"] },
   ...(MODE_WEB ? [] : [
     { id: "contacts", label: t("bibliotheque.laterale.contacts"), touche: "3", aller: showFriends, tuto: "amis", sections: SECTIONS_CONTACTS },
   ]),

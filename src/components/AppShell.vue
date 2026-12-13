@@ -11,6 +11,7 @@ import CommonView from "./CommonView.vue";
 import FriendProfileView from "./FriendProfileView.vue";
 import FriendLibraryView from "./FriendLibraryView.vue";
 import WishlistView from "./WishlistView.vue";
+import GamePassView from "./GamePassView.vue";
 import PageWeb from "./PageWeb.vue";
 
 const { games } = useLibrary();
@@ -53,6 +54,7 @@ const HORS_CACHE = ["PageWeb", "FriendProfileView", "FriendLibraryView"];
         <FriendProfileView v-else-if="section === 'friendProfile'" />
         <FriendLibraryView v-else-if="section === 'friendLibrary'" />
         <WishlistView v-else-if="section === 'wishlist'" />
+        <GamePassView v-else-if="section === 'gamePass'" />
         <VueBibliotheque v-else />
       </KeepAlive>
     </main>

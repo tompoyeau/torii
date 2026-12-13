@@ -58,14 +58,22 @@ pub fn titre_normalise(titre: &str) -> String {
     // 2. Les parenthèses de plateforme : « (Game Preview) », « (PC) », « (Windows) », « (Xbox One) ».
     let sans_plateforme = sans_parentheses_de_plateforme(&plie);
     // 3. Par segments (« : », « - » entouré d'espaces) : l'édition et tout ce qui la suit tombent.
-    let segments = segments(&sans_plateforme);
-    let fin = segments
-        .iter()
-        .enumerate()
-        .position(|(i, s)| i > 0 && mots(s).iter().any(|m| m == "edition" || m == "editions"))
-        .unwrap_or(segments.len());
-    // 4. Les mots, et les fins d'édition sans séparateur (« Standard Edition », « Édition standard »).
-    let reste = mots(&segments[..fin].join(" "));
+    //    Une édition connue ne prend pas avec elle le nom qui la précède (« New Vegas Ultimate Edition »).
+    let mut reste: Vec<String> = Vec::new();
+    let edition = |m: &[String]| m.iter().any(|m| m == "edition" || m == "editions");
+    for (i, segment) in segments(&sans_plateforme).iter().enumerate() {
+        let m = mots(segment);
+        if i == 0 || !edition(&m) {
+            reste.extend(m);
+            continue;
+        }
+        let court = sans_fin(m);
+        if !edition(&court) {
+            reste.extend(court);
+        }
+        break;
+    }
+    // 4. Les fins d'édition sans séparateur (« Standard Edition », « Édition standard »).
     sans_fin(reste).join(" ")
 }
 
@@ -126,7 +134,8 @@ fn segments(texte: &str) -> Vec<String> {
     parts
 }
 
-const EDITION_AVANT: [&str; 9] = ["standard", "deluxe", "gold", "ultimate", "complete", "definitive", "anniversary", "premium", "goty"];
+const EDITION_AVANT: [&str; 10] =
+    ["standard", "deluxe", "gold", "ultimate", "complete", "definitive", "anniversary", "premium", "special", "goty"];
 const EDITION_APRES: [&str; 7] = ["standard", "deluxe", "gold", "anniversaire", "ultime", "complete", "definitive"];
 
 fn sans_fin(mut m: Vec<String>) -> Vec<String> {
@@ -164,23 +173,34 @@ struct Produit {
 
 type Listes = HashMap<String, HashSet<String>>;
 
+/// Ce que le Game Pass a de ce jeu : les formules qui le comprennent, et le produit que le PC
+/// Game Pass donne, dont la page de l'appli Xbox permet l'installation.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct JeuGamePass {
+    pub formules: Vec<String>,
+    pub produit_pc: Option<String>,
+}
+
 /// Les formules qui comprennent ce jeu, d'après les produits trouvés au Microsoft Store :
 /// seuls comptent ceux qui portent le même titre et figurent dans une liste. Vide si aucun.
-fn formules_de(titre: &str, produits: &[Produit], listes: &Listes) -> Vec<String> {
+fn formules_de(titre: &str, produits: &[Produit], listes: &Listes) -> JeuGamePass {
     let voulu = titre_normalise(titre);
     if voulu.is_empty() {
-        return Vec::new();
+        return JeuGamePass::default();
     }
     let ids: Vec<&str> = produits.iter().filter(|p| titre_normalise(&p.titre) == voulu).map(|p| p.id.as_str()).collect();
-    LISTES
+    let formules = LISTES
         .iter()
         .filter(|(formule, _)| listes.get(*formule).is_some_and(|l| ids.iter().any(|id| l.contains(*id))))
         .map(|(formule, _)| formule.to_string())
-        .collect()
+        .collect();
+    let produit_pc = listes.get("pc").and_then(|l| ids.iter().find(|id| l.contains(**id))).map(|id| id.to_string());
+    JeuGamePass { formules, produit_pc }
 }
 
 /// Lit une liste : `[{ siglId, title… }, { id }, { id }…]`.
-fn lire_liste(r: &Value) -> Vec<String> {
+pub(super) fn lire_liste(r: &Value) -> Vec<String> {
     r.as_array().map(|l| l.iter().filter_map(|e| e["id"].as_str().map(String::from)).collect()).unwrap_or_default()
 }
 
@@ -197,7 +217,7 @@ fn lire_recherche(r: &Value) -> Vec<Produit> {
 
 // --- Réseau et cache ------------------------------------------------------------------
 
-fn get(url: &str) -> Option<Value> {
+pub(super) fn get(url: &str) -> Option<Value> {
     ureq::get(url).timeout(Duration::from_secs(15)).call().ok()?.into_json().ok()
 }
 
@@ -206,10 +226,9 @@ struct Cache {
     /// Date de lecture des listes, et les listes elles-mêmes (formule → ids de produits).
     listes_at: u64,
     listes: HashMap<String, Vec<String>>,
-    /// Titre réduit → (date, formules).
-    titres: HashMap<String, (u64, Vec<String>)>,
+    /// Titre réduit → (date, ce que le Game Pass en a).
+    titres: HashMap<String, (u64, JeuGamePass)>,
     /// Produit absent de la liste PC → (date, débloqué quand même par le PC Game Pass).
-    #[serde(default)]
     licences: HashMap<String, (u64, bool)>,
 }
 
@@ -222,9 +241,10 @@ impl Cache {
 static VERROU: Mutex<()> = Mutex::new(());
 
 /// ⚠️ « cache » dans le nom : « Vider le cache » (Paramètres) supprime les `*cache*.json`.
-/// Un fichier par région : les listes ne sont pas les mêmes partout.
+/// Un fichier par région : les listes ne sont pas les mêmes partout. Changer la forme de
+/// [`Cache`] demande un nouveau numéro de version.
 fn fichier(dir: &Path, region: &str) -> PathBuf {
-    dir.join(format!("gamepass_cache_v1_{}.json", region.to_lowercase()))
+    dir.join(format!("gamepass_cache_v2_{}.json", region.to_lowercase()))
 }
 
 fn lire(dir: &Path, region: &str) -> Cache {
@@ -239,7 +259,7 @@ fn ecrire(dir: &Path, region: &str, cache: &Cache) {
     }
 }
 
-fn maintenant() -> u64 {
+pub(super) fn maintenant() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
@@ -328,7 +348,7 @@ pub fn inclus_pc(produits: &[String], dir: &Path) -> Option<HashSet<String>> {
 
 /// Les identifiants de produit du catalogue PC. `None` si Microsoft n'a pas répondu (ou rend une
 /// liste vide, ce qui n'est jamais vrai).
-fn catalogue_pc(dir: &Path) -> Option<HashSet<String>> {
+pub(super) fn catalogue_pc(dir: &Path) -> Option<HashSet<String>> {
     let region = crate::locale::region();
     let t = maintenant();
     let cache = {
@@ -349,13 +369,13 @@ fn catalogue_pc(dir: &Path) -> Option<HashSet<String>> {
     listes.get("pc").filter(|l| !l.is_empty()).map(|l| l.iter().cloned().collect())
 }
 
-/// Les formules du Game Pass qui comprennent ce jeu ; vide si Microsoft ne le trouve pas,
+/// Ce que le Game Pass a de ce jeu (formules, produit PC) ; vide si Microsoft ne le trouve pas,
 /// `None` s'il n'a pas répondu (la fiche garde alors « Inclus dans le Game Pass »).
-pub fn formules(titre: &str, dir: &Path) -> Option<Vec<String>> {
+pub fn formules(titre: &str, dir: &Path) -> Option<JeuGamePass> {
     let titre: String = titre.trim().chars().take(MAX_TITRE).collect();
     let cle = titre_normalise(&titre);
     if cle.is_empty() {
-        return Some(Vec::new());
+        return Some(JeuGamePass::default());
     }
     let region = crate::locale::region();
     let t = maintenant();
@@ -393,6 +413,14 @@ pub fn formules(titre: &str, dir: &Path) -> Option<Vec<String>> {
     Some(trouvees)
 }
 
+/// Pose un catalogue PC en cache, pour les tests qui s'en servent sans réseau.
+#[cfg(test)]
+pub(super) fn poser_catalogue(dir: &Path, ids: &[&str]) {
+    let ids: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
+    let listes = LISTES.iter().map(|(f, _)| (f.to_string(), ids.clone())).collect();
+    ecrire(dir, &crate::locale::region(), &Cache { listes_at: maintenant(), listes, ..Default::default() });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,6 +444,11 @@ mod tests {
             ("Batman™: Arkham Knight", "batman arkham knight"),
             ("Spider-Man: Miles Morales", "spider man miles morales"),
             ("Warhammer 40,000: Darktide", "warhammer 40 000 darktide"),
+            ("The Elder Scrolls V: Skyrim Special Edition", "the elder scrolls v skyrim"),
+            ("Fallout: New Vegas Ultimate Edition", "fallout new vegas"),
+            ("Mass Effect: Andromeda Deluxe Edition", "mass effect andromeda"),
+            ("Diablo III: Reaper of Souls – Ultimate Evil Edition", "diablo iii reaper of souls"),
+            ("Drop Duchy - Complete Edition", "drop duchy"),
             ("", ""),
         ];
         for (titre, attendu) in cas {
@@ -440,16 +473,21 @@ mod tests {
     #[test]
     fn formules_des_produits_du_meme_titre() {
         let produits = [produit("HADES2", "Hades II"), produit("HADES", "Hades")];
-        assert_eq!(formules_de("Hades", &produits, &listes()), ["essential", "premium", "ultimate", "pc"]);
-        assert_eq!(formules_de("Hades II", &produits, &listes()), ["premium", "ultimate", "pc"]);
+        assert_eq!(formules_de("Hades", &produits, &listes()).formules, ["essential", "premium", "ultimate", "pc"]);
+        assert_eq!(formules_de("Hades II", &produits, &listes()).formules, ["premium", "ultimate", "pc"]);
         let awo = [produit("AWO-CONSOLE", "A Way Out"), produit("AWO-PC", "A Way Out")];
-        assert_eq!(formules_de("A Way Out", &awo, &listes()), ["ultimate", "pc"]);
+        let trouve = formules_de("A Way Out", &awo, &listes());
+        assert_eq!(trouve.formules, ["ultimate", "pc"]);
+        // La page à ouvrir est celle de la version PC, même si celle des consoles vient en premier.
+        assert_eq!(trouve.produit_pc.as_deref(), Some("AWO-PC"));
+        // Au Game Pass des consoles seulement : rien à installer sur ce PC.
+        assert_eq!(formules_de("A Way Out", &awo[..1], &listes()).produit_pc, None);
     }
 
     #[test]
     fn un_autre_titre_ne_prete_pas_ses_formules() {
-        assert!(formules_de("Hollow Knight", &[produit("HADES", "Hades")], &listes()).is_empty());
-        assert!(formules_de("", &[produit("HADES", "")], &listes()).is_empty());
+        assert_eq!(formules_de("Hollow Knight", &[produit("HADES", "Hades")], &listes()), JeuGamePass::default());
+        assert_eq!(formules_de("", &[produit("HADES", "")], &listes()), JeuGamePass::default());
     }
 
     #[test]
@@ -505,10 +543,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let region = crate::locale::region();
         let mut cache = Cache::default();
-        cache.titres.insert("hades".into(), (maintenant(), vec!["premium".into()]));
+        let hades = JeuGamePass { formules: vec!["premium".into()], produit_pc: None };
+        cache.titres.insert("hades".into(), (maintenant(), hades.clone()));
         ecrire(&dir, &region, &cache);
-        assert_eq!(formules("Hades™", &dir), Some(vec!["premium".to_string()]));
-        assert_eq!(formules("  ", &dir), Some(vec![]));
+        assert_eq!(formules("Hades™", &dir), Some(hades));
+        assert_eq!(formules("  ", &dir), Some(JeuGamePass::default()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -289,7 +289,7 @@ fn jeu_de_titre(titre: &Value) -> Option<(String, GameDto)> {
 
 /// Les images du Store arrivent en `http://` ou sans protocole, et bien plus grandes qu'il n'en
 /// faut : le service les redimensionne à la demande.
-fn adresse_image(url: &str, largeur: u32) -> String {
+pub(crate) fn adresse_image(url: &str, largeur: u32) -> String {
     let sure = match url.strip_prefix("http://") {
         Some(reste) => format!("https://{reste}"),
         None if url.starts_with("//") => format!("https:{url}"),
