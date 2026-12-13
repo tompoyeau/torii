@@ -5,6 +5,11 @@ Les notes de chaque version sont extraites automatiquement par la CI (section
 Ajoute une section en tête avant de tagger une nouvelle version — **et sa traduction
 dans `CHANGELOG.en.md`**, qui alimente la page anglaise des notes de version.
 
+## 0.34.0
+- **La page « Game Pass » de la Boutique.** Un bouton « Game Pass », à côté de la wishlist, ouvre tout le catalogue du PC Game Pass : les ajouts récents, les jeux bientôt retirés, les plus populaires, puis la liste complète. Tu peux y chercher un jeu ou un studio, la trier de A à Z ou par ajouts récents, et masquer les jeux que tu as déjà. Un clic sur une jaquette ouvre la fiche du jeu et ses prix.
+- **Installer avec le Game Pass.** Sur cette page comme sur la fiche d'un jeu de la Boutique, un bouton ouvre le jeu dans l'appli Xbox, d'où tu l'installes. S'il est déjà installé par l'appli Xbox, le bouton devient « Jouer ». Torii ne sait pas si tu es abonné : sans abonnement, le jeu reste payant.
+- **Les formules du Game Pass trouvées plus souvent.** Les éditions spéciales (« Skyrim Special Edition », « New Vegas Ultimate Edition »…) sont maintenant reconnues comme le même jeu.
+
 ## 0.33.1
 - **Des jeux du Game Pass passaient inaperçus.** Avowed, Resident Evil Village, Minecraft et quelques autres n'avaient pas leur bandeau « Game Pass », parce que le catalogue de Microsoft les liste sous une autre édition. Torii vérifie maintenant aussi leur fiche au Microsoft Store, et les reconnaît.
 

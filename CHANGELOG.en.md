@@ -5,6 +5,11 @@ English release notes page (`npm run build:notes` → `site/en/release-notes/`).
 Add each new version here at the same time as in `CHANGELOG.md`, with the same
 `## X.Y.Z` heading. UI labels quoted in a note must match the English app.
 
+## 0.34.0
+- **The Store's “Game Pass” page.** A “Game Pass” button, next to the wishlist, opens the whole PC Game Pass catalog: recent additions, games leaving soon, the most popular ones, then the full list. You can search for a game or a studio, sort it from A to Z or by recent additions, and hide the games you already have. Clicking a cover opens the game's page and its prices.
+- **Install with Game Pass.** On this page and on a game's Store page, a button opens the game in the Xbox app, where you can install it. If the Xbox app has already installed it, the button becomes “Play”. Torii doesn't know whether you're subscribed: without a subscription, you'll have to pay for the game.
+- **Game Pass plans found more often.** Special editions (“Skyrim Special Edition”, “New Vegas Ultimate Edition”…) are now recognized as the same game.
+
 ## 0.33.1
 - **Some Game Pass games went unnoticed.** Avowed, Resident Evil Village, Minecraft and a few others didn't get their “Game Pass” band, because Microsoft's catalog lists them under another edition. Torii now also checks their Microsoft Store page, and recognizes them.
 
