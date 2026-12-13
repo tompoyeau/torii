@@ -5,6 +5,9 @@ English release notes page (`npm run build:notes` → `site/en/release-notes/`).
 Add each new version here at the same time as in `CHANGELOG.md`, with the same
 `## X.Y.Z` heading. UI labels quoted in a note must match the English app.
 
+## 0.33.1
+- **Some Game Pass games went unnoticed.** Avowed, Resident Evil Village, Minecraft and a few others didn't get their “Game Pass” band, because Microsoft's catalog lists them under another edition. Torii now also checks their Microsoft Store page, and recognizes them.
+
 ## 0.33.0
 - **Your installed Xbox and Game Pass games.** A game installed from the Xbox app or the Microsoft Store shows up in your library as soon as it's installed, whatever the drive or folder, with no account to connect. Torii launches it, remembers your last session, and opens its page in the Xbox app to uninstall it.
 - **Your Xbox account.** Connect your Microsoft account in Settings › Accounts & launchers: the Xbox and Game Pass PC games you've already launched come in with their playtime and last session, installed or not. You sign in on Microsoft's official page, and Torii never sees your password.

@@ -5,6 +5,9 @@ Les notes de chaque version sont extraites automatiquement par la CI (section
 Ajoute une section en tête avant de tagger une nouvelle version — **et sa traduction
 dans `CHANGELOG.en.md`**, qui alimente la page anglaise des notes de version.
 
+## 0.33.1
+- **Des jeux du Game Pass passaient inaperçus.** Avowed, Resident Evil Village, Minecraft et quelques autres n'avaient pas leur bandeau « Game Pass », parce que le catalogue de Microsoft les liste sous une autre édition. Torii vérifie maintenant aussi leur fiche au Microsoft Store, et les reconnaît.
+
 ## 0.33.0
 - **Tes jeux Xbox et Game Pass installés.** Un jeu installé depuis l'appli Xbox ou le Microsoft Store apparaît dans ta bibliothèque dès son installation, quel que soit le disque ou le dossier, sans compte à connecter. Torii le lance, retient ta dernière partie et ouvre sa page dans l'appli Xbox pour le désinstaller.
 - **Ton compte Xbox.** Connecte ton compte Microsoft dans Paramètres › Comptes & launchers : les jeux PC Xbox et Game Pass que tu as déjà lancés arrivent avec leur temps de jeu et leur dernière session, installés ou non. Tu te connectes sur la page officielle de Microsoft, et Torii ne voit jamais ton mot de passe.
