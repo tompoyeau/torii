@@ -2,10 +2,12 @@
   "name": "torii-igdb-proxy",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Mini-proxy Cloudflare Worker pour l'API IGDB (métadonnées de jeux de Torii).",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "test": "node --test"
   },
   "devDependencies": {
     "wrangler": "^4.129.0"

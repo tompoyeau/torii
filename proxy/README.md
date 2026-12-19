@@ -109,9 +109,9 @@ script. Deux mécanismes seulement tiennent la porte :
 1. **Le cache.** Une réponse servie depuis le cache ne coûte ni appel IGDB, ni appel ITAD,
    ni token Twitch. C'est la meilleure défense parce qu'elle sert aussi les joueurs : tout
    le monde possède Fortnite ou Minecraft, et la première personne qui les demande paie
-   pour toutes les suivantes. IGDB : 24 h (7 jours pour `genres`). ITAD : 10 min pour la
-   vitrine, 5 min pour la recherche et les fiches, 6 h pour les abonnements (POST, clé =
-   empreinte du pays et de la liste), **rien** pour les prix.
+   pour toutes les suivantes. IGDB : 24 h (7 jours pour `genres`). ITAD : de 5 min à 30 jours
+   selon l'endpoint (`DUREES_ITAD`, `src/secours.js`), **rien** pour les prix. Les réponses en
+   POST ont pour clé l'empreinte du pays et de la liste.
 2. **Deux limites par adresse IP.** `RL_AMONT` (600/min) ne compte que ce qui sort
    vraiment vers IGDB ou ITAD — un cache-hit ne consomme donc rien. `RL_TOTAL` (900/min)
    compte tout, et protège le quota de requêtes du compte Cloudflare, que le Worker
@@ -134,5 +134,25 @@ descriptive, pour tout le monde, sans recours rapide.
 ## Limites des API amont
 
 - IGDB : **4 req/s**, jusqu'à **500 résultats/requête** (largement suffisant en batch).
-- ITAD : limite non documentée, d'où le cache sur la vitrine et la recherche (les 429
-  d'ITAD étaient le symptôme d'origine).
+- ITAD : 1 000 requêtes par 5 min annoncées, moins si l'adresse e-mail du compte n'est pas vérifiée.
+  Mesuré en décembre 2026 : des refus dès une centaine de requêtes en quelques minutes.
+
+## Quand ITAD refuse
+
+La clé est la même pour tous les joueurs : un refus (429) les touche tous. `src/secours.js` :
+
+- **met ITAD en pause** pour le centre de données entier, pendant le `Retry-After` annoncé (60 s par
+  défaut, 10 min au plus). Plus aucun appel ne part pendant ce temps ;
+- **sert la dernière réponse connue** à la même question : 6 h au plus pour des prix, un jour pour le
+  reste, offres terminées retirées. Elle part en 200 avec `x-torii-releve` (heure du relevé, Unix en
+  secondes) et `x-torii-reprise` (secondes avant de redemander) ;
+- sinon **relaie le refus** avec le vrai délai, dans `Retry-After` et `x-torii-reprise`. Ce second
+  en-tête dit au client que la pause est tenue ici : il peut poser ses autres questions.
+
+Une panne d'ITAD (5xx, réseau) sert aussi la dernière réponse, sans mettre en pause.
+
+`npx wrangler tail` montre chaque refus, avec les en-têtes de limite d'ITAD et jamais la clé.
+
+```bash
+npm test     # node --test, sans réseau
+```

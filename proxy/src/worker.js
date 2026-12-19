@@ -45,6 +45,10 @@
  * Bindings (wrangler.toml) : RL_TOTAL et RL_AMONT, les deux compteurs par IP.
  */
 
+import {
+  DUREES_ITAD, PAUSE_DEFAUT, corpsCanonique, dureeFraiche, maintenant, noterRefus, pauseRestante, refusItad, secours,
+} from "./secours.js";
+
 // Cache du token d'app Twitch, par isolate (les tokens durent ~60 jours).
 let cachedToken = null; // { value, expiresAt }
 
@@ -83,21 +87,13 @@ const ITAD_ALLOWED = new Set([
   "games/overview/v2",
   "games/prices/v3",
   "games/lookup/v1",
-  // Boutique (`metadata/vitrine.rs`) : appids Steam → ids ITAD en un seul appel. Les
-  // clients antérieurs à son déploiement (23/10/2026) résolvent jeu par jeu avec
-  // `games/lookup/v1`, et y retombent encore si cet appel échoue.
+  // Appids Steam → ids ITAD en un seul appel. `games/lookup/v1` (jeu par jeu) reste pour la
+  // wishlist des versions jusqu'à la 0.34.0, et pour les jeux que Steam ne nomme pas.
   "lookup/id/shop/61/v1",
   // Abonnements d'une liste de jeux (Game Pass…), pour le bandeau des cartes de la Boutique
   // et l'encart de la fiche (`metadata/abonnements.rs`, `store/src/itad.js`).
   "games/subs/v1",
 ]);
-
-/**
- * Endpoints en POST mis en cache malgré tout, avec leur durée (secondes) : ce qu'ils décrivent
- * bouge à l'échelle de la journée, et le même lot de jeux (une page de la Boutique) est demandé
- * par tout le monde. La clé porte le corps ET la query (le pays).
- */
-const TTL_ITAD_POST = { "games/subs/v1": 21600 /* 6 h */ };
 
 /**
  * Une requête Apicalypse tient en quelques centaines d'octets ; le plus gros lot Steam
@@ -119,17 +115,10 @@ const MAX_QUERY = 512;
  * (`igdb_meta_cache_v1.json`). Le cache d'ici sert donc à **mutualiser entre joueurs**,
  * pas à éviter des allers-retours au même joueur.
  *
- * ITAD décrit des prix : ça bouge tous les jours, d'où des durées bien plus courtes.
+ * Les durées d'ITAD sont dans `secours.js` : elles dépendent de ce que chaque endpoint décrit.
  */
 const TTL_IGDB = { genres: 604800 /* 7 j */ };
 const TTL_IGDB_DEFAUT = 86400; // 24 h
-
-function ttlItad(endpoint) {
-  if (endpoint === "deals/v2") return 600; // 10 min : vitrine commune à tout le monde
-  if (endpoint.startsWith("games/search/")) return 300; // 5 min : autocomplétion
-  if (endpoint.startsWith("games/")) return 300; // 5 min : info/overview/lookup d'un jeu
-  return 0; // le reste (prix en POST) n'est pas caché ici
-}
 
 /**
  * Clé de cache pour une requête POST : la méthode interdit d'utiliser la requête telle
@@ -250,22 +239,23 @@ async function relaisItad(request, url, env, ctx, ip) {
   if (corps === null) return texte(413, "requête trop longue");
 
   const cache = caches.default;
-  // 🔑 Jamais les prix : eux arrivent en POST, et une remise affichée avec cinq minutes de
-  // retard vaudrait moins que les appels économisés. Les GET ont pour clé l'URL entrante telle
-  // quelle, sans la clé ITAD — qui n'est ajoutée qu'en aval ; les POST de `TTL_ITAD_POST`,
-  // l'empreinte de leur query et de leur corps.
-  const ttl = request.method === "GET" ? ttlItad(endpoint) : (TTL_ITAD_POST[endpoint] ?? 0);
-  const cle =
-    ttl <= 0
-      ? null
-      : request.method === "GET"
-        ? new Request(url.toString(), { method: "GET" })
-        : await cleDeCache(url.origin, `itad/${endpoint}`, `${url.search}
-${corps}`);
-  if (cle) {
-    const garde = await cache.match(cle);
+  const durees = DUREES_ITAD[endpoint];
+  const question = `${request.method} ${url.search}\n${corpsCanonique(corps)}`;
+  // Les GET ont pour clé l'URL entrante telle quelle, sans la clé ITAD, qui n'est ajoutée
+  // qu'en aval ; les POST, l'empreinte de leur query (le pays) et de leur corps.
+  const cleFraiche = !durees.frais
+    ? null
+    : request.method === "GET"
+      ? new Request(url.toString(), { method: "GET" })
+      : await cleDeCache(url.origin, `itad/${endpoint}`, question);
+  if (cleFraiche) {
+    const garde = await cache.match(cleFraiche);
     if (garde) return garde;
   }
+  const cleSecours = durees.secours ? await cleDeCache(url.origin, `itad-secours/${endpoint}`, question) : null;
+
+  const attente = await pauseRestante(url.origin);
+  if (attente > 0) return (await secours(cleSecours, endpoint, attente)) ?? refusItad(attente);
 
   if (!(await env.RL_AMONT.limit({ key: ip })).success) return tropDeRequetes();
 
@@ -278,16 +268,44 @@ ${corps}`);
     init.headers["content-type"] = "application/json";
     init.body = corps;
   }
-  const resp = await fetch(cible, init);
 
-  const out = new Response(await resp.text(), {
+  let resp;
+  let texteRecu;
+  try {
+    resp = await fetch(cible, init);
+    texteRecu = await resp.text();
+  } catch (e) {
+    console.error(`ITAD injoignable : ${endpoint} —`, e?.message);
+    return (await secours(cleSecours, endpoint, PAUSE_DEFAUT)) ?? texte(502, "comparateur injoignable");
+  }
+  if (resp.status === 429) {
+    const duree = noterRefus(url.origin, ctx, resp, endpoint);
+    return (await secours(cleSecours, endpoint, duree)) ?? refusItad(duree);
+  }
+  if (resp.status >= 500) {
+    const dernier = await secours(cleSecours, endpoint, PAUSE_DEFAUT);
+    if (dernier) return dernier;
+  }
+
+  const ttl = cleFraiche && resp.ok ? dureeFraiche(endpoint, texteRecu) : 0;
+  const out = new Response(texteRecu, {
     status: resp.status,
     headers: {
       "content-type": "application/json",
-      "cache-control": cle && resp.ok ? `public, max-age=${ttl}` : "no-store",
+      "cache-control": ttl ? `public, max-age=${ttl}` : "no-store",
     },
   });
-  if (cle && resp.ok) ctx.waitUntil(cache.put(cle, out.clone()));
+  if (ttl) ctx.waitUntil(cache.put(cleFraiche, out.clone()));
+  if (cleSecours && resp.ok) {
+    const copie = new Response(texteRecu, {
+      headers: {
+        "content-type": "application/json",
+        "cache-control": `public, max-age=${durees.secours}`,
+        "x-torii-releve": String(maintenant()),
+      },
+    });
+    ctx.waitUntil(cache.put(cleSecours, copie));
+  }
   return out;
 }
 
