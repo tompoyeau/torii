@@ -93,8 +93,10 @@ cargo run --example suggestions      # les jeux que « Trouvés sur ce PC » pro
 - 🔑 **La capsule Steam `library_600x900` n'existe PAS pour tout jeu** : mesuré sur une
   wishlist réelle, **22 jeux sur 43** renvoient un 404 (nouveautés, jeux non sortis). Toute
   jaquette construite depuis `cdn…/{appid}/library_600x900.jpg` doit donc avoir un repli.
-  `WishlistItem` porte `cover_fallback_url` (boxart ITAD, déjà présente dans la réponse
-  `games/lookup/v1` — zéro appel de plus) et le front enchaîne capsule → boxart → dégradé.
+  La wishlist demande donc à Steam l'adresse de la vraie capsule (`metadata/fiches_wishlist.rs`,
+  `GetItems` par cent jeux, gardé 7 jours), et `WishlistItem` porte en plus `cover_fallback_url`
+  (boxart ITAD, dont l'adresse se déduit de l'identifiant) : le front enchaîne capsule → boxart →
+  dégradé.
 - **Le fond des cartes à jaquette est mutualisé** dans `style.css` (`.cover-card` : rayon,
   ombre, survol, image, voile, titre incrusté, pastille de remise). Bibliothèque, Boutique
   et Wishlist l'utilisent ; chaque vue n'ajoute que ce qui lui est propre. Ne pas redéclarer
@@ -2070,11 +2072,10 @@ par la grille de résultats, comme avant.
   « réduire les animations ».
 - **Jeux offerts** : `deals/v2?sort=price`, seulement `type: "game"` à 0 € (la tête de
   liste contient aussi DLC, démos et bandes-son à 0 €).
-- 🔑 **appid → id ITAD : un appel groupé `POST lookup/id/shop/61/v1`** (proxy déployé
-  avec cet endpoint le 23/10/2026, version `a010c8d1`), avec repli sur `games/lookup/v1`
-  jeu par jeu si l'appel groupé échoue. Cache `itad_ids_cache_v1.json` (trouvé : 90 j,
-  absent : 1 j, panne : rien), écritures sous verrou (plusieurs rayons en parallèle).
-  Mesuré avant le déploiement : accueil 1,7 s à froid (repli un par un), 0,5 s ensuite.
+- 🔑 **appid → id ITAD : un appel groupé `POST lookup/id/shop/61/v1`**. Cache
+  `itad_ids_cache_v1.json` (trouvé : 90 j, absent : 1 j, panne : rien), écritures sous verrou
+  (plusieurs rayons en parallèle). Pas de repli jeu par jeu s'il échoue : c'était une salve de
+  plus sur un comparateur déjà en difficulté.
 - ⚠️ **LE QUOTA DU COMPARATEUR EST PARTAGÉ PAR TOUS LES UTILISATEURS** (une seule clé, dans
   le proxy). Le 22/10/2026, deux saturations de plusieurs minutes (ITAD répond 429, corps
   vide, sans `Retry-After` — à ne pas confondre avec le 429 du proxy, qui a un texte et
@@ -2083,12 +2084,33 @@ par la grille de résultats, comme avant.
   - `store::get_json` / `post_json` **se mettent en pause** après un 429 (`Retry-After`,
     60 s par défaut) : plus aucun appel au comparateur pendant ce temps ;
   - l'appel groupé ci-dessus (une douzaine d'appels → un seul par rayon).
+- 🔑 **LA WISHLIST FAISAIT SATURER LE COMPARATEUR** (mesuré le 19/12/2026 sur le journal et le
+  trafic du proxy) : `games/lookup/v1` appelé UNE FOIS PAR JEU à chaque chargement, soit 80
+  requêtes en quelques secondes pour 70 jeux, et presque tous les refus arrivaient deux ou trois
+  minutes après une telle salve. `store::wishlist` fait maintenant **deux appels quelle que soit
+  la taille de la liste** : les identifiants manquants, puis les prix de tous les jeux (Steam et
+  Torii ensemble, 200 par appel). Les titres et jaquettes viennent de Steam. Les versions
+  jusqu'à la 0.34.0 appellent toujours jeu par jeu : le proxy garde ces réponses 30 jours.
+- 🔑 **COMPARATEUR SATURÉ : LES DERNIERS PRIX CONNUS, DATÉS, PUIS UN RAFRAÎCHISSEMENT TOUT SEUL.**
+  Trois étages, du plus commun au plus proche :
+  - le **proxy** garde la dernière réponse à chaque question (`proxy/src/secours.js`) et la rend
+    quand ITAD refuse, avec l'heure du relevé (`x-torii-releve`) et le délai (`x-torii-reprise`) ;
+  - l'**application** garde les prix déjà vus (`metadata/secours.rs`, `itad_secours_cache_v1.json`).
+    `store::prix` est le seul chemin vers les prix : moins de 5 min, il ressert sans appel ; sur un
+    refus, jusqu'à 24 h. Les recherches ne sont jamais écrites sur le disque ;
+  - l'**interface** (`useReprise`) demande à `store_reprise` quand revenir et recharge l'écran
+    affiché, sans rien effacer. `PrixReleves.vue` dit l'heure des prix.
+  - ⚠️ Un prix de secours porte TOUJOURS `releve`, de ITAD jusqu'à la carte : ne jamais composer un
+    prix sans le reporter. Une offre terminée depuis est retirée, et `useWishlistNotifier` ignore
+    ces prix : une notification enverrait vers une promo finie.
+  - ⚠️ `store_deals` et `store_search` rendent une liste VIDE quand le comparateur ne répond pas.
+    Seul `store_reprise` distingue « rien trouvé » d'une panne.
 - 🔑 **DANS L'APPLICATION, UNE PANNE N'EST JAMAIS REMPLACÉE PAR LA DÉMO.** Le pont
   `lib/tauri.ts` renvoie `null` hors Tauri ET sur une commande en échec ; les `?? mock`
   de `useStore` et `useWishlist` affichaient donc, comparateur saturé, la fiche de
   Baldur's Gate 3 (premier jeu de la démo) pour n'importe quel jeu cliqué, ou la
   wishlist fictive. Les données de démo ne servent plus que si `!hasTauriRuntime()` ;
-  sinon « Le comparateur de prix ne répond pas pour l'instant » + « Réessayer ».
+  sinon les derniers prix connus, ou « Le comparateur de prix ne répond pas pour l'instant ».
 - **Coût réseau** : à l'ouverture, 2 appels Steam + 2 vitrines ITAD (cache proxy 10 min) +
   la résolution d'ids (souvent nulle) + 1 prix groupé. Onglets, genres et free-to-play ne
   sont demandés qu'au clic ou à l'arrivée à l'écran (`useQuandVisible`). Le front garde
@@ -2599,7 +2621,8 @@ protections du quota dans `store/README.md`.
 - Ni clé ni compte : ITAD et IGDB passent par `proxy/`, les jetons par `server/`, en service binding.
 - ⚠️ **Le quota du comparateur est partagé avec l'application** : une vingtaine d'appels en 4 s le
   saturent pour tout le monde (mesuré le 01/11/2026). D'où le cache partagé par région et langue, la
-  pause après un refus, le plafond `RL_ITAD` et la part par compte `RL_ITAD_COMPTE`.
+  pause après un refus, le plafond `RL_ITAD` et la part par compte `RL_ITAD_COMPTE`. Les réponses de
+  secours du proxy sortent datées (`releve`) comme dans l'application, et ne sont jamais mémorisées.
 - Mesuré depuis Cloudflare le 01/11/2026 : Steam et Instant Gaming y répondent comme à un PC.
   L'accueil coûte 6 à 8 ms de calcul et une fiche 4 à 9 ms, pour une lecture simplifiée.
 

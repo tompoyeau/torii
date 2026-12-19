@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { useWishlist } from "../composables/useWishlist";
 import { useSortiesWishlist } from "../composables/useSortiesWishlist";
 import { usePreferences } from "../composables/usePreferences";
+import { useReprise } from "../composables/useReprise";
 import { useStore } from "../composables/useStore";
 import { useUi } from "../composables/useUi";
 import { formatPrix } from "../lib/format";
@@ -13,6 +14,7 @@ import { ouvrirPage } from "../composables/usePageWeb";
 import ChampRecherche from "./ChampRecherche.vue";
 import CalendrierSorties from "./CalendrierSorties.vue";
 import BandeauAbonnement from "./BandeauAbonnement.vue";
+import PrixReleves from "./PrixReleves.vue";
 import { MODE_WEB } from "../lib/mode";
 
 const { items, loading, loaded, steamConnected, indisponible, onSaleCount, refresh } = useWishlist();
@@ -20,6 +22,7 @@ const { openProduct } = useStore();
 const { openSettings, showStore } = useUi();
 const { prefs } = usePreferences();
 const sorties = useSortiesWishlist();
+const { enAttente } = useReprise();
 
 /** « Actualiser » relit aussi les dates de sortie : un report se voit sans relancer Torii. */
 function actualiser() {
@@ -117,6 +120,8 @@ function atLow(it: WishlistItem): boolean {
       </button>
     </div>
 
+    <PrixReleves v-if="items.length" :jeux="items" :attente="enAttente('wishlist')" />
+
     <!-- Steam non connecté -->
     <div v-if="loaded && !steamConnected" class="empty">
       <p>{{ t("boutique.wishlist.connecterSteam") }}</p>
@@ -133,7 +138,7 @@ function atLow(it: WishlistItem): boolean {
     <!-- Panne : rien à montrer, et on dit pourquoi (pas « wishlist vide ») -->
     <div v-else-if="loaded && indisponible && !items.length" class="empty">
       <p>{{ t("boutique.wishlist.indisponible") }}</p>
-      <p class="dim">{{ t("boutique.indisponibleAide") }}</p>
+      <p class="dim">{{ enAttente("wishlist") ? t("boutique.repriseAuto") : t("boutique.indisponibleAide") }}</p>
     </div>
 
     <!-- Vide -->

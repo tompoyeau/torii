@@ -3,7 +3,7 @@
  * Mêmes règles que `metadata/store.rs` dans l'application installée.
  */
 
-import { cheapest, devise, estRecord, finOffre, getJson, prixGroupes } from "./itad.js";
+import { cheapest, devise, estRecord, finOffre, getJson, prixGroupes, releve } from "./itad.js";
 import { chaine, entier, num, tableau, urlencode } from "./lib.js";
 import { sorties } from "./steam.js";
 
@@ -54,6 +54,7 @@ export function itemDepuisDeal(it) {
     bannerUrl: chaine(it.assets?.banner600),
     record: estRecord(offre),
     expiry: finOffre(offre),
+    releve: releve(it),
   };
 }
 
@@ -84,7 +85,9 @@ async function retarifer(ctx, items) {
   const entrees = new Map((await prixGroupes(ctx, ids)).map((e) => [e?.id, e]));
   return items.filter((item) => {
     if (!ctx.exclus.has(item.storeName)) return true;
-    const offre = cheapest(entrees.get(item.gameId), ctx.exclus);
+    const entree = entrees.get(item.gameId);
+    const offre = cheapest(entree, ctx.exclus);
+    item.releve = releve(entree);
     return offre !== null && appliquerOffre(item, offre);
   });
 }
@@ -168,7 +171,7 @@ export function resultatsRecherche(gardes, prix, exclus) {
     const offre = entree ? cheapest(entree, exclus) : null;
     const montant = num(offre?.price?.amount);
     if (montant === null && tableau(entree?.deals).length > 0) continue; // tout chez des revendeurs masqués
-    const base = { gameId, title, coverUrl: chaine(jeu?.assets?.boxart), bannerUrl: null, sortie: null };
+    const base = { gameId, title, coverUrl: chaine(jeu?.assets?.boxart), bannerUrl: null, sortie: null, releve: releve(entree) };
     items.push(
       montant === null
         ? {

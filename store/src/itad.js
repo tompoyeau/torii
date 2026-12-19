@@ -9,7 +9,7 @@
  * ne met pas en cache.
  */
 
-import { chaine, empreinte, lireJson, maintenant, memo, num, tableau, versProxy } from "./lib.js";
+import { chaine, empreinte, entier, lireJson, maintenant, memo, num, tableau, versProxy } from "./lib.js";
 
 // --- Pause après un refus -----------------------------------------------------------
 
@@ -28,17 +28,38 @@ const clePause = (ctx) => new Request(`${ctx.origin}/__cache/itad/pause`);
  * aussi posée dans le cache, partagé par tout le centre de données.
  */
 async function enPause(ctx) {
-  if (maintenant() < pauseJusqua) return true;
-  const marque = await caches.default.match(clePause(ctx));
-  if (!marque) return false;
-  pauseJusqua = Number(await marque.text()) || 0;
-  return maintenant() < pauseJusqua;
+  if (maintenant() >= pauseJusqua) {
+    const marque = await caches.default.match(clePause(ctx));
+    if (marque) pauseJusqua = Number(await marque.text()) || 0;
+  }
+  const reste = pauseJusqua - maintenant();
+  if (reste <= 0) return false;
+  incomplet(ctx, reste);
+  return true;
 }
 
-/** Retient un refus : plus d'appel avant `Retry-After` (60 s par défaut, de 10 s à 5 min). */
+/** Une réponse manque ou date : rien ne se mémorise, et le front revient dans `reprise` secondes. */
+function incomplet(ctx, reprise = PAUSE_DEFAUT) {
+  ctx.partiel = true;
+  ctx.reprise = Math.max(ctx.reprise ?? 0, reprise);
+}
+
+/** Un délai annoncé par un en-tête, en secondes, borné de 10 s à 10 min. */
+function delai(reponse, entete) {
+  const annonce = Number.parseInt(reponse.headers.get(entete) ?? "", 10);
+  return Math.min(Math.max(Number.isNaN(annonce) ? PAUSE_DEFAUT : annonce, 10), 600);
+}
+
+/**
+ * Retient un refus : plus d'appel avant `Retry-After` (60 s par défaut).
+ *
+ * Sauf si le proxy tient la pause lui-même (`x-torii-reprise`) : il n'appelle alors plus ITAD, et
+ * il a peut-être de quoi répondre aux questions suivantes.
+ */
 function noterRefus(ctx, reponse) {
-  const annonce = Number.parseInt(reponse.headers.get("retry-after") ?? "", 10);
-  const duree = Math.min(Math.max(Number.isNaN(annonce) ? PAUSE_DEFAUT : annonce, 10), 300);
+  const duree = delai(reponse, "retry-after");
+  incomplet(ctx, duree);
+  if (reponse.headers.has("x-torii-reprise")) return;
   pauseJusqua = maintenant() + duree;
   console.warn(`comparateur saturé (429) : pause de ${duree} s`);
   const marque = new Response(String(pauseJusqua), {
@@ -56,36 +77,50 @@ export function oublierEtat() {
 // --- Transport ----------------------------------------------------------------------
 
 /**
+ * Le comparateur refuse ou ne répond pas, et le proxy rend sa dernière réponse connue
+ * (`x-torii-releve`, voir `proxy/src/secours.js`) : chaque jeu garde l'heure du relevé, que le
+ * front affiche.
+ */
+function dater(ctx, donnees, reponse) {
+  const at = Number.parseInt(reponse.headers.get("x-torii-releve") ?? "", 10);
+  if (!at) return;
+  incomplet(ctx, delai(reponse, "x-torii-reprise"));
+  for (const jeu of Array.isArray(donnees) ? donnees : tableau(donnees?.list)) {
+    if (jeu && typeof jeu === "object") jeu._releve = at;
+  }
+}
+
+/** L'heure du relevé d'un prix de secours (Unix, secondes) ; `null` pour un prix du moment. */
+export const releve = (jeu) => entier(jeu?._releve);
+
+/**
  * Un appel au comparateur. `null` = rien obtenu (pause, plafond, refus, panne) : l'appelant
  * fait sans, et `ctx.partiel` empêche de mémoriser ce qu'il composera.
  */
 async function appel(ctx, chemin, init) {
-  if (await enPause(ctx)) {
-    ctx.partiel = true;
-    return null;
-  }
+  if (await enPause(ctx)) return null;
   // La part du compte d'abord : au-delà, ses appels n'entament plus le plafond commun.
   if (ctx.compte && ctx.env.RL_ITAD_COMPTE && !(await ctx.env.RL_ITAD_COMPTE.limit({ key: ctx.compte })).success) {
-    ctx.partiel = true;
+    incomplet(ctx);
     return null;
   }
   if (ctx.env.RL_ITAD && !(await ctx.env.RL_ITAD.limit({ key: "itad" })).success) {
-    ctx.partiel = true;
+    incomplet(ctx);
     return null;
   }
   try {
     const reponse = await versProxy(ctx, `itad/${chemin}`, init);
     if (reponse.status === 429) {
       noterRefus(ctx, reponse);
-      ctx.partiel = true;
       return null;
     }
     const donnees = reponse.ok ? lireJson(await reponse.text()) : null;
-    if (donnees === null) ctx.partiel = true;
+    if (donnees === null) incomplet(ctx);
+    else dater(ctx, donnees, reponse);
     return donnees;
   } catch (e) {
     console.error(`comparateur injoignable : ${chemin} —`, e);
-    ctx.partiel = true;
+    incomplet(ctx);
     return null;
   }
 }

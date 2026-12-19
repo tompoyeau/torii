@@ -4,6 +4,7 @@ import { useStore, type StoreSort } from "../composables/useStore";
 import { useStoreHome } from "../composables/useStoreHome";
 import { useStoreCategories } from "../composables/useStoreCategories";
 import { usePossession } from "../composables/usePossession";
+import { useReprise } from "../composables/useReprise";
 import { useQuandVisible } from "../composables/useQuandVisible";
 import { useToriiWishlist } from "../composables/useToriiWishlist";
 import { useImagesWishlist } from "../composables/useImagesWishlist";
@@ -16,6 +17,7 @@ import type { StoreBrowseSort, StoreGridItem, StoreSuggestion } from "../types";
 import BandeauAbonnement from "./BandeauAbonnement.vue";
 import MenuCategories, { type OptionCategorie } from "./MenuCategories.vue";
 import MenuChoix, { type OptionChoix } from "./MenuChoix.vue";
+import PrixReleves from "./PrixReleves.vue";
 import StoreDealCard from "./StoreDealCard.vue";
 import StoreGenres from "./StoreGenres.vue";
 import StoreGiveaways from "./StoreGiveaways.vue";
@@ -99,6 +101,20 @@ const promos = computed(() =>
 const gratuitsEl = ref<HTMLElement | null>(null);
 useQuandVisible(gratuitsEl, () => void chargerRayon("freeToPlay"));
 const gratuits = computed(() => rayon("freeToPlay"));
+
+// --- Prix de secours ---
+
+/** Ce que l'écran montre en ce moment : c'est de ces prix-là qu'on dit l'heure. */
+const { enAttente } = useReprise();
+const affiches = computed(() => {
+  if (enCategories.value) return cats.jeux.value;
+  if (activeQuery.value) return items.value;
+  return [...(home.value ? Object.values(home.value).flat() : []), ...items.value];
+});
+const prixAttendus = computed(() => {
+  if (enCategories.value) return enAttente("categories");
+  return activeQuery.value ? enAttente("grille") : enAttente("accueil", "grille", "rayon|");
+});
 
 // --- Autocomplétion ---
 const suggestOpen = ref(false);
@@ -268,6 +284,9 @@ function onCoverError(url: string | null) {
       </div>
     </div>
 
+    <!-- Grille vide : son propre message le dit déjà. -->
+    <PrixReleves :jeux="affiches" :attente="prixAttendus && affiches.length > 0" />
+
     <section v-if="enCategories" class="parcours" :aria-label="cats.libelle.value">
       <div class="bar">
         <div class="choisies">
@@ -418,7 +437,7 @@ function onCoverError(url: string | null) {
         </div>
         <div v-else-if="indisponible && !items.length" class="empty">
           <p>{{ t("boutique.indisponible") }}</p>
-          <p class="dim">{{ t("boutique.indisponibleAide") }}</p>
+          <p class="dim">{{ enAttente("grille") ? t("boutique.repriseAuto") : t("boutique.indisponibleAide") }}</p>
           <button class="chip" @click="retryGrid">{{ t("boutique.accueil.reessayer") }}</button>
         </div>
         <div v-else-if="!items.length" class="empty">

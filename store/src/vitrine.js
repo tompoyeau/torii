@@ -10,7 +10,7 @@
  * qui marchent. `GetWeeklyTopSellers`, lui, est mondial et figé pour la semaine.
  */
 
-import { cheapest, devise, estRecord, finOffre, idsItad, prixGroupes } from "./itad.js";
+import { cheapest, devise, estRecord, finOffre, idsItad, prixGroupes, releve } from "./itad.js";
 import { chaine, entier, maintenant, num, tableau } from "./lib.js";
 import { deals, giveaways } from "./offres.js";
 import {
@@ -194,6 +194,7 @@ export function lire(item, noms, dlc = false) {
     historyLow: null,
     record: false,
     expiry: null,
+    releve: null,
   };
 }
 
@@ -218,6 +219,7 @@ export const garderVraiesPromos = (jeux) =>
 
 /** Applique une entrée `games/prices/v3` à un jeu. */
 export function appliquerPrix(jeu, entree, exclus) {
+  jeu.releve = releve(entree);
   jeu.historyLow = num(entree?.historyLow?.all?.amount);
   jeu.currency = devise(entree?.historyLow?.all);
   const offre = cheapest(entree, exclus);

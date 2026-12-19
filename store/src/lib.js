@@ -86,7 +86,8 @@ export const zoneEuro = (region) => ZONE_EURO.has(region);
  * (sans état global, contrairement à `locale.rs` : ici, deux requêtes de deux utilisateurs
  * différents tournent dans le même processus), plus les accès au reste du monde.
  *
- * `partiel` passe à vrai dès qu'une source n'a pas répondu : voir `memo`.
+ * `partiel` passe à vrai dès qu'une source n'a pas répondu, ou a rendu des données de secours :
+ * voir `memo`.
  */
 export function lireContexte(request, env, exec) {
   const url = new URL(request.url);
@@ -109,6 +110,8 @@ export function lireContexte(request, env, exec) {
     exclus: new Set(exclus),
     exclusCle: exclus.join("|"),
     partiel: false,
+    // Dans combien de secondes le comparateur répondra de nouveau, s'il a refusé (`itad.js`).
+    reprise: null,
   };
 }
 

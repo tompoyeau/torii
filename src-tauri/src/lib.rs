@@ -1220,6 +1220,13 @@ async fn store_search(
         .map_err(|e| e.to_string())
 }
 
+/// Boutique — dans combien de secondes redemander ce que le comparateur n'a pas pu donner
+/// (refus ou panne récente) ; 0 s'il répond. L'interface se rafraîchit alors toute seule.
+#[tauri::command]
+fn store_reprise() -> u64 {
+    metadata::store::reprise()
+}
+
 /// Boutique — suggestions d'autocomplétion (léger, sans prix) au fil de la frappe.
 #[tauri::command]
 async fn store_suggest(query: String) -> Result<Vec<metadata::store::Suggestion>, String> {
@@ -1322,19 +1329,19 @@ async fn wishlist_all(app: tauri::AppHandle) -> Result<Vec<metadata::store::Wish
         let lue = accounts::steam_wishlist_appids(&dir);
         let steam_appids = lue.clone().unwrap_or_default();
         let steam_set: std::collections::HashSet<u64> = steam_appids.iter().copied().collect();
-        let mut items = metadata::store::wishlist(&steam_appids, &excluded);
+        let extra: Vec<metadata::store::JeuSuivi> = platforms::wishlist::load(&dir)
+            .into_iter()
+            .filter(|e| e.steam_appid.map_or(true, |a| !steam_set.contains(&a)))
+            .map(|e| (e.id, e.steam_appid.unwrap_or(0), e.title, e.cover_url))
+            .collect();
+        let (mut items, suivis) = metadata::store::wishlist(&steam_appids, &extra, &excluded, &dir);
         // La version web montre la wishlist Steam par cette copie. Seulement si Steam a répondu
         // (une panne ne doit pas la vider), et à côté : l'affichage n'attend pas le dépôt.
         if lue.is_some() {
             let (dir, copie) = (dir.clone(), items.clone());
             std::thread::spawn(move || wishlist_compte::deposer_steam(&dir, &copie));
         }
-        let extra: Vec<(String, u64, String, Option<String>)> = platforms::wishlist::load(&dir)
-            .into_iter()
-            .filter(|e| e.steam_appid.map_or(true, |a| !steam_set.contains(&a)))
-            .map(|e| (e.id, e.steam_appid.unwrap_or(0), e.title, e.cover_url))
-            .collect();
-        items.extend(metadata::store::wishlist_custom(&extra, &excluded));
+        items.extend(suivis);
         items
     })
     .await
@@ -1519,6 +1526,7 @@ fn notify_user(app: tauri::AppHandle, title: String, body: String) -> Result<(),
 fn clear_caches(app: tauri::AppHandle) -> Result<u32, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     let mut removed = 0u32;
+    metadata::secours::oublier();
     if let Ok(entries) = std::fs::read_dir(&dir) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_lowercase();
@@ -2572,6 +2580,7 @@ pub fn run() {
                 }
                 locale::charger(&dir);
                 journal::init(dir.clone());
+                metadata::secours::init(dir.clone());
                 // Avant le premier scan : les jeux ajoutés par un raccourci avec l'ancien
                 // formulaire avaient le Bureau pour dossier, et le surveillant de process
                 // leur attribuait tout ce qui en démarrait (cf. `manual::reparer`).
@@ -2708,6 +2717,7 @@ pub fn run() {
             store_id_for_steam,
             store_search,
             store_suggest,
+            store_reprise,
             store_game,
             steam_friends,
             steam_me,

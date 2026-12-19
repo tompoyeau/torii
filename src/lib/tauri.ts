@@ -912,6 +912,14 @@ export async function storeDeals(
 }
 
 /**
+ * Boutique — dans combien de secondes redemander ce que le comparateur n'a pas pu donner ; 0 s'il
+ * répond. À lire juste après un chargement (`useReprise`).
+ */
+export async function storeReprise(): Promise<number> {
+  return await call<number>("store_reprise", undefined, 0);
+}
+
+/**
  * Boutique — accueil : vedette et meilleures ventes (Steam, pays de la région), promos
  * du moment et jeux offerts (comparateur). Renvoie `null` hors Tauri.
  */

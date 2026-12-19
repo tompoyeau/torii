@@ -309,9 +309,44 @@ test("prix d'une wishlist : les identifiants sont filtrés, et un jeu absent d'I
         buyUrl: "https://s",
         historyLow: 9.99,
         currency: "EUR",
+        releve: null,
       },
     },
   });
+});
+
+test("comparateur saturé : les prix de secours du proxy sortent datés, sans être mémorisés", async () => {
+  repartirDeZero();
+  const id = "018d937f-0000-7000-8000-000000000001";
+  const entree = [{ id, deals: [{ shop: { name: "Steam" }, price: { amount: 10, currency: "EUR" }, url: "https://s" }] }];
+  let secours = { "x-torii-releve": "1797000000", "x-torii-reprise": "143" };
+  const { appels, proxy } = installerReseau(async () => reponseJson(entree, 200, secours));
+  const env = environnement({ PROXY: proxy });
+
+  const r = await appeler(env, `/v1/prices?region=FR&ids=${id}`, { origine: "https://app.torii-app.fr" });
+  assert.equal((await r.json()).prices[id].releve, 1_797_000_000);
+  assert.equal(r.headers.get("x-torii-partiel"), "1");
+  assert.equal(r.headers.get("x-torii-reprise"), "143");
+  assert.ok(r.headers.get("access-control-expose-headers").includes("x-torii-reprise"));
+
+  // Le comparateur répond de nouveau : la demande suivante a les prix du moment.
+  secours = {};
+  const suite = await appeler(env, `/v1/prices?region=FR&ids=${id}`);
+  assert.equal((await suite.json()).prices[id].releve, null);
+  assert.equal(suite.headers.get("x-torii-partiel"), null);
+  assert.equal(appels.length, 2);
+});
+
+test("un refus dont le proxy tient la pause n'empêche pas les autres questions", async () => {
+  repartirDeZero();
+  const { appels, proxy } = installerReseau(
+    async () => new Response("", { status: 429, headers: { "retry-after": "90", "x-torii-reprise": "90" } }),
+  );
+  const env = environnement({ PROXY: proxy });
+  const r = await appeler(env, "/v1/suggest?q=hades");
+  assert.equal(r.headers.get("x-torii-reprise"), "90");
+  await appeler(env, "/v1/suggest?q=celeste");
+  assert.equal(appels.length, 2);
 });
 
 test("prix d'une wishlist vide : aucune question au comparateur", async () => {

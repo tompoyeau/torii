@@ -18,12 +18,13 @@
 //! Les rayons de l'accueil (vedette, meilleures ventes, genres…) sont dans `vitrine.rs` :
 //! Steam y choisit les jeux, ce module-ci leur donne leur prix.
 
+use super::{fiches_wishlist, secours, vitrine};
 use crate::models::GameDto;
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 const PROXY: &str = "https://torii-igdb-proxy.toriiapp.workers.dev/itad";
@@ -36,7 +37,7 @@ const PROXY: &str = "https://torii-igdb-proxy.toriiapp.workers.dev/itad";
 ///
 /// 🔑 C'est le pays qui détermine la **devise** renvoyée par l'API — l'interface ne la
 /// suppose plus, elle lit celle qui accompagne chaque prix (voir `lib/format.ts`).
-pub(super) fn chemin_prix() -> String {
+fn chemin_prix() -> String {
     format!("games/prices/v3?country={}", crate::locale::region())
 }
 const PAGE_SIZE: u32 = 48;
@@ -83,6 +84,9 @@ pub struct StoreItem {
     /// Sortie annoncée d'un jeu sans offre qui n'est PAS ENCORE SORTI (recherche seulement) :
     /// la carte la montre à la place du prix.
     pub sortie: Option<super::vitrine::Sortie>,
+    /// Heure du relevé (Unix, secondes) d'un prix de secours : le comparateur n'a pas répondu,
+    /// c'est le dernier prix connu (`metadata::secours`). `None` pour un prix du moment.
+    pub releve: Option<u64>,
 }
 
 /// Suggestion d'autocomplétion (recherche instantanée, sans prix → rapide).
@@ -162,6 +166,8 @@ pub struct StoreGame {
     pub cheapest_ever: Option<f64>,
     /// Devise de `cheapest_ever` (les offres portent chacune la leur).
     pub currency: String,
+    /// Heure du relevé des offres, si ce sont les dernières connues (voir `StoreItem::releve`).
+    pub releve: Option<u64>,
     /// Offres par boutique, triées par prix croissant.
     pub prices: Vec<StorePrice>,
     pub description: Option<String>,
@@ -179,8 +185,9 @@ pub struct StoreGame {
 /// saturations de plusieurs minutes en une soirée d'essais de la nouvelle Boutique, et
 /// pendant ce temps l'application continuait d'appeler (rayons, fiches, wishlist).
 /// Après un 429, plus aucun appel au comparateur pendant `Retry-After` (60 s par défaut,
-/// borné entre 10 s et 5 min) : les fonctions répondent « rien » sans réseau, comme pour
-/// une panne, et l'interface affiche « réessaie dans une minute ».
+/// borné entre 10 s et 10 min) : les fonctions répondent avec les derniers prix connus
+/// (`metadata::secours`), ou « rien », sans réseau. L'interface le dit, et redemande toute
+/// seule à la fin ([`reprise`]).
 static PAUSE_JUSQUA: AtomicU64 = AtomicU64::new(0);
 const PAUSE_DEFAUT: u64 = 60;
 
@@ -191,8 +198,26 @@ fn secondes() -> u64 {
         .unwrap_or(0)
 }
 
+/// Quand redemander ce qui manque : fin de la pause, ou une minute après une panne. Le proxy
+/// l'annonce aussi avec ses réponses de secours (`x-torii-reprise`).
+static REPRISE_A: AtomicU64 = AtomicU64::new(0);
+
+/// Marge après l'échéance : un chargement parti juste avant la fin d'une pause revient vide
+/// juste après, et il faut encore le dire.
+const MARGE_REPRISE: u64 = 30;
+
+/// Secondes avant de redemander ce que le comparateur n'a pas pu donner ; 0 s'il répond.
+pub fn reprise() -> u64 {
+    let (fin, t) = (REPRISE_A.load(Ordering::Relaxed), secondes());
+    if t >= fin + MARGE_REPRISE { 0 } else { fin.saturating_sub(t).max(1) }
+}
+
+fn prevoir_reprise(dans: u64) {
+    REPRISE_A.fetch_max(secondes() + dans, Ordering::Relaxed);
+}
+
 /// Le comparateur est-il en pause (refus récent) ?
-pub(super) fn en_pause() -> bool {
+fn en_pause() -> bool {
     secondes() < PAUSE_JUSQUA.load(Ordering::Relaxed)
 }
 
@@ -224,8 +249,14 @@ fn origine_du_refus(corps: &str) -> &'static str {
     }
 }
 
+/// Dernier refus noté au journal.
+static REFUS_NOTE: AtomicU64 = AtomicU64::new(0);
+
 /// Note un échec dans le journal. Un refus « trop de requêtes » met en plus le
 /// comparateur en pause : plus d'appel avant la fin.
+///
+/// Sauf si le proxy tient la pause lui-même (`x-torii-reprise`) : il n'appelle alors plus ITAD, et
+/// il a peut-être de quoi répondre aux questions suivantes.
 fn noter_echec(e: ureq::Error, path: &str) {
     match e {
         ureq::Error::Status(429, reponse) => {
@@ -233,12 +264,16 @@ fn noter_echec(e: ureq::Error, path: &str) {
                 .header("retry-after")
                 .and_then(|v| v.trim().parse::<u64>().ok())
                 .unwrap_or(PAUSE_DEFAUT)
-                .clamp(10, 300);
+                .clamp(10, 600);
             // Les appels partis en même temps reviennent refusés ensemble : une ligne
             // pour la pause, pas une par rayon.
-            let deja = en_pause();
-            PAUSE_JUSQUA.store(secondes() + duree, Ordering::Relaxed);
+            let deja = secondes() < REFUS_NOTE.load(Ordering::Relaxed) + PAUSE_DEFAUT;
+            if reponse.header("x-torii-reprise").is_none() {
+                PAUSE_JUSQUA.store(secondes() + duree, Ordering::Relaxed);
+            }
+            prevoir_reprise(duree);
             if !deja {
+                REFUS_NOTE.store(secondes(), Ordering::Relaxed);
                 let corps = reponse.into_string().unwrap_or_default();
                 let extrait: String = corps.chars().take(160).collect();
                 crate::journal::noter(
@@ -259,6 +294,7 @@ fn noter_echec(e: ureq::Error, path: &str) {
 
 /// Note une panne, une ligne par minute au plus (cf. [`PANNE_NOTEE`]).
 fn noter_panne(quoi: &str) {
+    prevoir_reprise(PAUSE_DEFAUT);
     let maintenant = secondes();
     let derniere = PANNE_NOTEE.load(Ordering::Relaxed);
     if maintenant < derniere + 60 {
@@ -272,9 +308,21 @@ fn noter_panne(quoi: &str) {
 }
 
 /// Lit le JSON d'une réponse réussie ; une réponse illisible est une panne comme une autre.
+///
+/// Le proxy signale une réponse de secours par l'heure de son relevé : les jeux qu'elle porte
+/// sont datés, et l'interface le dira.
 fn lire(r: ureq::Response, path: &str) -> Option<Value> {
-    match r.into_json() {
-        Ok(v) => Some(v),
+    let entete = |nom: &str| r.header(nom).and_then(|v| v.trim().parse::<u64>().ok());
+    let releve = entete("x-torii-releve");
+    let reprise = entete("x-torii-reprise");
+    match r.into_json::<Value>() {
+        Ok(mut v) => {
+            if let Some(at) = releve {
+                secours::marquer(&mut v, at);
+                prevoir_reprise(reprise.unwrap_or(PAUSE_DEFAUT).clamp(10, 600));
+            }
+            Some(v)
+        }
         Err(e) => {
             noter_panne(&format!("réponse illisible sur {} : {e}", endpoint(path)));
             None
@@ -282,19 +330,28 @@ fn lire(r: ureq::Response, path: &str) -> Option<Value> {
     }
 }
 
+/// `None` : le comparateur n'a pas répondu, et on n'a rien de récent à la place.
 pub(super) fn get_json(path: &str) -> Option<Value> {
     if en_pause() {
-        return None;
+        return secours::derniere_reponse(path);
     }
-    match ureq::get(&format!("{PROXY}/{path}")).timeout(Duration::from_secs(15)).call() {
+    let reponse = match ureq::get(&format!("{PROXY}/{path}")).timeout(Duration::from_secs(15)).call() {
         Ok(r) => lire(r, path),
         Err(e) => {
             noter_echec(e, path);
             None
         }
+    };
+    match reponse {
+        Some(v) => {
+            secours::noter_reponse(path, &v);
+            Some(v)
+        }
+        None => secours::derniere_reponse(path),
     }
 }
 
+/// ⚠️ Pour les prix, passer par [`prix`], qui ressert les récents et les derniers connus.
 pub(super) fn post_json(path: &str, body: &Value) -> Option<Value> {
     if en_pause() {
         return None;
@@ -310,6 +367,43 @@ pub(super) fn post_json(path: &str, body: &Value) -> Option<Value> {
             None
         }
     }
+}
+
+/// Jeux par appel de prix : la limite d'ITAD.
+const TRANCHE_PRIX: usize = 200;
+
+/// Les entrées `games/prices/v3` de ces jeux (offres et plus bas historiques), sans ordre. Un
+/// jeu sans entrée n'a aucune offre, ou n'a pas pu être demandé.
+///
+/// 🔑 LE SEUL CHEMIN VERS LES PRIX. Un jeu relevé il y a moins de cinq minutes n'est pas
+/// redemandé, et un refus du comparateur ressort les derniers prix connus, datés
+/// (`metadata::secours`).
+fn prix(ids: &[String]) -> Vec<Value> {
+    let chemin = chemin_prix();
+    let mut uniques: Vec<String> = ids.iter().filter(|i| !i.is_empty()).cloned().collect();
+    uniques.sort_unstable();
+    uniques.dedup();
+    let (mut entrees, a_demander) = secours::prix_frais(&chemin, &uniques);
+    for tranche in a_demander.chunks(TRANCHE_PRIX) {
+        match post_json(&chemin, &json!(tranche)) {
+            Some(Value::Array(recues)) => {
+                secours::noter_prix(&chemin, &recues);
+                // Un secours du proxy peut être plus vieux que ce qu'on a déjà ici.
+                if recues.iter().any(|e| secours::releve(e).is_some()) {
+                    entrees.extend(secours::derniers_prix(&chemin, tranche));
+                } else {
+                    entrees.extend(recues);
+                }
+            }
+            _ => entrees.extend(secours::derniers_prix(&chemin, tranche)),
+        }
+    }
+    entrees
+}
+
+/// Les mêmes, rangées par identifiant.
+pub(super) fn prix_par_id(ids: &[String]) -> HashMap<String, Value> {
+    prix(ids).into_iter().filter_map(|e| Some((e["id"].as_str()?.to_string(), e))).collect()
 }
 
 /// Lit un nombre qu'il soit encodé en JSON number ou en chaîne.
@@ -412,6 +506,7 @@ fn item_from_deal(it: &Value) -> Option<StoreItem> {
         record: est_record(deal),
         expiry: fin_offre(deal),
         sortie: None,
+        releve: secours::releve(it),
     })
 }
 
@@ -489,19 +584,15 @@ fn reprice_excluded(items: &mut Vec<StoreItem>, excluded: &HashSet<String>) {
     if ids.is_empty() {
         return;
     }
-    let entries: std::collections::HashMap<String, Value> =
-        post_json(&chemin_prix(), &json!(ids))
-            .and_then(|v| v.as_array().cloned())
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|e| Some((e["id"].as_str()?.to_string(), e)))
-            .collect();
+    let entries = prix_par_id(&ids);
 
     items.retain_mut(|item| {
         if !excluded.contains(&item.store_name) {
             return true;
         }
-        match entries.get(&item.game_id).and_then(|e| cheapest(e, excluded)) {
+        let Some(entree) = entries.get(&item.game_id) else { return false };
+        item.releve = secours::releve(entree);
+        match cheapest(entree, excluded) {
             Some(deal) => apply_deal(item, deal),
             None => false, // plus que des revendeurs masqués : on retire le jeu
         }
@@ -563,16 +654,13 @@ pub fn search(query: &str, excluded: &HashSet<String>) -> Vec<StoreItem> {
         return Vec::new();
     }
     // Prix courants (meilleure offre par jeu) en un seul appel.
-    let prices = post_json(&chemin_prix(), &json!(ids))
-        .and_then(|v| v.as_array().cloned())
-        .unwrap_or_default();
-    let mut items = resultats_recherche(&kept, &prices, excluded);
+    let mut items = resultats_recherche(&kept, &prix(&ids), excluded);
     dater_les_jeux_sans_offre(&mut items);
     items
 }
 
 /// Au plus autant de jeux sans offre datés par recherche (les plus pertinents) : chacun
-/// coûte un appel au comparateur (`games/info`, gardé 5 min par le proxy), dont la clé est
+/// coûte un appel au comparateur (`games/info`, gardé 6 h par le proxy), dont la clé est
 /// partagée par tous les joueurs et sature vite (voir `store/src/itad.js`).
 const MAX_DATES: usize = 3;
 
@@ -616,7 +704,7 @@ fn resultats_recherche(
     prices: &[Value],
     excluded: &HashSet<String>,
 ) -> Vec<StoreItem> {
-    let par_id: std::collections::HashMap<&str, &Value> = prices
+    let par_id: HashMap<&str, &Value> = prices
         .iter()
         .filter_map(|e| Some((e["id"].as_str()?, e)))
         .collect();
@@ -630,6 +718,7 @@ fn resultats_recherche(
                 ..Default::default()
             };
             let entree = par_id.get(id);
+            item.releve = entree.and_then(|e| secours::releve(e));
             match entree.and_then(|e| cheapest(e, excluded)) {
                 Some(best) => {
                     apply_deal(&mut item, best);
@@ -676,10 +765,7 @@ pub fn game(game_id: &str, config_dir: &Path) -> Option<StoreGame> {
     // 2. Tout le reste, en parallèle.
     let (entry, ig, igdb, description_traduite, steam) = std::thread::scope(|s| {
         // Prix par boutique (comparatif) + plus bas historiques, en un seul appel.
-        let prix = s.spawn(|| {
-            post_json(&chemin_prix(), &json!([game_id]))
-                .and_then(|v| v.as_array().and_then(|a| a.first()).cloned())
-        });
+        let prix = s.spawn(|| prix(&[game_id.to_string()]).into_iter().next());
         // Instant Gaming (prix EUR natif, absent d'ITAD) — best-effort scrape.
         //
         // ⚠️ ZONE EURO SEULEMENT. Ce revendeur n'affiche que des euros, sans équivalent
@@ -787,6 +873,7 @@ pub fn game(game_id: &str, config_dir: &Path) -> Option<StoreGame> {
         low_1y: bas("y1"),
         low_3m: bas("m3"),
         currency,
+        releve: entry.as_ref().and_then(secours::releve),
         prices,
         steam,
         ..Default::default()
@@ -871,8 +958,6 @@ fn notes(reviews: &Value) -> Vec<StoreReview> {
 
 // --- Wishlist Steam enrichie de prix (ITAD) -----------------------------------
 
-const WISHLIST_WORKERS: usize = 8;
-
 /// Un jeu de la wishlist Steam, avec son meilleur prix actuel et son plus bas historique.
 #[derive(Serialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -905,108 +990,97 @@ pub struct WishlistItem {
     pub buy_url: String,
     /// Plus bas prix historique, si connu (même devise que `price`).
     pub history_low: Option<f64>,
+    /// Heure du relevé, si c'est le dernier prix connu (voir `StoreItem::releve`).
+    pub releve: Option<u64>,
 }
 
-/// Résout un appid Steam en identifiant ITAD + titre + jaquette via `games/lookup/v1`
-/// (réponse `{found, game:{id, title, assets:{boxart, …}}}`). La boxart est déjà dans
-/// cette réponse : la récupérer ne coûte aucun appel supplémentaire.
-fn lookup_appid(appid: u64) -> Option<(String, String, Option<String>)> {
-    let root = get_json(&format!("games/lookup/v1?appid={appid}"))?;
-    let g = root.get("game")?;
-    Some((
-        g["id"].as_str()?.to_string(),
-        g["title"].as_str()?.to_string(),
-        g["assets"]["boxart"].as_str().map(String::from),
-    ))
-}
+/// Un jeu suivi dans Torii, Steam ou non : id ITAD, appid éventuel (0 sinon), titre, jaquette.
+pub type JeuSuivi = (String, u64, String, Option<String>);
 
-/// Wishlist enrichie : pour chaque appid, résout l'id ITAD + le titre (en parallèle),
-/// puis récupère prix courant (meilleure offre) + plus bas historique **en un seul appel
-/// groupé**. Ordre d'entrée préservé (priorité de la wishlist). Jaquette = CDN Steam.
-pub fn wishlist(appids: &[u64], excluded: &HashSet<String>) -> Vec<WishlistItem> {
-    if appids.is_empty() {
-        return Vec::new();
-    }
+const CDN_STEAM: &str = "https://cdn.cloudflare.steamstatic.com/steam/apps";
 
-    // 1) appid → (id ITAD, titre), réparti sur plusieurs threads.
-    let next = AtomicUsize::new(0);
-    let resolved: Vec<(u64, Option<(String, String, Option<String>)>)> = std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..WISHLIST_WORKERS.min(appids.len().max(1)))
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut local = Vec::new();
-                    loop {
-                        let i = next.fetch_add(1, Ordering::Relaxed);
-                        if i >= appids.len() {
-                            break;
-                        }
-                        local.push((appids[i], lookup_appid(appids[i])));
-                    }
-                    local
-                })
-            })
-            .collect();
-        handles.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
+/// La wishlist enrichie de prix : celle de Steam (dans l'ordre de Steam), puis les jeux suivis
+/// dans Torii, rendues à part.
+///
+/// 🔑 **DEUX APPELS AU COMPARATEUR, QUELLE QUE SOIT SA TAILLE** (ou presque : 200 prix par
+/// appel) : les identifiants qui manquent au cache (`vitrine::ids_itad`), puis les prix de tous
+/// les jeux ensemble. Il en fallait un PAR JEU pour l'identifiant et le titre, et la clé est
+/// partagée par tous les utilisateurs : une wishlist de 70 jeux suffisait à la saturer. Le
+/// titre et la jaquette viennent maintenant de Steam (`fiches_wishlist`).
+pub fn wishlist(
+    appids: &[u64],
+    suivis: &[JeuSuivi],
+    excluded: &HashSet<String>,
+    dir: &Path,
+) -> (Vec<WishlistItem>, Vec<WishlistItem>) {
+    let (ids, fiches) = std::thread::scope(|s| {
+        let fiches = s.spawn(|| fiches_wishlist::fiches(appids, dir));
+        let ids = vitrine::ids_itad(appids, dir);
+        (ids, fiches.join().unwrap_or_default())
     });
-    let mut by_appid: std::collections::HashMap<u64, (String, String, Option<String>)> = resolved
-        .into_iter()
-        .filter_map(|(a, r)| r.map(|v| (a, v)))
-        .collect();
+    let tous: Vec<String> = ids.values().chain(suivis.iter().map(|(id, ..)| id)).cloned().collect();
+    let prix = prix_par_id(&tous);
 
-    // 2) Prix groupés pour tous les ids ITAD résolus (un seul POST).
-    let ids: Vec<String> = appids
+    let steam = appids
         .iter()
-        .filter_map(|a| by_appid.get(a).map(|(id, ..)| id.clone()))
-        .collect();
-    let price_entries = if ids.is_empty() {
-        Vec::new()
-    } else {
-        post_json(&chemin_prix(), &json!(ids))
-            .and_then(|v| v.as_array().cloned())
-            .unwrap_or_default()
-    };
-    let prices: std::collections::HashMap<String, Value> = price_entries
-        .into_iter()
-        .filter_map(|e| {
-            let id = e["id"].as_str()?.to_string();
-            Some((id, e))
-        })
-        .collect();
-
-    // 3) Items dans l'ordre de la wishlist.
-    let cdn = "https://cdn.cloudflare.steamstatic.com/steam/apps";
-    appids
-        .iter()
-        .map(|&appid| {
-            let (game_id, title, boxart) = by_appid.remove(&appid).unwrap_or_default();
+        .map(|&app_id| {
+            let game_id = ids.get(&app_id).cloned().unwrap_or_default();
+            let fiche = fiches.get(&app_id).cloned().unwrap_or_default();
             let mut item = WishlistItem {
-                app_id: appid,
-                // Capsule officielle Steam d'abord (plus belle), boxart ITAD en repli
-                // si elle n'existe pas — le front bascule à la première erreur de chargement.
-                cover_url: format!("{cdn}/{appid}/library_600x900.jpg"),
-                cover_fallback_url: boxart,
-                title,
-                game_id: game_id.clone(),
+                app_id,
+                // La capsule que Steam annonce ; à défaut l'adresse habituelle, que beaucoup de
+                // jeux récents n'ont pas : le front bascule alors sur la jaquette d'ITAD.
+                cover_url: fiche.jaquette.unwrap_or_else(|| format!("{CDN_STEAM}/{app_id}/library_600x900.jpg")),
+                cover_fallback_url: (!game_id.is_empty())
+                    .then(|| format!("https://assets.isthereanydeal.com/{game_id}/boxart.jpg")),
+                title: fiche.titre,
                 ..Default::default()
             };
-            if let Some(entry) = prices.get(&game_id) {
-                item.history_low = num(&entry["historyLow"]["all"]["amount"]);
-                item.currency = devise(&entry["historyLow"]["all"]);
-                if let Some(deal) = cheapest(entry, excluded) {
-                    if let Some(p) = num(&deal["price"]["amount"]) {
-                        item.price = Some(p);
-                        item.currency = devise(&deal["price"]);
-                        item.normal_price = Some(num(&deal["regular"]["amount"]).unwrap_or(p));
-                        item.savings = num(&deal["cut"]).unwrap_or(0.0).round() as u32;
-                        item.store_name =
-                            deal["shop"]["name"].as_str().unwrap_or_default().to_string();
-                        item.buy_url = deal["url"].as_str().unwrap_or_default().to_string();
-                    }
-                }
-            }
+            appliquer_prix_wishlist(&mut item, prix.get(&game_id), excluded);
+            item.game_id = game_id;
             item
         })
-        .collect()
+        .collect();
+
+    let suivis = suivis
+        .iter()
+        .map(|(id, app_id, title, cover)| {
+            // Jeu aussi présent sur Steam : capsule officielle d'abord, jaquette mémorisée
+            // (boxart ITAD) en repli. Sinon la jaquette mémorisée suffit.
+            let capsule = (*app_id > 0).then(|| format!("{CDN_STEAM}/{app_id}/library_600x900.jpg"));
+            let (cover_url, cover_fallback_url) = match capsule {
+                Some(capsule) => (capsule, cover.clone()),
+                None => (cover.clone().unwrap_or_default(), None),
+            };
+            let mut item = WishlistItem {
+                app_id: *app_id,
+                game_id: id.clone(),
+                title: title.clone(),
+                cover_url,
+                cover_fallback_url,
+                ..Default::default()
+            };
+            appliquer_prix_wishlist(&mut item, prix.get(id), excluded);
+            item
+        })
+        .collect();
+    (steam, suivis)
+}
+
+/// Meilleure offre autorisée et plus bas historique d'un jeu de la wishlist.
+fn appliquer_prix_wishlist(item: &mut WishlistItem, entree: Option<&Value>, excluded: &HashSet<String>) {
+    let Some(entree) = entree else { return };
+    item.releve = secours::releve(entree);
+    item.history_low = num(&entree["historyLow"]["all"]["amount"]);
+    item.currency = devise(&entree["historyLow"]["all"]);
+    let Some(offre) = cheapest(entree, excluded) else { return };
+    let Some(p) = num(&offre["price"]["amount"]) else { return };
+    item.price = Some(p);
+    item.currency = devise(&offre["price"]);
+    item.normal_price = Some(num(&offre["regular"]["amount"]).unwrap_or(p));
+    item.savings = num(&offre["cut"]).unwrap_or(0.0).round() as u32;
+    item.store_name = shop_of(offre).to_string();
+    item.buy_url = offre["url"].as_str().unwrap_or_default().to_string();
 }
 
 /// Résout l'appid Steam d'un jeu depuis son id ITAD (via `games/info/v2`). None si le
@@ -1014,67 +1088,6 @@ pub fn wishlist(appids: &[u64], excluded: &HashSet<String>) -> Vec<WishlistItem>
 pub fn steam_appid_for(itad_id: &str) -> Option<u64> {
     let info = get_json(&format!("games/info/v2?id={}", urlencode(itad_id)))?;
     info["appid"].as_u64()
-}
-
-/// Enrichit des entrées de wishlist **Torii** (id ITAD + appid éventuel + titre + jaquette)
-/// avec les prix ITAD (un seul POST). Utilisé pour les jeux ajoutés dans Torii (Steam ou non).
-pub fn wishlist_custom(
-    entries: &[(String, u64, String, Option<String>)],
-    excluded: &HashSet<String>,
-) -> Vec<WishlistItem> {
-    if entries.is_empty() {
-        return Vec::new();
-    }
-    let ids: Vec<String> = entries.iter().map(|(id, ..)| id.clone()).filter(|s| !s.is_empty()).collect();
-    let price_entries = if ids.is_empty() {
-        Vec::new()
-    } else {
-        post_json(&chemin_prix(), &json!(ids))
-            .and_then(|v| v.as_array().cloned())
-            .unwrap_or_default()
-    };
-    let prices: std::collections::HashMap<String, Value> = price_entries
-        .into_iter()
-        .filter_map(|e| Some((e["id"].as_str()?.to_string(), e)))
-        .collect();
-
-    let cdn = "https://cdn.cloudflare.steamstatic.com/steam/apps";
-    entries
-        .iter()
-        .map(|(id, appid, title, cover)| {
-            // Jeu aussi présent sur Steam : capsule officielle d'abord, jaquette mémorisée
-            // (boxart ITAD) en repli. Sinon la jaquette mémorisée suffit.
-            let steam_capsule =
-                (*appid > 0).then(|| format!("{cdn}/{appid}/library_600x900.jpg"));
-            let (cover_url, cover_fallback_url) = match (steam_capsule, cover.clone()) {
-                (Some(capsule), fallback) => (capsule, fallback),
-                (None, stored) => (stored.unwrap_or_default(), None),
-            };
-            let mut item = WishlistItem {
-                app_id: *appid,
-                game_id: id.clone(),
-                title: title.clone(),
-                cover_url,
-                cover_fallback_url,
-                ..Default::default()
-            };
-            if let Some(entry) = prices.get(id) {
-                item.history_low = num(&entry["historyLow"]["all"]["amount"]);
-                item.currency = devise(&entry["historyLow"]["all"]);
-                if let Some(deal) = cheapest(entry, excluded) {
-                    if let Some(p) = num(&deal["price"]["amount"]) {
-                        item.price = Some(p);
-                        item.currency = devise(&deal["price"]);
-                        item.normal_price = Some(num(&deal["regular"]["amount"]).unwrap_or(p));
-                        item.savings = num(&deal["cut"]).unwrap_or(0.0).round() as u32;
-                        item.store_name = deal["shop"]["name"].as_str().unwrap_or_default().to_string();
-                        item.buy_url = deal["url"].as_str().unwrap_or_default().to_string();
-                    }
-                }
-            }
-            item
-        })
-        .collect()
 }
 
 /// Encodage minimal d'un paramètre de requête.
@@ -1245,6 +1258,11 @@ mod tests {
         PAUSE_JUSQUA.store(0, Ordering::Relaxed);
         noter_echec(ureq::Error::Status(500, ureq::Response::new(500, "Erreur", "").unwrap()), "deals/v2");
         assert!(!en_pause());
+        // Le proxy tient la pause : les autres questions peuvent encore lui être posées.
+        let tenue = "HTTP/1.1 429 Refus\r\nretry-after: 45\r\nx-torii-reprise: 45\r\n\r\n";
+        noter_echec(ureq::Error::Status(429, tenue.parse().unwrap()), "deals/v2");
+        assert!(!en_pause());
+        assert!(reprise() > 0);
         noter_echec(
             ureq::Error::Status(429, ureq::Response::new(429, "Too Many Requests", "").unwrap()),
             "deals/v2",
@@ -1253,7 +1271,25 @@ mod tests {
         let reste = PAUSE_JUSQUA.load(Ordering::Relaxed) - secondes();
         assert!((59..=60).contains(&reste), "pause par défaut de 60 s, reste {reste}");
         assert_eq!(get_json("deals/v2"), None, "aucun appel pendant la pause");
+        assert!((59..=60).contains(&reprise()), "l'interface sait quand redemander");
         PAUSE_JUSQUA.store(0, Ordering::Relaxed);
+    }
+
+    /// Un prix de secours garde l'heure de son relevé jusqu'à la carte ; un prix du moment, aucune.
+    #[test]
+    fn un_prix_de_secours_dit_son_heure() {
+        let mut item = WishlistItem::default();
+        appliquer_prix_wishlist(&mut item, Some(&prices_entry()), &HashSet::new());
+        assert_eq!((item.price, item.releve), (Some(9.99), None));
+
+        let mut date = json!([prices_entry()]);
+        secours::marquer(&mut date, 1_797_000_000);
+        appliquer_prix_wishlist(&mut item, Some(&date[0]), &HashSet::new());
+        assert_eq!(item.releve, Some(1_797_000_000));
+
+        let mut vitrine = json!({ "list": [{ "id": "a", "title": "A", "deal": { "price": { "amount": 1 } } }] });
+        secours::marquer(&mut vitrine, 1_797_000_000);
+        assert_eq!(item_from_deal(&vitrine["list"][0]).unwrap().releve, Some(1_797_000_000));
     }
 
     /// Le journal dit qui a refusé, et ne garde jamais le texte d'une recherche.

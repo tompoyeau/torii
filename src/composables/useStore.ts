@@ -10,12 +10,15 @@ import {
   storeDeals,
   storeGame,
   storeIdForSteam,
+  storeReprise,
   storeSearch,
   storeSuggest,
 } from "../lib/tauri";
 import { normaliserTitre } from "./usePossession";
 import { useWishlist } from "./useWishlist";
+import { useReprise } from "./useReprise";
 import { useStoreHome } from "./useStoreHome";
+import { useUi } from "./useUi";
 import { jeuDeDemo } from "../data/storeMock";
 import type { StoreGame, StoreGridItem, StoreItem, StoreSuggestion } from "../types";
 
@@ -50,6 +53,8 @@ const indisponible = ref(false);
  * à la place de n'importe quel jeu cliqué.
  */
 const demo = modeDemo;
+
+const { suivre, oublier } = useReprise();
 
 /** Suggestions d'autocomplétion de la barre de recherche. */
 const suggestions = ref<StoreSuggestion[]>([]);
@@ -159,12 +164,63 @@ function ensureDeals() {
   void loadHome();
 }
 
+/** La sélection au hasard affichée : la page de la vitrine d'où elle vient. */
+let pioche: { page: number; tri: StoreSort } | null = null;
+
+/**
+ * La grille vient d'arriver : prévoit de la relire si ses prix sont de secours, ou si elle est
+ * vide parce que le comparateur ne répond pas (il rend alors une liste vide, pas une erreur).
+ */
+async function suivreGrille(token: number) {
+  const prevu = await suivre("grille", {
+    jeux: items.value,
+    // Un jeu sans offre n'est normal que dans une recherche, où il s'agit souvent d'un jeu à venir.
+    manque: !items.value.length || items.value.some((i) => i.price === null && !i.sortie),
+    relancer: () => relireGrille(token),
+    affiche: () => useUi().section.value === "store",
+  });
+  if (token === reqToken && !items.value.length && !demo()) indisponible.value = prevu || indisponible.value;
+}
+
+/** Relit ce que montre la grille, sans rien effacer : les pages déjà chargées, ou la recherche. */
+async function relireGrille(token: number) {
+  if (token !== reqToken) return;
+  let neufs: StoreGridItem[] = [];
+  if (activeQuery.value) {
+    neufs = (await storeSearch(activeQuery.value)) ?? [];
+  } else if (pioche) {
+    // Même sélection, dans le même ordre : seuls les prix changent.
+    const parId = new Map((await storeDeals(pioche.page, pioche.tri))?.map((i) => [i.gameId, i]));
+    neufs = items.value.length ? items.value.map((i) => parId.get(i.gameId) ?? i) : shuffle([...parId.values()]);
+  } else {
+    const vus = new Set<string>();
+    for (let p = 0; p <= page.value; p++) {
+      const lus = await storeDeals(p, sort.value);
+      if (!lus?.length) {
+        neufs = [];
+        break;
+      }
+      neufs.push(...lus.filter((i) => !vus.has(i.gameId) && vus.add(i.gameId)));
+      if (p === page.value) hasMore.value = lus.length >= TAILLE_PAGE - 8;
+    }
+  }
+  if (token !== reqToken) return; // l'utilisateur est passé à autre chose
+  if (neufs.length) {
+    items.value = neufs;
+    indisponible.value = false;
+  } else if (!items.value.length && (await storeReprise()) === 0) {
+    indisponible.value = false; // il a répondu : il n'y a vraiment rien
+  }
+  await suivreGrille(token);
+}
+
 /** Charge la vitrine (mises en avant / promos) selon le tri courant. */
 async function loadHome() {
   dealsLoaded = true;
   loading.value = true;
   activeQuery.value = "";
   randomMode.value = false;
+  pioche = null;
   page.value = 0;
   const token = ++reqToken;
   const recu = await storeDeals(0, sort.value);
@@ -174,6 +230,7 @@ async function loadHome() {
   items.value = res;
   hasMore.value = res.length >= TAILLE_PAGE - 8; // les DLC écartés côté Rust raccourcissent la page
   loading.value = false;
+  await suivreGrille(token);
 }
 
 /** Ajoute la page suivante de la vitrine à la grille (sans doublon). */
@@ -185,10 +242,13 @@ async function loadMore() {
   const res = await storeDeals(suivante, sort.value);
   loadingMore.value = false;
   if (token !== reqToken || !res) return; // tri changé entre-temps, ou hors Tauri
+  // Page vide parce que le comparateur ne répond pas : « Charger plus » reste à sa place.
+  if (!res.length && (await storeReprise()) > 0) return;
   const deja = new Set(items.value.map((i) => i.gameId));
   items.value = [...items.value, ...res.filter((i) => !deja.has(i.gameId))];
   page.value = suivante;
   hasMore.value = res.length >= TAILLE_PAGE - 8;
+  await suivreGrille(token);
 }
 
 /** Lance une recherche (ou revient à la vitrine si la requête est vide). */
@@ -202,6 +262,7 @@ async function runSearch() {
   loading.value = true;
   activeQuery.value = q;
   randomMode.value = false;
+  pioche = null;
   hasMore.value = false;
   const token = ++reqToken;
   const recu = await storeSearch(q);
@@ -209,6 +270,7 @@ async function runSearch() {
   indisponible.value = !recu && !demo();
   items.value = recu ?? (demo() ? mockSearch(q) : []);
   loading.value = false;
+  await suivreGrille(token);
 }
 
 /** Met à jour les suggestions d'autocomplétion pour la saisie courante. */
@@ -247,9 +309,36 @@ const fichesVues = new Map<string, { fiche: StoreGame; at: number }>();
 const DUREE_FICHE = 15 * 60_000;
 const cleFiche = (gameId: string) => `${regionCourante.value}|${langueCourante.value}|${gameId}`;
 
+/**
+ * Retient une fiche complète ; prévoit de relire celle dont les offres manquent ou datent.
+ * Instant Gaming ne compte pas : il ne vient pas du comparateur.
+ */
+async function suivreFiche(fiche: StoreGame | null, gameId: string) {
+  const prevu = await suivre("fiche", {
+    jeux: fiche ? [fiche] : [],
+    manque: !fiche?.prices.some((p) => p.storeName !== "Instant Gaming"),
+    relancer: () => relireFiche(gameId),
+    affiche: () => selectedGameId.value === gameId,
+  });
+  if (fiche && !prevu) fichesVues.set(cleFiche(gameId), { fiche, at: Date.now() });
+}
+
+/** Relit la fiche ouverte sans l'effacer : des prix du moment à la place de ceux de secours. */
+async function relireFiche(gameId: string) {
+  const fiche = await storeGame(gameId);
+  if (selectedGameId.value !== gameId) return;
+  if (fiche) {
+    product.value = fiche;
+    productIndisponible.value = false;
+    productLoading.value = false;
+  }
+  await suivreFiche(fiche ?? product.value, gameId);
+}
+
 /** Ouvre la fiche produit d'un jeu (comparatif de prix + méta). */
 async function openProduct(gameId: string) {
   clearSuggestions();
+  oublier("fiche");
   selectedGameId.value = gameId;
   const vue = fichesVues.get(cleFiche(gameId));
   if (vue && Date.now() - vue.at < DUREE_FICHE) {
@@ -261,12 +350,12 @@ async function openProduct(gameId: string) {
   productLoading.value = true;
   productIndisponible.value = false;
   const reel = await storeGame(gameId);
-  if (reel) fichesVues.set(cleFiche(gameId), { fiche: reel, at: Date.now() });
   // Ne pas écraser si l'utilisateur a déjà changé de fiche / fermé.
   if (selectedGameId.value === gameId) {
     product.value = reel ?? (demo() ? mockGame(gameId) : null);
     productIndisponible.value = !product.value;
     productLoading.value = false;
+    if (!demo()) await suivreFiche(reel, gameId);
   }
 }
 
@@ -317,8 +406,10 @@ async function pickRandom() {
     const page = Math.floor(Math.random() * 15);
     const res = (await storeDeals(page, s)) ?? (demo() ? mockDeals(s) : []);
     if (token !== reqToken) return; // une requête plus récente a pris le relais
+    pioche = { page, tri: s };
     const pool: StoreGridItem[] = res.length ? res : items.value;
     items.value = shuffle(pool);
+    void suivreGrille(token);
   } finally {
     if (token === reqToken) loading.value = false;
     randomLoading.value = false;
@@ -326,6 +417,7 @@ async function pickRandom() {
 }
 
 function closeProduct() {
+  oublier("fiche");
   selectedGameId.value = null;
   product.value = null;
   productLoading.value = false;

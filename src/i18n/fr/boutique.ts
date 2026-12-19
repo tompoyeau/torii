@@ -34,6 +34,13 @@ export default {
   chargement: "Chargement de la boutique…",
   indisponible: "Le comparateur de prix ne répond pas pour l'instant.",
   indisponibleAide: "Réessaie dans une minute.",
+  repriseAuto: "Torii réessaie tout seul, tu n'as rien à faire.",
+  /** Prix de secours : le comparateur est saturé ou en panne (`PrixReleves.vue`). */
+  releve: {
+    aujourdhui: "Derniers prix connus, relevés à {heure}. Le comparateur est très demandé, ils se mettront à jour tout seuls.",
+    hier: "Derniers prix connus, relevés hier à {heure}. Le comparateur est très demandé, ils se mettront à jour tout seuls.",
+    manquants: "Le comparateur est très demandé et des prix manquent. Ils s'afficheront tout seuls.",
+  },
   aucun: "Aucun jeu trouvé.",
   autreTitre: "Essaie un autre titre.",
   ajouterWishlist: "Ajouter à la wishlist",

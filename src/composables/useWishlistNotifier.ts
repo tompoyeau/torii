@@ -71,7 +71,8 @@ async function check() {
     let changed = false;
 
     for (const it of items) {
-      if (it.price == null) continue;
+      // Un prix de secours date : annoncer une baisse sur sa foi enverrait vers une promo finie.
+      if (it.price == null || it.releve) continue;
       // Identifiant de suivi : l'id ITAD quand il existe, sinon l'appid Steam.
       const key = it.gameId || (it.appId ? `steam:${it.appId}` : "");
       if (!key) continue;

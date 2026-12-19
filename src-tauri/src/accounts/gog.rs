@@ -116,7 +116,7 @@ fn fetch_playtime(access_token: &str, user_id: &str) -> HashMap<u64, (u32, Optio
 
 /// Convertit une date ISO 8601 UTC « 2026-07-02T21:03:49+00:00 » en horodatage
 /// Unix (secondes). Format fixe renvoyé par GOG ; renvoie None si non conforme.
-fn parse_iso_to_unix(s: &str) -> Option<i64> {
+pub(crate) fn parse_iso_to_unix(s: &str) -> Option<i64> {
     let num = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
     let (y, mo, d) = (num(0..4)?, num(5..7)?, num(8..10)?);
     let (h, mi, se) = (num(11..13)?, num(14..16)?, num(17..19)?);

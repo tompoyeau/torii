@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useLibrary } from "../composables/useLibrary";
 import { usePossession } from "../composables/usePossession";
+import { useReprise } from "../composables/useReprise";
 import { useStore } from "../composables/useStore";
 import { useStoreCategories } from "../composables/useStoreCategories";
 import { partagerJeu } from "../lib/partage";
@@ -20,6 +21,7 @@ import { t } from "../i18n";
 import { deviseAttendue, instantGamingPertinent } from "../i18n/regions";
 import type { StorePrice, StoreReview } from "../types";
 import EncartAbonnements from "./EncartAbonnements.vue";
+import PrixReleves from "./PrixReleves.vue";
 import StorePossede from "./StorePossede.vue";
 import StoreSheetBas from "./StoreSheetBas.vue";
 import StoreSheetBlocs from "./StoreSheetBlocs.vue";
@@ -30,6 +32,7 @@ import StoreSheetVerdict from "./StoreSheetVerdict.vue";
 
 const { product, productLoading, productIndisponible, selectedGameId, closeProduct, retryProduct, isStoreExcluded, toggleStoreExcluded } =
   useStore();
+const { enAttente } = useReprise();
 const { isWishlisted, toggle: toggleWishlist } = useToriiWishlist();
 const { possession, idBibliotheque } = usePossession();
 const { byId, launchOrInstall } = useLibrary();
@@ -295,7 +298,7 @@ const detailOffre = (p: StorePrice) =>
           </div>
           <div v-else-if="productIndisponible" class="sd-indisponible">
             <p>{{ t("boutique.indisponible") }}</p>
-            <p class="dim">{{ t("boutique.indisponibleAide") }}</p>
+            <p class="dim">{{ enAttente("fiche") ? t("boutique.repriseAuto") : t("boutique.indisponibleAide") }}</p>
             <button class="chip" @click="retryProduct">{{ t("boutique.accueil.reessayer") }}</button>
           </div>
           <template v-else-if="product">
@@ -344,6 +347,7 @@ const detailOffre = (p: StorePrice) =>
               {{ t("boutique.produit.demo.steamOuvert") }}
             </p>
           </div>
+          <PrixReleves v-if="product" :jeux="[product]" :attente="enAttente('fiche')" />
           <div v-if="best" class="best">
             <div class="best-top">
               <span class="best-label">{{ t("boutique.produit.meilleurPrix") }}</span>

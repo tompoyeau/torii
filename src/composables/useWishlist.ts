@@ -2,6 +2,10 @@ import { computed, ref } from "vue";
 import { MODE_WEB } from "../lib/mode";
 import { getSettings, modeDemo, wishlistAll } from "../lib/tauri";
 import type { WishlistItem } from "../types";
+import { useReprise } from "./useReprise";
+import { useUi } from "./useUi";
+
+const { suivre } = useReprise();
 
 // État partagé (singleton).
 const items = ref<WishlistItem[]>([]);
@@ -14,9 +18,12 @@ const indisponible = ref(false);
 
 let reqToken = 0;
 
-/** Charge (ou recharge) la wishlist enrichie de prix : Steam et les jeux suivis dans Torii. */
-async function refresh() {
-  loading.value = true;
+/**
+ * Charge (ou recharge) la wishlist enrichie de prix : Steam et les jeux suivis dans Torii.
+ * `discret` : sans indicateur de chargement (prix de secours à rafraîchir).
+ */
+async function refresh(discret = false) {
+  if (!discret) loading.value = true;
   const token = ++reqToken;
   const [list, settings] = await Promise.all([wishlistAll(), getSettings()]);
   if (token !== reqToken) return; // un rafraîchissement plus récent a pris le relais
@@ -35,6 +42,13 @@ async function refresh() {
   }
   loaded.value = true;
   loading.value = false;
+  await suivre("wishlist", {
+    jeux: items.value,
+    manque: !modeDemo() && (indisponible.value || items.value.some((i) => i.price == null)),
+    relancer: () => refresh(true),
+    // Ses promos ont aussi leur rayon dans la Boutique.
+    affiche: () => ["wishlist", "store"].includes(useUi().section.value),
+  });
 }
 
 /**

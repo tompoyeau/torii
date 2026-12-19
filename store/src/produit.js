@@ -9,7 +9,7 @@
 import { ficheSteam } from "./fiche.js";
 import { metaSteam, metaTitre } from "./igdb.js";
 import { offreInstantGaming } from "./instant_gaming.js";
-import { cheminPrix, devise, finOffre, getJson, noms, postJson } from "./itad.js";
+import { cheminPrix, devise, finOffre, getJson, noms, postJson, releve } from "./itad.js";
 import { chaine, entier, num, tableau, urlencode, zoneEuro } from "./lib.js";
 import { appdetails } from "./steam.js";
 
@@ -134,6 +134,7 @@ export async function game(ctx, gameId) {
     steam,
     cheapestEver: num(entree?.historyLow?.all?.amount),
     currency: devise(entree?.historyLow?.all),
+    releve: releve(entree),
     prices,
     description: traduite ?? igdb?.description ?? null,
     genre: igdb?.genre ?? null,

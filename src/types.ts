@@ -235,6 +235,11 @@ export interface StoreItem {
   record?: boolean;
   /** Fin annoncée de l'offre (ISO 8601), si le vendeur la donne. */
   expiry?: string | null;
+  /**
+   * Heure du relevé (Unix, secondes) d'un prix de secours : le comparateur n'a pas répondu, c'est
+   * le dernier prix connu. Absent ou `null` pour un prix du moment.
+   */
+  releve?: number | null;
 }
 
 /**
@@ -363,6 +368,8 @@ export interface StoreShelfItem {
   historyLow?: number | null;
   record: boolean;
   expiry?: string | null;
+  /** Heure du relevé d'un prix de secours (voir `StoreItem.releve`). */
+  releve?: number | null;
 }
 
 /** Ce que l'accueil de la Boutique affiche d'emblée (`store_home`). */
@@ -523,6 +530,8 @@ export interface StoreGame {
   cheapestEver?: number | null;
   /** Devise de `cheapestEver` (chaque offre porte la sienne). */
   currency?: string;
+  /** Heure du relevé des offres, si ce sont les dernières connues (voir `StoreItem.releve`). */
+  releve?: number | null;
   /** Offres par boutique, triées par prix croissant. */
   prices: StorePrice[];
   description?: string | null;
@@ -819,6 +828,8 @@ export interface WishlistItem {
   buyUrl: string;
   /** Plus bas prix historique, si connu (même devise que `price`). */
   historyLow?: number | null;
+  /** Heure du relevé d'un prix de secours (voir `StoreItem.releve`). */
+  releve?: number | null;
 }
 
 /** Critère de tri de la bibliothèque. */

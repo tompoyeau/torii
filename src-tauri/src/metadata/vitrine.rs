@@ -35,7 +35,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -61,7 +60,8 @@ const TAGS_MASQUES: [u64; 5] = [6650, 12095, 4345, 4667, 113];
 
 /// Identifiant de Steam chez ITAD (`shop.id` dans toutes ses réponses).
 const ITAD_STEAM: u32 = 61;
-const ITAD_WORKERS: usize = 8;
+/// Jeux par appel groupé : la liste passe dans le corps, que le proxy borne à 16 Ko.
+const TRANCHE_IDS: usize = 500;
 
 // --- Ce que reçoit l'interface -------------------------------------------------
 
@@ -164,6 +164,8 @@ pub struct ShelfItem {
     /// L'offre touche le plus bas historique (voir `StoreItem::record`).
     pub record: bool,
     pub expiry: Option<String>,
+    /// Heure du relevé, si c'est le dernier prix connu (voir `StoreItem::releve`).
+    pub releve: Option<u64>,
 }
 
 /// Le bas de la fiche produit : contenus additionnels et jeux similaires.
@@ -721,10 +723,12 @@ fn fichier_ids(dir: &Path) -> PathBuf {
 /// appid Steam → identifiant ITAD, pour une liste de jeux.
 ///
 /// 🔑 UN SEUL APPEL pour toute la liste (`POST lookup/id/shop/61/v1`), et un cache disque
-/// qui rend la plupart des ouvertures gratuites. Si le proxy refuse l'appel groupé (un
-/// proxy pas encore mis à jour répond 403), on retombe sur `games/lookup/v1` jeu par
-/// jeu : plus lent, mais la Boutique marche avec n'importe quelle version du proxy.
-fn ids_itad(appids: &[u64], dir: &Path) -> HashMap<u64, String> {
+/// qui rend la plupart des ouvertures gratuites.
+///
+/// ⚠️ Pas de repli jeu par jeu si l'appel échoue : des dizaines d'appels sur un comparateur déjà
+/// en difficulté le saturaient pour tout le monde. Les jeux pas encore connus restent sans prix
+/// jusqu'au prochain chargement.
+pub(super) fn ids_itad(appids: &[u64], dir: &Path) -> HashMap<u64, String> {
     let _verrou = VERROU_IDS.lock().unwrap_or_else(|e| e.into_inner());
     let mut cache: HashMap<u64, IdItad> = std::fs::read_to_string(fichier_ids(dir))
         .ok()
@@ -740,7 +744,7 @@ fn ids_itad(appids: &[u64], dir: &Path) -> HashMap<u64, String> {
     a_demander.dedup();
 
     if !a_demander.is_empty() {
-        let trouves = lookup_groupe(&a_demander).unwrap_or_else(|| lookup_un_par_un(&a_demander));
+        let trouves: Vec<_> = a_demander.chunks(TRANCHE_IDS).filter_map(lookup_groupe).flatten().collect();
         if !trouves.is_empty() {
             for (appid, id) in trouves {
                 cache.insert(appid, IdItad { id, at: t });
@@ -767,7 +771,7 @@ pub fn id_itad(appid: u64, dir: &Path) -> Option<String> {
     ids_itad(&[appid], dir).remove(&appid)
 }
 
-/// L'appel groupé. `None` = refusé ou en panne (on bascule sur l'appel jeu par jeu).
+/// L'appel groupé. `None` = refusé ou en panne.
 fn lookup_groupe(appids: &[u64]) -> Option<Vec<(u64, Option<String>)>> {
     let corps: Vec<String> = appids.iter().map(|a| format!("app/{a}")).collect();
     let reponse = store::post_json(&format!("lookup/id/shop/{ITAD_STEAM}/v1"), &json!(corps))?;
@@ -787,35 +791,9 @@ fn lire_lookup_groupe(reponse: &Value, appids: &[u64]) -> Vec<(u64, Option<Strin
         .collect()
 }
 
-/// Repli : un `games/lookup/v1` par jeu, sur plusieurs fils. Une panne n'est pas une
-/// absence : seuls les jeux pour lesquels ITAD a répondu sont renvoyés.
-fn lookup_un_par_un(appids: &[u64]) -> Vec<(u64, Option<String>)> {
-    let suivant = AtomicUsize::new(0);
-    std::thread::scope(|s| {
-        let fils: Vec<_> = (0..ITAD_WORKERS.min(appids.len()))
-            .map(|_| {
-                s.spawn(|| {
-                    let mut local = Vec::new();
-                    loop {
-                        let i = suivant.fetch_add(1, Ordering::Relaxed);
-                        let Some(&appid) = appids.get(i) else { break };
-                        if let Some(r) = store::get_json(&format!("games/lookup/v1?appid={appid}")) {
-                            let id = r["game"]["id"].as_str().map(String::from);
-                            local.push((appid, id));
-                        }
-                    }
-                    local
-                })
-            })
-            .collect();
-        fils.into_iter().flat_map(|f| f.join().unwrap_or_default()).collect()
-    })
-}
-
 // --- Prix -------------------------------------------------------------------------
 
-/// Donne à chaque jeu son identifiant ITAD et sa meilleure offre (un appel groupé par
-/// tranche de 200 jeux, la limite d'ITAD).
+/// Donne à chaque jeu son identifiant ITAD et sa meilleure offre (un appel groupé).
 fn completer(jeux: &mut [ShelfItem], dir: &Path, excluded: &HashSet<String>) {
     if jeux.is_empty() {
         return;
@@ -828,22 +806,12 @@ fn completer(jeux: &mut [ShelfItem], dir: &Path, excluded: &HashSet<String>) {
         }
     }
     // Un jeu gratuit n'a pas d'offre à comparer : inutile de le faire tarifer.
-    let mut a_tarifer: Vec<String> = jeux
+    let a_tarifer: Vec<String> = jeux
         .iter()
         .filter(|j| !j.is_free && !j.game_id.is_empty())
         .map(|j| j.game_id.clone())
         .collect();
-    a_tarifer.sort();
-    a_tarifer.dedup();
-    let mut entrees: HashMap<String, Value> = HashMap::new();
-    for tranche in a_tarifer.chunks(200) {
-        let Some(reponse) = store::post_json(&store::chemin_prix(), &json!(tranche)) else { continue };
-        for e in reponse.as_array().cloned().unwrap_or_default() {
-            if let Some(id) = e["id"].as_str() {
-                entrees.insert(id.to_string(), e.clone());
-            }
-        }
-    }
+    let entrees = store::prix_par_id(&a_tarifer);
     for j in jeux.iter_mut() {
         if let Some(e) = entrees.get(&j.game_id) {
             appliquer_prix(j, e, excluded);
@@ -853,6 +821,7 @@ fn completer(jeux: &mut [ShelfItem], dir: &Path, excluded: &HashSet<String>) {
 
 /// Applique une entrée `games/prices/v3` à un jeu.
 fn appliquer_prix(jeu: &mut ShelfItem, entree: &Value, excluded: &HashSet<String>) {
+    jeu.releve = super::secours::releve(entree);
     jeu.history_low = store::num(&entree["historyLow"]["all"]["amount"]);
     jeu.currency = store::devise(&entree["historyLow"]["all"]);
     let Some(offre) = store::cheapest(entree, excluded) else { return };

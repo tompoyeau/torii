@@ -7,7 +7,7 @@
  * toutes celles de ce Worker, qui ne dépend que de la région et des revendeurs masqués.
  */
 
-import { cheapest, devise, prixGroupes } from "./itad.js";
+import { cheapest, devise, prixGroupes, releve } from "./itad.js";
 import { chaine, num } from "./lib.js";
 
 /**
@@ -29,6 +29,7 @@ export function prixDepuisEntree(entree, exclus) {
     buyUrl: "",
     historyLow: num(entree?.historyLow?.all?.amount),
     currency: devise(entree?.historyLow?.all),
+    releve: releve(entree),
   };
   const offre = cheapest(entree, exclus);
   const montant = num(offre?.price?.amount);

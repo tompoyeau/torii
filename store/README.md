@@ -36,7 +36,8 @@ d'appels en 4 secondes la saturent pour tout le monde, pendant une à deux minut
 | Cache des réponses | `memo` | Dix minutes pour l'essentiel, par région, langue et revendeurs masqués |
 | Cache des prix groupés | `prixGroupes` | Le proxy ne met pas les POST en cache : c'est fait ici |
 | Vraie adresse du proxy | `versProxy` | Ce qu'une application PC a demandé sert au web, et inversement |
-| Pause après un refus | `enPause` | Plus d'appel pendant `Retry-After`, 60 s par défaut, tout le centre de données le voit |
+| Pause après un refus | `enPause` | Plus d'appel pendant `Retry-After`, 60 s par défaut, tout le centre de données le voit. Inutile quand le proxy la tient lui-même (`x-torii-reprise`) |
+| Prix de secours | `dater` | Le proxy rend sa dernière réponse connue : chaque jeu sort avec l'heure du relevé (`releve`) |
 | Plafond d'envoi | `RL_ITAD` | Dix appels par 10 s pour le service entier |
 | Part par compte | `RL_ITAD_COMPTE` | 40 appels par minute au plus pour un même compte |
 
@@ -45,7 +46,7 @@ deux chargements de page qui ne sont pas déjà en cache.
 
 🔑 **Une réponse incomplète ne se mémorise jamais.** Si une source ne répond pas, la réponse part
 quand même, avec l'en-tête `x-torii-partiel: 1`, mais elle ne sera servie qu'à celui qui l'a
-demandée. Instant Gaming fait exception : c'est du bonus, lu dans une page qui peut changer, et son
+demandée. `x-torii-reprise` dit dans combien de secondes revenir, et le front le fait tout seul. Instant Gaming fait exception : c'est du bonus, lu dans une page qui peut changer, et son
 absence ne rend pas une fiche incomplète.
 
 ## Routes

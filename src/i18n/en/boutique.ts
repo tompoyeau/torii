@@ -35,6 +35,12 @@ const en: Forme<typeof fr> = {
   chargement: "Loading the store…",
   indisponible: "The price comparator isn't responding right now.",
   indisponibleAide: "Try again in a minute.",
+  repriseAuto: "Torii will try again on its own, there's nothing to do.",
+  releve: {
+    aujourdhui: "Last known prices, checked at {heure}. The price comparator is busy, they'll update on their own.",
+    hier: "Last known prices, checked yesterday at {heure}. The price comparator is busy, they'll update on their own.",
+    manquants: "The price comparator is busy and some prices are missing. They'll show up on their own.",
+  },
   aucun: "No games found.",
   autreTitre: "Try another title.",
   ajouterWishlist: "Add to wishlist",

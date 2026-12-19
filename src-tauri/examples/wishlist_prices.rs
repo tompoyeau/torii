@@ -12,7 +12,7 @@ fn main() {
         return;
     }
 
-    let items = torii_lib::metadata::store::wishlist(&appids, &Default::default());
+    let (items, _) = torii_lib::metadata::store::wishlist(&appids, &[], &Default::default(), &dir);
     let priced = items.iter().filter(|i| i.price.is_some()).count();
     let on_sale = items.iter().filter(|i| i.savings > 0).count();
     println!("{} items · {priced} avec prix · {on_sale} en promo\n", items.len());

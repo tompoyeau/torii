@@ -351,7 +351,10 @@ async function traiter(request, env, exec) {
   ctx.compte = compte.id;
   const reponse = await route.traiter(ctx, url.searchParams, ...route.params);
   // Une source n'a pas répondu : le front sait que ce qu'il affiche est incomplet.
-  if (ctx.partiel) reponse.headers.set("x-torii-partiel", "1");
+  if (ctx.partiel) {
+    reponse.headers.set("x-torii-partiel", "1");
+    if (ctx.reprise) reponse.headers.set("x-torii-reprise", String(ctx.reprise));
+  }
   return reponse;
 }
 
@@ -371,7 +374,7 @@ function enTetesCors(request, env) {
     "access-control-allow-origin": origine,
     "access-control-allow-methods": "GET, OPTIONS",
     "access-control-allow-headers": "authorization",
-    "access-control-expose-headers": "x-torii-partiel, retry-after",
+    "access-control-expose-headers": "x-torii-partiel, x-torii-reprise, retry-after",
     "access-control-max-age": "86400",
   };
 }

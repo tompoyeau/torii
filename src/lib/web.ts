@@ -89,9 +89,15 @@ function nomAppareil(): string {
 
 /**
  * Un appel à l'un des services. Lève une `Error` au message lisible : les messages du serveur
- * sont écrits pour être montrés tels quels (« Code incorrect. »).
+ * sont écrits pour être montrés tels quels (« Code incorrect. »). `surReponse` reçoit la réponse
+ * avant son corps, ou `null` si rien n'est revenu.
  */
-async function appel<T>(base: string, chemin: string, init: RequestInit = {}): Promise<T> {
+async function appel<T>(
+  base: string,
+  chemin: string,
+  init: RequestInit = {},
+  surReponse?: (reponse: Response | null) => void,
+): Promise<T> {
   const jeton = lireJeton();
   const headers = new Headers(init.headers);
   if (jeton) headers.set("authorization", `Bearer ${jeton}`);
@@ -101,8 +107,10 @@ async function appel<T>(base: string, chemin: string, init: RequestInit = {}): P
   try {
     reponse = await fetch(`${base}${chemin}`, { ...init, headers, signal: AbortSignal.timeout(DELAI_MS) });
   } catch {
+    surReponse?.(null);
     throw new Error(t("web.injoignable"));
   }
+  surReponse?.(reponse);
 
   const corps = await reponse.json().catch(() => null);
   if (reponse.ok) return corps as T;
@@ -183,6 +191,21 @@ function ecrireExclus(liste: string[]): string[] {
   return liste;
 }
 
+/** Quand redemander ce que la Boutique n'a pas pu donner (ms), comme `metadata::store::reprise`. */
+let repriseA = 0;
+const REPRISE_DEFAUT = 60;
+
+/**
+ * Le Worker signale une réponse incomplète ou de secours (`x-torii-partiel`) et dans combien de
+ * secondes revenir (`x-torii-reprise`). Un refus ou une panne valent une minute.
+ */
+function noterReprise(reponse: Response | null) {
+  if (reponse?.ok && !reponse.headers.has("x-torii-partiel")) return;
+  if (reponse && !reponse.ok && reponse.status < 500 && reponse.status !== 429) return;
+  const annonce = Number(reponse?.headers.get("x-torii-reprise") ?? reponse?.headers.get("retry-after"));
+  repriseA = Math.max(repriseA, Date.now() + (annonce > 0 ? annonce : REPRISE_DEFAUT) * 1000);
+}
+
 /** Une route du Worker, avec ce dont dépend toute réponse : région, langue, revendeurs masqués. */
 function boutique<T>(chemin: string, parametres: Record<string, string | number | null | undefined> = {}): Promise<T> {
   const q = new URLSearchParams({ region: locale.region, langue: locale.langue });
@@ -190,7 +213,7 @@ function boutique<T>(chemin: string, parametres: Record<string, string | number 
     if (valeur !== null && valeur !== undefined && valeur !== "") q.set(cle, String(valeur));
   }
   for (const nom of lireExclus()) q.append("exclus", nom);
-  return appel<T>(BOUTIQUE, `${chemin}?${q}`);
+  return appel<T>(BOUTIQUE, `${chemin}?${q}`, {}, noterReprise);
 }
 
 // --- La bibliothèque ----------------------------------------------------------------
@@ -273,7 +296,7 @@ interface WishlistCompte {
 }
 
 /** Les prix d'un jeu, tels que les rend `/v1/prices` (`store/src/wishlist.js`). */
-type PrixWishlist = Pick<WishlistItem, "price" | "normalPrice" | "savings" | "storeName" | "buyUrl" | "historyLow" | "currency">;
+type PrixWishlist = Pick<WishlistItem, "price" | "normalPrice" | "savings" | "storeName" | "buyUrl" | "historyLow" | "currency" | "releve">;
 
 /** Une tranche d'ITAD par appel au Worker : sa limite, et une adresse qui reste courte. */
 const TRANCHE_PRIX = 200;
@@ -415,6 +438,8 @@ const COMMANDES: Record<string, (a: Args) => Promise<unknown>> = {
   library_index: () => api<LibraryIndex>("/v1/library"),
 
   // Boutique
+  // Même marge que l'application : voir `metadata::store::reprise`.
+  store_reprise: async () => (Date.now() < repriseA + 30_000 ? Math.max(1, Math.ceil((repriseA - Date.now()) / 1000)) : 0),
   store_home: () => boutique("/v1/home"),
   store_deals: ({ page, sort }) => boutique("/v1/deals", { page: page as number, sort: sort as string }),
   store_shelf: ({ kind, tag }) => boutique("/v1/shelf", { kind: kind as string, tag: tag as number | null }),

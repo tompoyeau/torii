@@ -4,6 +4,7 @@ import { langueCourante } from "../i18n";
 import { regionCourante } from "../i18n/regions";
 import { modeDemo, storeBrowse, storeTags } from "../lib/tauri";
 import type { StoreBrowseSort, StoreShelfItem, StoreTag } from "../types";
+import { useReprise } from "./useReprise";
 import { useStore } from "./useStore";
 import { useUi } from "./useUi";
 
@@ -49,6 +50,33 @@ const memoire = new Map<string, Resultat>();
 /** Anti-course : seule la dernière demande a le droit d'écrire. */
 let jeton = 0;
 
+const { suivre, oublier } = useReprise();
+
+/** Les résultats viennent d'arriver : prévoit de les relire si des prix manquent ou datent. */
+const suivreResultats = (k: string) =>
+  suivre("categories", {
+    jeux: jeux.value,
+    manque: jeux.value.some((j) => j.price == null && !j.isFree),
+    relancer: () => relire(k),
+    affiche: () => useUi().section.value === "store" && choisis.value.length > 0 && cle() === k,
+  });
+
+/** Relit les pages déjà chargées sans rien effacer : des prix du moment à la place des anciens. */
+async function relire(k: string) {
+  const connu = memoire.get(k);
+  if (!connu || cle() !== k) return oublier("categories");
+  const ma = jeton;
+  const neufs = new Map<number, StoreShelfItem>();
+  for (let p = 0; p < connu.pages; p++) {
+    const res = await storeBrowse(choisis.value, tri.value, p);
+    if (ma !== jeton) return;
+    for (const j of res?.jeux ?? []) neufs.set(j.appId, j);
+  }
+  jeux.value = jeux.value.map((j) => neufs.get(j.appId) ?? j);
+  memoire.set(k, { ...connu, jeux: jeux.value, at: Date.now() });
+  await suivreResultats(k);
+}
+
 const contexte = () => `${regionCourante.value}|${langueCourante.value}`;
 const cle = () => `${contexte()}|${tri.value}|${[...choisis.value].sort((a, b) => a - b).join(",")}`;
 
@@ -64,6 +92,7 @@ async function chargerTags() {
 
 async function charger() {
   const ma = ++jeton;
+  oublier("categories");
   if (!choisis.value.length) {
     jeux.value = [];
     total.value = 0;
@@ -76,6 +105,8 @@ async function charger() {
     jeux.value = connu.jeux;
     total.value = connu.total;
     etat.value = "pret";
+    // Gardés pendant une saturation : leurs prix sont peut-être encore à rafraîchir.
+    await suivreResultats(k);
     return;
   }
   etat.value = "chargement";
@@ -91,6 +122,7 @@ async function charger() {
   total.value = res.total;
   etat.value = "pret";
   memoire.set(k, { total: res.total, jeux: res.jeux, pages: 1, at: Date.now() });
+  await suivreResultats(k);
 }
 
 async function chargerPlus() {
@@ -109,6 +141,7 @@ async function chargerPlus() {
   const suite = [...jeux.value, ...res.jeux.filter((j) => !vus.has(j.appId))];
   jeux.value = suite;
   memoire.set(k, { ...connu, jeux: suite, pages: connu.pages + 1 });
+  await suivreResultats(k);
 }
 
 // Toute la recherche se relance d'elle-même : cases, tri, région ou langue.

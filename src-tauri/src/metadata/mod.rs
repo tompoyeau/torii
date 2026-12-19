@@ -1,12 +1,14 @@
 pub mod abonnements;
 pub mod categories;
 pub mod fiche;
+mod fiches_wishlist;
 pub mod gamepass;
 pub mod gamepass_catalogue;
 pub mod gog_store;
 pub mod igdb;
 pub mod instant_gaming;
 pub mod possede;
+pub mod secours;
 pub mod steam_art;
 pub mod steam_store;
 pub mod store;
