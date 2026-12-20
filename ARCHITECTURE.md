@@ -690,11 +690,13 @@ Une zone par partie de l'application : `commun`, `bibliotheque`, `fiche`, `bouti
   de traduction — renommer la variable (`th`, `tost`…).
 - **Français en source, anglais en « they ».** Le français accorde au masculin comme il l'a
   toujours fait ; l'anglais parle des amis au neutre (« their library »).
-- La démo en ligne est traduite aussi (`demo.ts`) : genres, description, succès fictifs.
-  Elle accepte `?lang=fr|en` (lu par `langueParDefaut`), pour que chaque page du site
-  ouvre la démo dans sa langue quel que soit le navigateur — la page française passe
-  `?lang=fr`, sans quoi la démo démarrerait en anglais. Sans effet dans l'application, et
-  toujours derrière un choix explicite fait dans les Paramètres.
+- La démo est traduite aussi (`demo.ts`) : genres, description, succès fictifs. Elle n'est
+  plus en ligne depuis le 20/12/2026 (`torii-app.fr/demo/` redirige vers la version web) et
+  ne sert plus qu'aux captures du site et aux essais sans Tauri (`npm run build:demo` →
+  `dist-demo/`, jamais publié).
+  `?lang=fr|en` (lu par `langueParDefaut`) choisit la langue de la version web (et de la
+  démo) ouverte depuis une page du site : la page française passe `?lang=fr`. Sans effet
+  dans l'application, et toujours derrière un choix explicite fait dans les Paramètres.
   Les dates de la bibliothèque fictive sont des horodatages (`lastPlayedAt`) mis en mots à
   l'appel, et `mockGames()` est une fonction pour la même raison que les `computed`.
 
@@ -2533,8 +2535,8 @@ visite en bulles sur la vraie interface. Application seulement, et tout se passe
 Le même front que l'application, depuis n'importe quel navigateur : la Boutique pour tous, la
 bibliothèque synchronisée et la wishlist avec un compte Torii.
 
-- 🔑 **Trois cas, pas deux.** L'application (pont natif), la démo du site (navigateur nu, données
-  fictives) et la version web (navigateur nu, vraies données). `MODE_WEB` (`lib/mode.ts`) vient de la
+- 🔑 **Trois cas, pas deux.** L'application (pont natif), la démo (navigateur nu, données
+  fictives ; locale seulement depuis le 20/12/2026) et la version web (navigateur nu, vraies données). `MODE_WEB` (`lib/mode.ts`) vient de la
   compilation (`.env.web`) ; `modeDemo()` (`lib/tauri.ts`) remplace `!hasTauriRuntime()` partout où
   l'on retombe sur des données fictives. Une panne n'affiche donc jamais les jeux de la démo.
 - 🔑 **`lib/tauri.ts` reste le seul point d'entrée.** `call`, `callOrThrow` et `social` envoient les

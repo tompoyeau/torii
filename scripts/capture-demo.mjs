@@ -2,8 +2,12 @@
  * Prend la capture d'en-tête du site anglais (`site/captures/library-en.jpg`) depuis la
  * démo, en anglais, à la taille exacte de la capture française (1700×1020).
  *
- *     python -m http.server 5602 --directory site      (dans un autre terminal)
- *     node scripts/capture-demo.mjs "http://localhost:5602/demo/?lang=en" site/captures/library-en.jpg
+ *     npm run build:demo                                    (→ dist-demo/, jamais publié)
+ *     python -m http.server 5602 --directory dist-demo      (dans un autre terminal)
+ *     node scripts/capture-demo.mjs "http://localhost:5602/?lang=en" site/captures/library-en.jpg
+ *
+ * La démo n'est plus en ligne depuis le 20/12/2026 (la version web l'a remplacée) : elle ne
+ * sert plus qu'à ces captures, et à essayer l'interface dans un navigateur sans Tauri.
  *
  * 🔑 POURQUOI DEPUIS LA DÉMO ET PAS DEPUIS L'APPLICATION. La capture française est une vraie
  * bibliothèque, anonymisée à la main (voir `site/README.md`). Celle-ci est prise sur la

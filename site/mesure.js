@@ -6,7 +6,7 @@
  * consentement. Toutes les statistiques des projets sont au même endroit, dans Umami.
  *
  * Les pages vues partent toutes seules ; ce fichier ajoute les clics qui comptent
- * (téléchargement, démo, GitHub). Tout échec est silencieux : la mesure ne doit jamais
+ * (téléchargement, version web, GitHub). Tout échec est silencieux : la mesure ne doit jamais
  * gêner la visite. Le nom du fichier est gardé pour ne pas retoucher les pages.
  */
 (() => {
@@ -24,7 +24,7 @@
   function evenement(lien) {
     if (lien.matches("#telecharger, #telecharger-bas")) return ["Téléchargement", { fichier: "exe", bouton: lien.id }];
     const url = new URL(lien.href, location.href);
-    if (url.host === location.host && url.pathname.startsWith("/demo/")) return ["Démo ouverte"];
+    if (url.hostname === "app.torii-app.fr") return ["Version web ouverte"];
     if (url.hostname === "github.com") return [url.pathname.endsWith("/issues") ? "GitHub · signaler" : "GitHub · code"];
     return null;
   }

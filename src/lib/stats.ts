@@ -1,8 +1,10 @@
 /**
  * Statistiques d'usage : Umami auto-hébergé (stats.topo-host.com), sans cookie.
  *
- * 🔑 Pour l'instant, seule la DÉMO WEB (torii-app.fr/demo/) est mesurée, dans la même
- * fiche que le site (« Torii · site + démo »). L'application installée et la version web
+ * 🔑 Seule la DÉMO servie depuis torii-app.fr serait mesurée, dans la même fiche que le
+ * site (« Torii · site + démo »). Elle n'y est plus publiée depuis le 20/12/2026
+ * (`/demo/` redirige vers la version web) : ce module ne s'active donc plus nulle part, et
+ * reviendrait de lui-même si une démo y était republiée. L'application installée et la version web
  * n'envoient RIEN : `modeDemo()` coupe court. Si elles doivent un jour mesurer leur usage, ce sera avec
  * un interrupteur dans les paramètres et une mention sur le site, pas en douce.
  *

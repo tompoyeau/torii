@@ -1,7 +1,7 @@
 # Torii ⛩️
 
 **[Télécharger pour Windows](https://github.com/tompoyeau/torii/releases/latest)** ·
-**[Essayer la démo dans le navigateur](https://torii-app.fr/demo/)** ·
+**[Ouvrir la Boutique dans le navigateur](https://app.torii-app.fr/)** ·
 **[torii-app.fr](https://torii-app.fr)**
 
 > **Torii**, en référence aux portails 鳥居 des sanctuaires japonais — la porte d'entrée

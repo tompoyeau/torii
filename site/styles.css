@@ -160,13 +160,13 @@ h1, h2, h3 { letter-spacing: -0.025em; line-height: 1.12; }
    qu'elle apportait : plus d'un mégaoctet à servir, une anonymisation des pseudonymes
    d'amis à refaire à chaque prise, et une image qui ment dès que l'interface bouge.
    Les dessins, eux, montrent l'IDÉE de la section — ils ne prétendent pas montrer le
-   produit. La seule capture restante est celle de l'en-tête, et la démo fait le reste.
+   produit. La seule capture restante est celle de l'en-tête, et la version web montre la Boutique en vrai.
 
-   Les huit dessins partagent ce jeu de classes : c'est ce qui les fait lire comme une
-   famille plutôt que comme huit illustrations trouvées au hasard. Ils héritent des
+   Les sept dessins partagent ce jeu de classes : c'est ce qui les fait lire comme une
+   famille plutôt que comme sept illustrations trouvées au hasard. Ils héritent des
    jetons de couleur, donc ils suivent le thème clair sans une règle de plus. */
 
-.section-illu, .essai-illu { margin: 0; }
+.section-illu { margin: 0; }
 
 .illu-cadre {
   padding: 26px;
@@ -365,7 +365,7 @@ footer nav a:hover { color: var(--text); text-decoration: underline; }
   * { transition: none !important; animation: none !important; }
 }
 
-/* --- Bouton secondaire : essayer plutôt que télécharger ------------------------ */
+/* --- Bouton secondaire : la version web plutôt que le téléchargement ----------- */
 
 .essai { margin-top: 10px; }
 .cta-secondaire {
@@ -382,43 +382,6 @@ footer nav a:hover { color: var(--text); text-decoration: underline; }
 }
 .cta-secondaire svg { width: 15px; height: 15px; flex: none; color: var(--accent); }
 .sous-cta .dim { color: var(--text-faint); }
-
-/* --- Bloc « essayer sans installer » ------------------------------------------
-   Un encadré plein plutôt qu'une section de plus : à ce stade de la page, le visiteur
-   a fini de lire et il faut une rupture visuelle, pas un septième paragraphe. */
-
-.essai-libre {
-  max-width: var(--large);
-  margin: 110px auto 0;
-  padding: 44px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
-  gap: 44px;
-  align-items: center;
-  border: 1px solid var(--border-strong);
-  border-radius: 26px;
-  background:
-    radial-gradient(760px 420px at 88% 8%, var(--accent-soft) 0%, transparent 64%),
-    var(--surface);
-  overflow: hidden;
-}
-.essai-libre h2 { margin: 0 0 16px; font-size: clamp(25px, 3vw, 33px); font-weight: 800; }
-.essai-libre p { margin: 0 0 14px; color: var(--text-dim); font-size: 15.5px; }
-.essai-libre .fin { margin-bottom: 26px; }
-.essai-libre em { color: var(--text); font-style: normal; font-weight: 600; }
-
-/* Le dessin penche légèrement : posé bien droit dans un encadré lui-même bien droit,
-   il se confondrait avec le fond. Ce petit décalage suffit à le détacher. */
-.essai-illu .illu-cadre {
-  background: var(--surface-2);
-  border-color: var(--border-strong);
-  transform: rotate(-1.4deg);
-}
-
-@media (max-width: 900px) {
-  .essai-libre { grid-template-columns: 1fr; gap: 30px; padding: 30px 24px; margin-top: 68px; }
-  .essai-illu .illu-cadre { transform: none; }
-}
 
 /* --- Mise en mouvement ---------------------------------------------------------
    🔑 L'état masqué est conditionné à la classe `js`, posée par un script en tête de
@@ -472,7 +435,6 @@ footer nav a:hover { color: var(--text); text-decoration: underline; }
   transform: translateY(-6px);
   border-color: var(--border-strong);
 }
-.essai-illu .illu-cadre:hover { transform: rotate(-1.4deg) translateY(-6px); }
 
 .grille-comparaison article {
   transition: transform 0.22s, border-color 0.22s, background 0.22s;
@@ -703,27 +665,4 @@ footer nav a:hover { color: var(--text); text-decoration: underline; }
   .note-version { padding: 22px 20px; }
   .page { padding: 24px 20px 72px; }
   .page-entete { margin-bottom: 40px; }
-}
-
-/* --- La démo ne se propose pas sur un téléphone --------------------------------
-   La démo, c'est l'interface d'une application de bureau — barre latérale, grille de
-   jaquettes, fiche sur deux colonnes — compilée pour le navigateur. Sur un écran de
-   téléphone elle n'est pas « moins confortable », elle est inutilisable : l'ouvrir donne
-   une mauvaise première impression du produit, exactement l'inverse de ce qu'on cherche.
-   Mieux vaut ne rien proposer que proposer quelque chose qui déçoit.
-
-   🔑 LES DEUX CONDITIONS SONT NÉCESSAIRES. La largeur seule masquerait la démo à qui
-   travaille dans une fenêtre étroite sur un ordinateur — il lui suffit d'élargir, et la
-   démo lui est parfaitement accessible. `pointer: coarse` seul laisserait passer les
-   tablettes, où elle tient très bien. C'est la conjonction « doigt + petit écran » qui
-   décrit un téléphone, dans les deux orientations (~390 px debout, ~850 px couché).
-
-   ⚠️ EN FIN DE FEUILLE, ET PAS AILLEURS. `.essai-libre` porte `display: grid` à
-   spécificité égale : placée plus haut, la règle était écrasée et la section restait
-   affichée alors que les deux autres appels disparaissaient bien.
-
-   Le contenu reste dans le HTML : les données structurées et l'indexation ne changent
-   pas, seul l'affichage disparaît. */
-@media (pointer: coarse) and (max-width: 900px) {
-  .appel-demo { display: none; }
 }

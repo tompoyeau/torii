@@ -93,17 +93,18 @@
         </p>
 
         <!--
-          🔑 `?lang=en` : la démo suit sinon la langue du navigateur. Quelqu'un qui lit cette
-          page en anglais avec un navigateur français doit arriver sur une démo anglaise.
+          🔑 `?lang=en` : la version web suit sinon la langue du navigateur. Quelqu'un qui lit
+          cette page en anglais avec un navigateur français doit arriver sur une Boutique anglaise.
         -->
-        <p class="sous-cta essai appel-demo">
-          <a class="cta-secondaire" href="../demo/?lang=en">
+        <p class="sous-cta essai">
+          <a class="cta-secondaire" href="https://app.torii-app.fr/?lang=en">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-              <path d="M8 5.5v13l11-6.5z" />
+              <path d="M14 4h6v6M20 4l-9 9" />
+              <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
             </svg>
-            Try the demo in your browser
+            Open the Store in your browser
           </a>
-          <span class="dim">nothing to install</span>
+          <span class="dim">nothing to install, no account</span>
         </p>
       </div>
 
@@ -652,16 +653,6 @@
           </p>
         </details>
 
-        <details class="appel-demo">
-          <summary>Is the website demo really the app?</summary>
-          <p>
-            Yes — the same code, built for the browser. Only the library is different: the
-            demo's is made up. Anything that has to talk to Windows (launching a game,
-            reading your launchers, signing in to an account) does nothing in a browser tab,
-            of course. <a href="../demo/?lang=en">Open the demo</a>.
-          </p>
-        </details>
-
         <details>
           <summary>Is Torii free?</summary>
           <p>
@@ -732,11 +723,6 @@
             },
             {
               "@type": "Question",
-              "name": "Is the website demo really the app?",
-              "acceptedAnswer": { "@type": "Answer", "text": "Yes — the same code, built for the browser, on a made-up library. Anything that has to talk to Windows, such as launching a game, reading your launchers or signing in to an account, does nothing in a browser tab." }
-            },
-            {
-              "@type": "Question",
               "name": "Is Torii free?",
               "acceptedAnswer": { "@type": "Answer", "text": "Yes, completely, and without ads. Downloading it doesn't require an account." }
             },
@@ -768,64 +754,6 @@
           ]
         }
       </script>
-
-      <section class="essai-libre appel-demo" id="demo">
-        <div class="essai-texte">
-          <p class="sur-titre">Before installing anything</p>
-          <h2>Try Torii without installing it</h2>
-          <p>
-            The demo is the app itself, as is, in your browser — running on a made-up
-            library of about thirty real games. Click around the grid, open a game page,
-            switch themes, browse the friends list.
-          </p>
-          <p class="fin">
-            Anything that touches your machine — launching a game, connecting an account —
-            does nothing there, naturally: there's no machine behind it.
-          </p>
-          <a class="cta" href="../demo/?lang=en">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-              <path d="M8 5.5v13l11-6.5z" />
-            </svg>
-            Open the demo
-          </a>
-        </div>
-
-        <div class="essai-illu">
-          <div class="illu-cadre">
-            <svg class="illu" viewBox="0 0 460 300" aria-hidden="true">
-              <rect x="20" y="30" width="420" height="240" rx="14" class="cadre" />
-              <path class="fin" d="M20 66h420" />
-              <g class="barre-faible">
-                <circle cx="44" cy="48" r="5" />
-                <circle cx="60" cy="48" r="5" />
-                <circle cx="76" cy="48" r="5" />
-              </g>
-              <rect x="100" y="39" width="210" height="18" rx="9" class="doux" />
-
-              <rect x="32" y="78" width="66" height="180" rx="10" class="doux" />
-              <g class="barre-faible">
-                <rect x="44" y="94" width="42" height="8" rx="4" />
-                <rect x="44" y="114" width="34" height="8" rx="4" />
-                <rect x="44" y="134" width="40" height="8" rx="4" />
-                <rect x="44" y="154" width="30" height="8" rx="4" />
-                <rect x="44" y="174" width="38" height="8" rx="4" />
-              </g>
-              <rect x="44" y="194" width="42" height="8" rx="4" class="plein" opacity="0.75" />
-
-              <rect x="112" y="80" width="110" height="10" rx="5" class="barre" />
-              <g class="doux">
-                <rect x="112" y="102" width="94" height="64" rx="9" />
-                <rect x="218" y="102" width="94" height="64" rx="9" />
-                <rect x="324" y="102" width="94" height="64" rx="9" />
-                <rect x="112" y="180" width="94" height="64" rx="9" />
-                <rect x="218" y="180" width="94" height="64" rx="9" />
-                <rect x="324" y="180" width="94" height="64" rx="9" />
-              </g>
-              <rect x="218" y="102" width="94" height="64" rx="9" class="accent" />
-            </svg>
-          </div>
-        </div>
-      </section>
 
       <section class="final">
         <h2>Ready to tidy up your library?</h2>

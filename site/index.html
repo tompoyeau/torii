@@ -111,19 +111,20 @@
         </p>
 
         <!--
-          Deuxieme porte d'entree, pour qui n'installe pas un .exe inconnu sur parole.
-          Deliberement en retrait du bouton principal : c'est une alternative, pas une
-          concurrence — le telechargement reste l'action attendue.
+          Deuxième porte d'entrée, pour qui n'installe pas un .exe inconnu sur parole : la
+          version web, dont la Boutique s'ouvre sans compte. Délibérément en retrait du
+          bouton principal — le téléchargement reste l'action attendue. `?lang=fr` : la
+          version web suit sinon la langue du navigateur.
         -->
-        <!-- `?lang=fr` : sans lui, la démo démarre en anglais, sa langue par défaut. -->
-        <p class="sous-cta essai appel-demo">
-          <a class="cta-secondaire" href="demo/?lang=fr">
+        <p class="sous-cta essai">
+          <a class="cta-secondaire" href="https://app.torii-app.fr/?lang=fr">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-              <path d="M8 5.5v13l11-6.5z" />
+              <path d="M14 4h6v6M20 4l-9 9" />
+              <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
             </svg>
-            Essayer la démo dans le navigateur
+            Ouvrir la Boutique dans le navigateur
           </a>
-          <span class="dim">sans rien installer</span>
+          <span class="dim">sans rien installer, sans compte</span>
         </p>
       </div>
 
@@ -133,7 +134,7 @@
         anonymiser des pseudonymes de tiers à chaque nouvelle version, pesait plus d'un
         mégaoctet, et vieillissait au premier changement d'interface. Mais une page qui
         ne montre jamais le produit ne convainc personne — d'où celle-ci, en grand, tout
-        en haut. Pour le reste, c'est la démo qui prouve.
+        en haut. Pour le reste, la version web montre la Boutique en vrai.
       -->
       <div class="hero-image">
         <img
@@ -698,16 +699,6 @@
       <section class="faq" id="questions">
         <h2>Questions fréquentes</h2>
 
-        <details class="appel-demo">
-          <summary>La démo du site, c'est vraiment l'application ?</summary>
-          <p>
-            Oui — le même code, compilé pour le navigateur. Seule la bibliothèque change :
-            celle de la démo est inventée. Tout ce qui doit parler à Windows (lancer un
-            jeu, lire tes launchers, se connecter à un compte) reste évidemment sans effet
-            dans un onglet. <a href="demo/?lang=fr">Ouvrir la démo</a>.
-          </p>
-        </details>
-
         <details>
           <summary>Torii est-il gratuit ?</summary>
           <p>
@@ -779,11 +770,6 @@
           "mainEntity": [
             {
               "@type": "Question",
-              "name": "Peut-on essayer Torii sans l'installer ?",
-              "acceptedAnswer": { "@type": "Answer", "text": "Oui : une démo tourne directement dans le navigateur sur torii-app.fr. C'est la même application, posée sur une bibliothèque de jeux fictive. Seules les actions qui touchent à Windows — lancer un jeu, lire les launchers installés, connecter un compte — y sont sans effet." }
-            },
-            {
-              "@type": "Question",
               "name": "Torii est-il gratuit ?",
               "acceptedAnswer": { "@type": "Answer", "text": "Oui, entièrement, et sans publicité. Le téléchargement ne demande pas de compte." }
             },
@@ -815,70 +801,6 @@
           ]
         }
       </script>
-
-      <!--
-        ⚠️ `appel-demo` marque TOUT ce qui propose la démo : cette section, la ligne sous
-        le bouton de téléchargement et la question correspondante de la FAQ. Sur un
-        téléphone, ces trois endroits disparaissent — voir la règle dans `styles.css`.
-      -->
-      <section class="essai-libre appel-demo" id="demo">
-        <div class="essai-texte">
-          <p class="sur-titre">Avant d'installer quoi que ce soit</p>
-          <h2>Essaie Torii sans l'installer</h2>
-          <p>
-            La démo, c'est l'application elle-même, telle quelle, dans ton navigateur —
-            posée sur une bibliothèque inventée d'une trentaine de vrais jeux. Clique dans
-            la grille, ouvre une fiche, change de thème, fouille les amis.
-          </p>
-          <p class="fin">
-            Ce qui touche à ta machine — lancer un jeu, connecter un compte — n'y fait
-            rien, forcément&nbsp;: il n'y a pas de machine derrière.
-          </p>
-          <a class="cta" href="demo/?lang=fr">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-              <path d="M8 5.5v13l11-6.5z" />
-            </svg>
-            Ouvrir la démo
-          </a>
-        </div>
-
-        <!-- L'application dans un onglet : c'est littéralement ce que propose le bouton. -->
-        <div class="essai-illu">
-          <div class="illu-cadre">
-            <svg class="illu" viewBox="0 0 460 300" aria-hidden="true">
-              <rect x="20" y="30" width="420" height="240" rx="14" class="cadre" />
-              <path class="fin" d="M20 66h420" />
-              <g class="barre-faible">
-                <circle cx="44" cy="48" r="5" />
-                <circle cx="60" cy="48" r="5" />
-                <circle cx="76" cy="48" r="5" />
-              </g>
-              <rect x="100" y="39" width="210" height="18" rx="9" class="doux" />
-
-              <rect x="32" y="78" width="66" height="180" rx="10" class="doux" />
-              <g class="barre-faible">
-                <rect x="44" y="94" width="42" height="8" rx="4" />
-                <rect x="44" y="114" width="34" height="8" rx="4" />
-                <rect x="44" y="134" width="40" height="8" rx="4" />
-                <rect x="44" y="154" width="30" height="8" rx="4" />
-                <rect x="44" y="174" width="38" height="8" rx="4" />
-              </g>
-              <rect x="44" y="194" width="42" height="8" rx="4" class="plein" opacity="0.75" />
-
-              <rect x="112" y="80" width="110" height="10" rx="5" class="barre" />
-              <g class="doux">
-                <rect x="112" y="102" width="94" height="64" rx="9" />
-                <rect x="218" y="102" width="94" height="64" rx="9" />
-                <rect x="324" y="102" width="94" height="64" rx="9" />
-                <rect x="112" y="180" width="94" height="64" rx="9" />
-                <rect x="218" y="180" width="94" height="64" rx="9" />
-                <rect x="324" y="180" width="94" height="64" rx="9" />
-              </g>
-              <rect x="218" y="102" width="94" height="64" rx="9" class="accent" />
-            </svg>
-          </div>
-        </div>
-      </section>
 
       <section class="final">
         <h2>Prêt à ranger ta bibliothèque ?</h2>

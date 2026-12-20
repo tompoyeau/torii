@@ -162,9 +162,9 @@ export function langueDuSysteme(): Langue {
  * dans les Paramètres, pour qui le veut.
  *
  * ⚠️ DEUX EXCEPTIONS, qui passent avant ce défaut :
- *   - la démo en ligne ouverte avec `?lang=fr|en` depuis une page du site : quelqu'un qui
- *     lit la page française doit arriver sur une démo française. Sans effet dans
- *     l'application installée, dont l'adresse ne porte jamais de paramètre ;
+ *   - la version web (ou la démo) ouverte avec `?lang=fr|en` depuis une page du site :
+ *     quelqu'un qui lit la page française doit arriver sur un Torii français. Sans effet
+ *     dans l'application installée, dont l'adresse ne porte jamais de paramètre ;
  *   - une installation antérieure aux langues, restée en français : ce cas-là est réglé
  *     par `usePreferences`, qui demande à Rust et épingle le français dans les préférences.
  */

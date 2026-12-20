@@ -12,7 +12,7 @@ l'espace client OVH.
 |---|---|
 | Serveur | `ftp.cluster121.hosting.ovh.net` (port 21) |
 | Destination | le dossier **`www`** |
-| À envoyer | tout le contenu de `site/`, en conservant `captures/` et `demo/` |
+| À envoyer | tout le contenu de `site/`, en conservant `captures/` |
 
 Le plus simple est FileZilla ou l'explorateur de fichiers de l'espace client. Tant que le
 domaine n'est pas rattaché (24 à 48 h après la commande), le site répond sur
@@ -48,58 +48,34 @@ CORS** : le navigateur refuse de les lire. L'API, elle, répond
 Et la page **fonctionne sans JavaScript** : les liens pointent alors vers la page des
 versions. Le script ne fait qu'améliorer.
 
-## La démo en ligne (`demo/`)
+## L'ancienne démo (`demo/`) : une redirection
 
-`torii-app.fr/demo/` fait tourner **l'application elle-même**, compilée pour le navigateur,
-sur une bibliothèque fictive. Un visiteur peut l'essayer avant de télécharger un `.exe`
-d'un éditeur qu'il ne connaît pas — ce qui, pour une application non signée, lève l'un des
-deux freins (l'autre étant l'alerte SmartScreen).
+Jusqu'au 20/12/2026, `torii-app.fr/demo/` faisait tourner l'application elle-même,
+compilée pour le navigateur, sur une bibliothèque fictive. **Elle a été retirée** : la
+version web (`app.torii-app.fr`) ouvre la Boutique sans compte, avec de vrais prix, et
+remplace avantageusement une bibliothèque inventée. Les pages proposent donc, sous le
+bouton de téléchargement, « Ouvrir la Boutique dans le navigateur » — y compris sur un
+téléphone, où la version web tient, contrairement à la démo.
 
-```bash
-npm run build:demo      # → site/demo/, à envoyer par FTP avec le reste
-```
+`demo/index.html` ne fait plus que **rediriger vers la version web**, en gardant
+`?lang=fr|en`, pour ne pas casser les anciens liens (README, publications, vidéos). Une
+page plutôt qu'une règle dans `.htaccess` : une directive mal acceptée par OVH casse le
+site entier.
 
-🔑 **`--base=./`, pas `--base=/demo/`.** Des chemins relatifs permettent de déposer le
-dossier où l'on veut sans reconstruire. Avec un chemin absolu, un dossier renommé casse
-tous les liens vers les assets.
+⚠️ **Mise en ligne de ce changement** : supprimer par FTP l'ancien contenu de `www/demo/`
+(`assets/`, `toast.html`, les `.svg`) avant d'y déposer la nouvelle `index.html`.
 
-🔑 **La démo n'est pas proposée sur un téléphone.** Les trois endroits qui y mènent — la
-ligne sous le bouton de téléchargement, la question de la FAQ et la section « essaie sans
-installer » — portent la classe `appel-demo`, masquée par
-`@media (pointer: coarse) and (max-width: 900px)`. C'est l'interface d'une application de
-bureau : sur un écran de téléphone elle n'est pas moins confortable, elle est inutilisable,
-et l'ouvrir donne du produit l'exacte mauvaise impression.
-
-Les **deux** conditions sont nécessaires : la largeur seule masquerait la démo à qui
-travaille dans une fenêtre étroite sur un ordinateur (il lui suffit d'élargir), et
-`pointer: coarse` seul écarterait les tablettes, où elle tient très bien.
-
-⚠️ La règle doit rester **en fin de feuille** : `.essai-libre` porte `display: grid` à
-spécificité égale, et l'écrase si on la place plus haut. Vérifié : la section restait
-affichée pendant que les deux autres appels disparaissaient.
-
-⚠️ Le lien `/demo/` reste accessible en direct, et la question correspondante reste dans le
-JSON-LD (les données structurées ne connaissent pas l'appareil). Si un jour la démo doit se
-défendre elle-même sur un téléphone, c'est dans `DemoBanner.vue` que ça se passe.
+La démo existe toujours **en local**, pour les captures et pour essayer l'interface sans
+Tauri : `npm run build:demo` la construit dans `dist-demo/`, jamais publié ni commité.
 
 🔑 **Aucun drapeau ne distingue la démo de l'application** : c'est le même build que
 `npm run dev`. Ce qui les sépare à l'exécution, c'est `hasTauriRuntime()` — la présence du
 pont natif. D'où le bandeau « Démo » (`DemoBanner.vue`), qui ne peut donc pas apparaître
 par erreur dans l'application installée.
 
-⚠️ **Les données fictives sont PUBLIÉES.** Trois endroits en contiennent, et les trois
-portaient de vrais pseudonymes avant la mise en ligne de la démo :
-
-| Fichier | Contenu |
-|---|---|
-| `src/data/games.ts` | `mockGames()` — vrais jeux, vraies jaquettes (CDN Steam), stats inventées |
-| `src/composables/useFriends.ts` | `MOCK_FRIENDS` — amis fictifs, avatars générés |
-| `src/composables/useFriendsCommon.ts` | `MOCK` — les mêmes amis, vue « en commun » |
-
-Les pseudonymes et les couleurs d'avatar sont **les mêmes que sur la capture** du site :
-une personne doit se ressembler d'un écran à l'autre. (Les vues Amis et « en commun » ne
-sont plus illustrées par des captures, mais les pseudonymes inventés restent partagés — la
-démo, elle, les montre toujours.)
+Les données fictives de la démo (`src/data/games.ts`, `MOCK_FRIENDS` de `useFriends.ts`,
+`MOCK` de `useFriendsCommon.ts`) ont été débarrassées de vrais pseudonymes avant sa mise en
+ligne : à garder ainsi, elles servent aux captures du site.
 
 La coquille `index.html` (racine du dépôt) porte un `noindex` : une application monopage
 n'offre qu'un `<div>` vide à un robot, et serait indexée comme une page sans contenu.
@@ -114,8 +90,7 @@ n'offre qu'un `<div>` vide à un robot, et serait indexée comme une page sans c
 
 ⚠️ **À METTRE EN LIGNE AVEC LA VERSION DE TORII QUI PARLE ANGLAIS, PAS AVANT.** Le bouton
 télécharge la dernière release : tant qu'elle est française, un visiteur de la page anglaise
-installe une application qu'il ne peut pas lire. Même chose pour la démo reconstruite
-(`demo/`), qui passe en anglais sur un navigateur anglais.
+installe une application qu'il ne peut pas lire.
 
 🔑 **LES DEUX VERSIONS SONT DEUX COPIES, À TENIR EN PHASE.** Même structure, mêmes
 identifiants (`telechargement.js` et `animations.js` s'appuient dessus), mêmes dessins.
@@ -132,11 +107,10 @@ invisible pour eux. Un lien « English » / « Français » est proposé, jamais
 
 - **`telechargement.js` lit `<html lang>`** pour écrire le bouton (« Download Torii 0.20.3 »,
   « released September 9, 2026 ») — la langue de la page, pas celle du navigateur.
-- **La démo s'ouvre avec `?lang=fr` depuis les pages françaises, `?lang=en` depuis les
-  anglaises.** Sans paramètre, elle démarre en anglais — la langue par défaut de
-  l'application, quel que soit le navigateur. ⚠️ Un lien vers `demo/` sans `?lang=fr` sur
-  une page française enverrait donc ses visiteurs sur une démo anglaise. Le paramètre ne
-  s'enregistre pas ; un choix fait dans les Paramètres de la démo passe devant.
+- **La version web s'ouvre avec `?lang=fr` depuis les pages françaises, `?lang=en` depuis
+  les anglaises.** Sans paramètre, elle suit la langue du navigateur : quelqu'un qui lit la
+  page française avec un navigateur anglais arriverait sur une Boutique anglaise. Le
+  paramètre ne s'enregistre pas ; un choix fait dans les Paramètres passe devant.
 - **Une adresse inconnue sous `/en/` tombe sur l'accueil français** : `.htaccess` renvoie
   toutes les 404 vers `/index.html`. Un `ErrorDocument` conditionnel (`<If>`) le réglerait, mais une
   directive mal acceptée par l'hébergement casse le site entier — pas tenté sans pouvoir
@@ -232,7 +206,7 @@ produit : plus d'un mégaoctet à servir, une anonymisation à refaire (voir plu
 une image qui ment dès que l'interface bouge d'un pixel. Un dessin ne montre pas le
 produit, il montre l'**idée** de la section — il ne vieillit donc pas, ne pèse rien, et
 ne contient aucune donnée personnelle. Mais une page qui ne montre jamais le produit ne
-convainc personne : d'où celle de l'en-tête, en grand, et la démo pour le reste.
+convainc personne : d'où celle de l'en-tête, en grand, et la version web pour le reste.
 
 | Fichier | Vue | Anonymisé |
 |---|---|---|
@@ -245,7 +219,7 @@ capture barbouillée ne donne envie d'installer rien du tout. On détecte les pi
 texte, on les efface avec la couleur du fond, et on redessine un pseudonyme inventé dans
 la même police ; les avatars sont remplacés par des disques dégradés à initiale, identiques
 à ceux que Torii génère lui-même. Les originaux ne sont **pas** dans le dépôt. Les mêmes
-noms et les mêmes couleurs servent dans la démo : une personne doit se ressembler d'un
+noms et les mêmes couleurs servent dans la démo locale : une personne doit se ressembler d'un
 écran à l'autre.
 
 Format : 1700 px de large, JPEG qualité 82 (310 Ko). L'hébergement est limité à 100 Mo.
