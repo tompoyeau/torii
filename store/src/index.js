@@ -14,12 +14,11 @@
  * région, de la langue et des revendeurs masqués : ce qu'un utilisateur a demandé sert aux autres
  * pendant dix minutes, sans un appel à Steam ni au comparateur.
  *
- * La Boutique peut s'ouvrir sans compte (`OUVERTES`), si `VISITEURS` vaut "1" : fermé pour
- * l'instant, faute d'accord du comparateur. Ce qui sert la bibliothèque et la wishlist exige
+ * La Boutique s'ouvre sans compte (`OUVERTES`). Ce qui sert la bibliothèque et la wishlist exige
  * une session Torii (`Authorization: Bearer <jeton>`). Le quota du comparateur étant partagé avec
  * l'application PC, le proxy tient un plafond à part pour les visiteurs.
  *
- * Bindings (wrangler.toml) : PROXY, AUTH, RL_IP, RL_COMPTE. Variables : ORIGINES, VISITEURS.
+ * Bindings (wrangler.toml) : PROXY, AUTH, RL_IP, RL_COMPTE. Variable : ORIGINES.
  */
 
 import { reseau } from "../../server/src/quotas.js";
@@ -357,7 +356,7 @@ async function traiter(request, env, exec) {
   if (!route) return fail(404, "route_inconnue", "Cette route n'existe pas.");
 
   const compte = await compteDe(request, env, request.headers.get("cf-connecting-ip"));
-  if (compte.refuse || (compte.visiteur && !(route.ouverte && env.VISITEURS === "1"))) {
+  if (compte.refuse || (compte.visiteur && !route.ouverte)) {
     return fail(401, "non_connecte", "Session expirée ou absente.");
   }
   if (compte.panne) return fail(503, "indisponible", "Impossible de vérifier la session pour l'instant.");

@@ -1,4 +1,4 @@
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useUi, type MainSection, type SettingsCategory } from "./useUi";
 import { useStore } from "./useStore";
 import { useStoreCategories } from "./useStoreCategories";
@@ -286,21 +286,14 @@ export function useModaleDeNavigation(modale: Modale) {
 
 // --- Historique du navigateur (web) ---------------------------------------------
 
-/** Le jeu de l'adresse par laquelle on est arrivé, tant que sa fiche n'est pas ouverte. */
-const jeuDemande = shallowRef<ReturnType<typeof lireChemin>>(null);
+/** Le jeu de l'adresse par laquelle on est arrivé. */
+let jeuDemande: ReturnType<typeof lireChemin> = null;
 
-/**
- * À appeler une fois l'interface montée : ouvre le jeu du lien qu'on a suivi. La Boutique prend
- * l'étape de départ, et la fiche la suivante : la refermer mène donc à la Boutique.
- *
- * ⚠️ L'adresse du jeu reste dans la barre jusque-là : en allant chercher son code de connexion dans
- * ses mails, un téléphone recharge souvent la page au retour, et le jeu serait perdu.
- */
+/** À appeler une fois l'interface montée : ouvre le jeu du lien qu'on a suivi. */
 function ouvrirDepuisLAdresse() {
-  const jeu = jeuDemande.value;
-  jeuDemande.value = null;
+  const jeu = jeuDemande;
+  jeuDemande = null;
   if (!jeu) return;
-  history.replaceState(history.state, "", "/");
   if ("gameId" in jeu) void store.openProduct(jeu.gameId);
   // Le titre du lien : le repli, si l'appid ne mène à aucune fiche.
   else void store.openForTitle(jeu.titre, jeu.appId);
@@ -332,7 +325,10 @@ function nommerLaPage() {
  * seule voie, et les deux historiques ne peuvent pas diverger.
  */
 function suivreLeNavigateur() {
-  jeuDemande.value = lireChemin(location.pathname);
+  // Arrivé par le lien d'un jeu : la Boutique prend l'étape de départ, et la fiche la suivante
+  // (`ouvrirDepuisLAdresse`). La refermer mène donc à la Boutique.
+  jeuDemande = lireChemin(location.pathname);
+  if (jeuDemande) history.replaceState(history.state, "", "/");
 
   // La position à restaurer est connue de `restaurerDefilement` : le navigateur ne s'en mêle pas.
   history.scrollRestoration = "manual";
@@ -534,7 +530,6 @@ export function useNavigation() {
     fermer,
     coucheDuDessus,
     ouvrirDepuisLAdresse,
-    jeuDemande,
     modaleOuverte: () => modaleOuverte() != null,
     quitterLesSurcouches,
   };

@@ -10,7 +10,8 @@ import type {
  * parlant aux Workers. `lib/tauri.ts` y envoie les commandes qu'il enverrait à Rust, et le
  * reste de l'interface ne voit pas la différence.
  *
- * Deux services : `torii-api` (compte, bibliothèques) et `torii-store` (la Boutique).
+ * Deux services : `torii-api` (compte, bibliothèques) et `torii-store` (la Boutique, ouverte aussi
+ * sans compte).
  *
  * ⚠️ Une commande absente d'ici n'existe pas sur le web : `call` rend alors sa valeur de repli,
  * et les ponts qui laissent remonter leurs erreurs lèvent. C'est voulu pour tout ce qui suppose
@@ -115,7 +116,7 @@ async function appel<T>(
   const corps = await reponse.json().catch(() => null);
   if (reponse.ok) return corps as T;
 
-  // 🔑 Session expirée ou fermée depuis un autre appareil : on repart de zéro.
+  // 🔑 Session expirée ou fermée depuis un autre appareil : on repart en visiteur.
   // Recharger est le seul moyen sûr de ne rien laisser en mémoire du compte précédent.
   if (reponse.status === 401 && jeton) {
     oublierLaSession();

@@ -10,9 +10,6 @@ routes = [{ pattern = "torii-store.topo-host.com", custom_domain = true }]
 # Les pages autorisées à appeler ce Worker depuis un navigateur, séparées par des virgules.
 # Pour essayer en local : `wrangler dev --var ORIGINES:http://localhost:1430`.
 ORIGINES = "https://app.torii-app.fr"
-# "1" ouvre la Boutique sans compte. ⚠️ Pas sans l'accord d'IsThereAnyDeal, et en même temps que
-# `VISITEURS_ADMIS` (`src/lib/mode.ts`).
-VISITEURS = "0"
 
 # Les clés IGDB et ITAD restent dans le proxy : ce Worker n'en détient aucune.
 [[services]]

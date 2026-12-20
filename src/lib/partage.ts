@@ -15,8 +15,8 @@ export async function copierLien(url: string) {
 }
 
 /**
- * Bouton « Partager » d'une fiche Boutique : sa page dans la version web, avec les
- * prix. Sans compte, on y arrive par la connexion. Les jeux inventés de la démo n'y sont pas : Steam, comme avant.
+ * Bouton « Partager » d'une fiche Boutique : sa page dans la version web, qui s'ouvre sans compte
+ * et montre les prix. Les jeux inventés de la démo n'y sont pas : Steam, comme avant.
  */
 export async function partagerFiche(jeu: JeuAdresse & { title: string }) {
   if (modeDemo()) await partagerJeu({ appId: jeu.appId, titre: jeu.title });

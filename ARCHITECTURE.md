@@ -2549,8 +2549,8 @@ visite en bulles sur la vraie interface. Application seulement, et tout se passe
 
 ## Version web (`npm run dev:web`, `npm run build:web`)
 
-Le même front que l'application, depuis n'importe quel navigateur, avec un compte Torii : la
-bibliothèque synchronisée, la wishlist et la Boutique.
+Le même front que l'application, depuis n'importe quel navigateur : la Boutique pour tous, la
+bibliothèque synchronisée et la wishlist avec un compte Torii.
 
 - 🔑 **Trois cas, pas deux.** L'application (pont natif), la démo du site (navigateur nu, données
   fictives) et la version web (navigateur nu, vraies données). `MODE_WEB` (`lib/mode.ts`) vient de la
@@ -2559,11 +2559,7 @@ bibliothèque synchronisée, la wishlist et la Boutique.
 - 🔑 **`lib/tauri.ts` reste le seul point d'entrée.** `call`, `callOrThrow` et `social` envoient les
   commandes à `lib/web.ts` au lieu de Rust : les composables ne voient pas la différence. Une commande
   absente de `COMMANDES` n'existe pas sur le web : `call` rend sa valeur de repli, les autres lèvent.
-- 🔑 **Tout est derrière la connexion, pour l'instant.** Ouvrir les prix à n'importe qui demande l'accord
-  d'IsThereAnyDeal. Deux interrupteurs, à basculer ensemble : `VISITEURS_ADMIS` (`lib/mode.ts`) et
-  `VISITEURS` (`store/wrangler.toml`). Fermé, `App.vue` ne montre qu'`EcranConnexion.vue`, et la fenêtre
-  de connexion ne se referme pas.
-- **Visiteurs admis** : un visiteur arrive directement sur la Boutique ; la bibliothèque et la
+- 🔑 **La Boutique s'ouvre sans compte.** Un visiteur arrive dessus directement ; la bibliothèque et la
   wishlist l'invitent à se connecter. Le cœur d'un jeu ouvre la connexion, et le jeu s'ajoute une fois
   connecté (`useToriiWishlist`). ⚠️ `useLibrary` se dit prêt (`booted`) sans rien charger pour un
   visiteur, sinon l'écran de démarrage ne partirait jamais. `lib/web.ts` n'appelle pas la wishlist
@@ -2571,9 +2567,7 @@ bibliothèque synchronisée, la wishlist et la Boutique.
 - 🔑 **Chaque jeu a son adresse** (`lib/adresses.ts`) : `/jeu/<appid Steam>/<titre>`, ou l'id du
   comparateur quand le jeu n'est pas sur Steam. « Partager », sur une fiche Boutique, copie cette
   adresse, sur le web comme dans l'application ; un jeu de la bibliothèque garde sa page de boutique.
-  `useNavigation` tient l'adresse du navigateur. Sans compte, le lien passe par la connexion ou la
-  création de compte, puis ouvre la fiche. ⚠️ L'adresse reste dans la barre jusque-là : un téléphone
-  recharge souvent la page au retour des mails, où l'on est allé chercher son code. La Boutique prend l'étape de
+  `useNavigation` tient l'adresse du navigateur. Arrivé par un lien, la Boutique prend l'étape de
   départ et la fiche la suivante : le retour mène à la Boutique, pas hors de Torii. Un appid inconnu
   devient une recherche sur le titre du lien. Pages rend `index.html` pour ces adresses tant qu'il
   n'y a pas de `404.html` dans `public-web/`.
@@ -2585,7 +2579,7 @@ bibliothèque synchronisée, la wishlist et la Boutique.
   à tout appel portant l'en-tête `Origin` (`server/src/captcha.js`). Ce qui borne les robots est dans
   `server/README.md`, « Ce qui borne l'abus ». Sans PC synchronisé, la bibliothèque reste vide et le dit.
 - **La session est dans le `localStorage`** : pas de cookie, l'API et la page n'étant pas sur le même
-  site. Un 401 efface le jeton et recharge la page : rien du compte précédent ne reste en
+  site. Un 401 efface le jeton et recharge la page, en visiteur : rien du compte précédent ne reste en
   mémoire.
 - **La bibliothèque** est l'union des appareils du compte (`scan_library` → `lib/libraries.ts`),
   convertie en `GameDto` pour passer par `mergeDuplicates` comme un scan. ⚠️ Le serveur ne sait pas ce
@@ -2667,8 +2661,8 @@ protections du quota dans `store/README.md`.
   et tout le reste dans le proxy, seul à voir l'ensemble : mémoire commune, pause après un refus,
   plafonds du web, des comptes et des visiteurs. `store/` lui dit pour qui il demande, dans
   `x-torii-part` (un compte, ou `visiteur`).
-- **Sans jeton, on est un visiteur** : si `VISITEURS` vaut "1", les routes de la Boutique lui répondent
-  (`OUVERTES`). Toutes les autres rendent 401. Un jeton refusé reste un 401, jamais une visite.
+- **Sans jeton, on est un visiteur** : les routes de la Boutique lui répondent (`OUVERTES`), celles qui
+  servent un compte rendent 401. Un jeton refusé reste un 401, jamais une visite.
 - Les réponses de secours du proxy sortent datées (`releve`) comme dans l'application, et ne sont jamais mémorisées.
 - Mesuré depuis Cloudflare le 01/11/2026 : Steam et Instant Gaming y répondent comme à un PC.
   L'accueil coûte 6 à 8 ms de calcul et une fiche 4 à 9 ms, pour une lecture simplifiée.

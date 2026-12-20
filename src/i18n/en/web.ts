@@ -5,8 +5,7 @@ const web: Forme<typeof fr> = {
   navigation: "Main navigation",
   injoignable: "The service isn't responding right now. Try again in a minute.",
   pasSurLeWeb: "This only works in Torii on your PC.",
-  connexionJeu: "To see this game and its prices, sign in or create your free account with your email.",
-  connexion: "Your library, your wishlist and the Store, on any device. Enter your email to sign in or create your account.",
+  connexion: "Your library and your wishlist, on any device. Enter your email to sign in or create your account.",
   depuisLePc: "The games in your library come from Torii on your PC.",
   telecharger: "Download Torii",
   verrou:

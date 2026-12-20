@@ -3,13 +3,12 @@ export default {
   navigation: "Navigation principale",
   injoignable: "Le service ne répond pas pour l'instant. Réessaie dans une minute.",
   pasSurLeWeb: "Ça ne se fait que dans Torii sur ton PC.",
-  connexionJeu: "Pour voir ce jeu et ses prix, connecte-toi ou crée ton compte gratuit avec ton adresse e-mail.",
-  connexion: "Ta bibliothèque, ta wishlist et la Boutique, sur n'importe quel appareil. Entre ton adresse pour te connecter ou créer ton compte.",
+  connexion: "Ta bibliothèque et ta wishlist, sur n'importe quel appareil. Entre ton adresse pour te connecter ou créer ton compte.",
   depuisLePc: "Les jeux de ta bibliothèque viennent de Torii sur ton PC.",
   telecharger: "Télécharger Torii",
   verrou:
     "Tant qu'aucun pseudo n'est choisi, aucun compte n'est créé. Fermer cette page maintenant annule l'inscription, sans rien laisser derrière.",
-  // Sans compte, quand les visiteurs sont admis (`lib/mode.ts`) : la Boutique, et des invitations là où il en faut un.
+  // Sans compte : la Boutique, et des invitations là où il en faut un.
   visiteur: {
     seConnecter: "Se connecter",
     compte: "Avec un compte gratuit, retrouve ta bibliothèque et ta wishlist sur tous tes appareils.",

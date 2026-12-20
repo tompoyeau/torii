@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useTorii } from "../composables/useTorii";
-import { useModaleDeNavigation, useNavigation } from "../composables/useNavigation";
+import { useModaleDeNavigation } from "../composables/useNavigation";
 import { useScrollLock } from "../composables/useScrollLock";
 import { useFocusTrap } from "../composables/useFocusTrap";
 import { showToast } from "../composables/useToast";
-import { MODE_WEB, VISITEURS_ADMIS } from "../lib/mode";
+import { MODE_WEB } from "../lib/mode";
 import { erreurPseudo, normaliserPseudo, PSEUDO_MAX } from "../lib/pseudo";
 import { t } from "../i18n";
 import CaptchaTurnstile from "./CaptchaTurnstile.vue";
@@ -19,8 +19,7 @@ import CaptchaTurnstile from "./CaptchaTurnstile.vue";
  * permet de verrouiller la sortie sans piéger personne : fermer Torii annule tout.
  */
 
-const { signInOpen, closeSignIn, requestCode, verify, completeSignup, abandonSignup, connected } = useTorii();
-const { jeuDemande } = useNavigation();
+const { signInOpen, closeSignIn, requestCode, verify, completeSignup, abandonSignup } = useTorii();
 
 type Etape = "email" | "code" | "pseudo";
 const etape = ref<Etape>("email");
@@ -35,11 +34,8 @@ const devCode = ref<string | null>(null);
 const captcha = ref<string | null>(null);
 const captchaEl = ref<InstanceType<typeof CaptchaTurnstile> | null>(null);
 
-/**
- * L'étape du pseudo verrouille la fenêtre : rien ne doit pouvoir la refermer. Sur le web, elle
- * reste aussi ouverte tant qu'on n'est pas connecté : il n'y a rien d'autre derrière.
- */
-const verrouille = computed(() => etape.value === "pseudo" || (MODE_WEB && !VISITEURS_ADMIS && !connected.value));
+/** L'étape du pseudo verrouille la fenêtre : rien ne doit pouvoir la refermer. */
+const verrouille = computed(() => etape.value === "pseudo");
 
 useScrollLock(signInOpen);
 
@@ -175,7 +171,7 @@ onBeforeUnmount(() => {
 
       <!-- ── 1. L'adresse ── -->
       <form v-if="etape === 'email'" class="body" @submit.prevent="onEmail">
-        <p class="lead">{{ MODE_WEB ? t(jeuDemande ? "web.connexionJeu" : "web.connexion") : t("comptes.torii.argument") }}</p>
+        <p class="lead">{{ MODE_WEB ? t("web.connexion") : t("comptes.torii.argument") }}</p>
         <label class="field">
           <span>{{ t("comptes.torii.adresse") }}</span>
           <input
