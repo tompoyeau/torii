@@ -23,7 +23,7 @@ import {
   startGameWatch,
   type ManualInput,
 } from "../lib/tauri";
-import { MODE_WEB } from "../lib/mode";
+import { MODE_WEB, VISITEURS_ADMIS } from "../lib/mode";
 import { sessionPresente } from "../lib/web";
 import { usePreferences } from "./usePreferences";
 import { showToast } from "./useToast";
@@ -173,9 +173,10 @@ let freshLoaded = false;
 
 function load() {
   if (started) return;
-  // Un visiteur de la version web n'a pas de bibliothèque : `App.vue` rappelle après la connexion.
+  // Sur le web, rien à charger avant la connexion : `App.vue` rappelle ensuite. Un visiteur admis
+  // n'attend rien : se dire prêt, sinon l'écran de démarrage ne partirait jamais.
   if (MODE_WEB && !sessionPresente()) {
-    booted.value = true;
+    booted.value = VISITEURS_ADMIS;
     return;
   }
   started = true;

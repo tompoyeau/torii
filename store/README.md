@@ -20,7 +20,8 @@ Trois Workers, trois rôles :
 
 - **Aucune clé, aucun compte ici.** ITAD et IGDB passent par le proxy, la vérification d'un jeton
   par `torii-api`, tous deux en service binding.
-- **La Boutique est ouverte aux visiteurs.** Sans compte, on a l'accueil, les rayons, la recherche et les
+- **La Boutique peut s'ouvrir aux visiteurs** (`VISITEURS = "1"` ; fermée pour l'instant, il faut l'accord
+  d'IsThereAnyDeal). Sans compte, on a alors l'accueil, les rayons, la recherche et les
   fiches. Les routes qui servent une bibliothèque ou une wishlist demandent un jeton.
 - **Rien de personnel dans ce qui est mémorisé.** Une réponse ne dépend que de la région, de la
   langue et des revendeurs masqués : ce qu'un utilisateur a demandé sert aux autres.
@@ -53,8 +54,8 @@ absence ne rend pas une fiche incomplète.
 ## Routes
 
 Tout est préfixé `/v1`, et tout est en `GET`. `Authorization: Bearer <jeton>` porte le jeton de session
-de `torii-api`. Sans lui, on est un visiteur : `prices`, `releases`, `owned`, `meta` et `players`
-répondent 401, les autres routes répondent. Un jeton refusé rend toujours 401.
+de `torii-api`. Sans lui, tout répond 401, sauf si les visiteurs sont admis : `prices`, `releases`, `owned`, `meta` et `players`
+répondent alors 401, les autres routes répondent. Un jeton refusé rend toujours 401.
 
 Paramètres communs : `region` (`FR` ; `US` par défaut), `langue` (`fr` ou `en` ; `en` par défaut),
 et `exclus`, répété pour chaque revendeur masqué.

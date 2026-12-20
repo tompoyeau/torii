@@ -9,3 +9,11 @@
  * distingue, c'est pourquoi c'est une variable d'environnement.
  */
 export const MODE_WEB = import.meta.env.VITE_TORII_WEB === "1";
+
+/**
+ * La version web s'ouvre-t-elle sans compte ? Non pour l'instant : montrer les prix du comparateur à
+ * n'importe qui demande l'accord d'IsThereAnyDeal. Tout est prêt pour un visiteur (il garde la
+ * Boutique, la bibliothèque et la wishlist l'invitent à se connecter). À passer à `true` en même
+ * temps que `VISITEURS` dans `store/wrangler.toml`, jamais avant.
+ */
+export const VISITEURS_ADMIS: boolean = false;

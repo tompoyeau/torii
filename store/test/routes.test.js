@@ -15,6 +15,7 @@ function environnement(autres = {}) {
     RL_IP: libre,
     RL_COMPTE: libre,
     ORIGINES: "https://app.torii-app.fr",
+    VISITEURS: "1",
     AUTH: {
       fetch: async (url, init) => {
         verifications.push({ url, headers: init.headers });
@@ -53,6 +54,19 @@ test("un visiteur a la Boutique, et rien de ce qui sert un compte", async () => 
     assert.equal((await appeler(env, chemin, { jeton: null })).status, 401, chemin);
   }
   assert.equal(appels.length, avant);
+});
+
+test("visiteurs pas admis : sans compte, aucune route ne répond", async () => {
+  const { appels, proxy } = installerReseau(suggestions);
+  for (const VISITEURS of [undefined, "0"]) {
+    const env = environnement({ PROXY: proxy, VISITEURS });
+    for (const chemin of ["/v1/home", "/v1/suggest?q=hades", "/v1/game/018d937f-2997-7131-b8b9-7c8af4825fa8", "/v1/id-for-steam/1"]) {
+      assert.equal((await appeler(env, chemin, { jeton: null })).status, 401, chemin);
+    }
+    assert.equal((await appeler(env, "/v1")).status, 200);
+  }
+  assert.equal(appels.length, 0);
+  assert.equal((await appeler(environnement({ PROXY: proxy, VISITEURS: "0" }), "/v1/suggest?q=hades")).status, 200);
 });
 
 test("un jeton périmé reste un refus : c'est ce qui apprend au front que la session est finie", async () => {
