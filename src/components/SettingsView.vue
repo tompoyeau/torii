@@ -15,7 +15,7 @@ import { useUpdater } from "../composables/useUpdater";
 import { platformName } from "../data/platforms";
 import { appVersion, clearCaches, forgottenGames, getAutostart, getSettings, getWindowPrefs, openExternal, openLog, relaunchApp, setAutostart, setWindowPrefs } from "../lib/tauri";
 import { etiquetteIntl, LANGUES, langueCourante, t } from "../i18n";
-import { deviseAttendue, instantGamingPertinent, nomDeRegion, regionDuSysteme } from "../i18n/regions";
+import { deviseAttendue, nomDeRegion, regionDuSysteme } from "../i18n/regions";
 import { ilYA } from "../lib/format";
 import { erreurPseudo, normaliserPseudo, PSEUDO_MAX } from "../lib/pseudo";
 import { gradientFor } from "../lib/covers";
@@ -622,7 +622,6 @@ async function remettre(o: JeuOublie) {
                 <span class="row-title">{{ t("reglages.region.titre") }}</span>
                 <span class="row-sub">
                   {{ t("reglages.region.description") }} {{ t("reglages.region.note") }}
-                  <template v-if="!instantGamingPertinent"> {{ t("prix.revendeurIndisponible") }}</template>
                 </span>
               </div>
               <div class="region">

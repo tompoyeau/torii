@@ -47,8 +47,7 @@ deux chargements de page qui ne sont pas déjà en cache.
 
 🔑 **Une réponse incomplète ne se mémorise jamais.** Si une source ne répond pas, la réponse part
 quand même, avec l'en-tête `x-torii-partiel: 1`, mais elle ne sera servie qu'à celui qui l'a
-demandée. `x-torii-reprise` dit dans combien de secondes revenir, et le front le fait tout seul. Instant Gaming fait exception : c'est du bonus, lu dans une page qui peut changer, et son
-absence ne rend pas une fiche incomplète.
+demandée. `x-torii-reprise` dit dans combien de secondes revenir, et le front le fait tout seul.
 
 ## Routes
 
@@ -115,7 +114,7 @@ Les tests tournent hors réseau, sous Node, sans rien à installer. Ils reprenne
 `src-tauri/src/metadata/`, avec les mêmes relevés de réponses réelles.
 
 🔑 **Le Rust reste la référence**, et les deux doivent dire la même chose : un changement de règle
-dans `store.rs`, `vitrine.rs`, `fiche.rs`, `igdb.rs` ou `instant_gaming.rs` se reporte ici. Les
+dans `store.rs`, `vitrine.rs`, `fiche.rs` ou `igdb.rs` se reporte ici. Les
 fonctions portent les mêmes noms, pour qu'on s'y retrouve de l'un à l'autre.
 
 Ce qui diffère, et pourquoi :
@@ -125,5 +124,5 @@ Ce qui diffère, et pourquoi :
 - **Pas de repli jeu par jeu pour les identifiants ITAD.** L'application le garde pour un proxy
   pas encore à jour ; ici, le proxy est déployé d'avance, et le repli serait une rafale.
 - **`appdetails` n'est demandé qu'une fois par fiche**, là où l'application l'appelle deux fois :
-  une réponse sert à la fiche Steam, à la description traduite et au repli d'Instant Gaming.
+  une réponse sert à la fiche Steam et à la description traduite.
 - **La taille d'installation n'est pas demandée** à `api.steamcmd.net` : la fiche Boutique ne l'affiche pas.

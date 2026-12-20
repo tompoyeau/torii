@@ -5,7 +5,7 @@
 //! garde ce que le comparateur a répondu en dernier, et le ressort :
 //! - **tout de suite**, sans appel, pour un prix relevé il y a moins de cinq minutes (ouvrir
 //!   la fiche d'un jeu qu'on vient de voir dans un rayon ne redemande rien) ;
-//! - **faute de mieux**, jusqu'à un jour, quand le comparateur refuse ou ne répond pas.
+//! - **faute de mieux**, quelques heures, quand le comparateur refuse ou ne répond pas.
 //!
 //! ⚠️ Un prix de secours n'est jamais présenté comme un prix du moment : il porte l'heure de
 //! son relevé (`_releve`), que l'interface affiche. Une offre terminée depuis est retirée.
@@ -28,8 +28,9 @@ const RELEVE: &str = "_releve";
 
 /// En deçà, un prix déjà relevé ressert sans appel.
 const PRIX_FRAIS: u64 = 5 * 60;
-/// Au-delà, un prix n'apprend plus rien : mieux vaut dire qu'on ne sait pas.
-const SECOURS_PRIX: u64 = 86_400;
+/// ⚠️ IsThereAnyDeal accepte qu'on garde ses prix SIX HEURES au plus. Un peu moins ici : la réponse
+/// a pu attendre jusqu'à vingt minutes dans la mémoire du proxy sans le dire.
+const SECOURS_PRIX: u64 = 5 * 3600;
 /// La description d'un jeu (titre, studio, notes) vieillit bien mieux que son prix.
 const SECOURS_INFOS: u64 = 7 * 86_400;
 

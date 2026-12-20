@@ -1,5 +1,5 @@
 /**
- * Fiche produit : comparatif multi-boutiques + plus bas historiques + IGDB + Instant Gaming +
+ * Fiche produit : comparatif multi-boutiques + plus bas historiques + IGDB +
  * fiche Steam. Mêmes règles que `store::game` dans l'application installée.
  *
  * 🔑 Une fois le titre et l'appid connus (`games/info/v2`), tout le reste part EN PARALLÈLE : la
@@ -8,9 +8,8 @@
 
 import { ficheSteam } from "./fiche.js";
 import { metaSteam, metaTitre } from "./igdb.js";
-import { offreInstantGaming } from "./instant_gaming.js";
 import { cheminPrix, devise, finOffre, getJson, noms, postJson, releve } from "./itad.js";
-import { chaine, entier, num, tableau, urlencode, zoneEuro } from "./lib.js";
+import { chaine, entier, num, tableau, urlencode } from "./lib.js";
 import { appdetails } from "./steam.js";
 
 const CDN = "https://cdn.cloudflare.steamstatic.com/steam/apps";
@@ -29,7 +28,6 @@ export function offreFiche(d) {
     currency: devise(d.price),
     savings: Math.round(num(d.cut) ?? 0),
     buyUrl: chaine(d.url) ?? "",
-    available: true, // offres du comparateur = offres en cours
     drm: noms(d.drm),
     expiry: finOffre(d),
     voucher: chaine(d.voucher) || null,
@@ -55,22 +53,6 @@ export function notes(reviews) {
     .filter((r) => r.score > 0);
 }
 
-/** Une ligne Instant Gaming du comparatif : euros seulement, et zone euro seulement. */
-function ligneInstantGaming(ig) {
-  return {
-    storeName: "Instant Gaming",
-    price: ig.price,
-    retailPrice: ig.savings > 0 ? Math.round((ig.price / (1 - ig.savings / 100)) * 100) / 100 : ig.price,
-    currency: "EUR",
-    savings: ig.savings,
-    buyUrl: ig.url,
-    available: ig.available,
-    drm: [],
-    expiry: null,
-    voucher: null,
-  };
-}
-
 const positif = (v) => {
   const n = entier(v);
   return n ? n : null;
@@ -83,15 +65,11 @@ export async function game(ctx, gameId) {
   if (titre === null) return null;
   const appId = entier(info.appid);
 
-  // `appdetails` sert à la fiche Steam, à la description traduite et au repli d'Instant Gaming.
+  // `appdetails` sert à la fiche Steam et à la description traduite.
   const details = appId === null ? Promise.resolve(null) : appdetails(ctx, appId);
 
-  const [prix, ig, igdb, steam, d] = await Promise.all([
+  const [prix, igdb, steam, d] = await Promise.all([
     postJson(ctx, cheminPrix(ctx), [gameId]),
-    // ⚠️ Zone euro seulement : au milieu de prix en livres ou en dollars, sa ligne ne se comparerait à rien.
-    zoneEuro(ctx.region)
-      ? offreInstantGaming(ctx, titre, async () => chaine((await details)?.name)?.trim() ?? null)
-      : null,
     appId === null ? metaTitre(ctx, titre) : metaSteam(ctx, appId),
     appId === null ? null : ficheSteam(ctx, appId, details),
     details,
@@ -101,7 +79,6 @@ export async function game(ctx, gameId) {
   const prices = tableau(entree?.deals)
     .map(offreFiche)
     .filter((o) => o !== null);
-  if (ig !== null) prices.push(ligneInstantGaming(ig));
   prices.sort((a, b) => a.price - b.price);
 
   // 🔑 IGDB ne localise rien : sa description est en anglais, toujours. Celle de Steam est dans la

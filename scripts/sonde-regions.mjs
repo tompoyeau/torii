@@ -6,8 +6,7 @@
  *
  * 🔑 À LANCER AVANT D'AJOUTER UN PAYS à `REGIONS` (`src/i18n/regions.ts`). La devise ne se
  * devine pas : le relevé du 13 septembre 2026 a montré la Suisse et la Suède tarifées en
- * euros, et le Mexique ou Singapour recevant les prix américains en dollars. Un pays qui
- * répond en EUR doit aussi entrer dans `locale::zone_euro` côté Rust.
+ * euros, et le Mexique ou Singapour recevant les prix américains en dollars.
  */
 const P = "https://torii-igdb-proxy.toriiapp.workers.dev/itad";
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));

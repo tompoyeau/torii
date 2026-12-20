@@ -38,13 +38,10 @@ export type CodeRegion =
  * **prix américains en dollars**. Refaire la sonde avant d'ajouter un pays.
  *
  * ⚠️ LA DEVISE ICI EST INDICATIVE — elle étiquette le sélecteur avant qu'aucun prix ne soit
- * chargé, et décide si Instant Gaming est pertinent (`instantGamingPertinent`). Un prix
+ * chargé, et décide si le bouton Instant Gaming s'affiche (`instantGamingPertinent`). Un prix
  * réel se formate toujours avec la devise renvoyée AVEC lui (`formatPrix`).
  *
  * ⚠️ PAS DE RUSSIE : le comparateur n'y a pas de tarif local, et Steam y bloque des jeux.
- *
- * ⚠️ La liste des pays « en euros » est dupliquée côté Rust (`locale::zone_euro`), qui
- * décide d'interroger Instant Gaming : les deux doivent rester identiques.
  */
 export const REGIONS: { code: CodeRegion; devise: string }[] = [
   // Zone euro — et pays que le comparateur tarifie en euros sans être dans la zone.
@@ -124,14 +121,7 @@ export const deviseAttendue = computed(
   () => REGIONS.find((r) => r.code === region.value)?.devise ?? "USD",
 );
 
-/**
- * Instant Gaming n'est proposé qu'en zone euro.
- *
- * 🔑 Ce revendeur affiche des prix en euros, nativement, sans équivalent local. Le
- * glisser au milieu d'une liste en livres ou en dollars donnerait une ligne qu'on ne peut
- * pas comparer aux autres — et c'est précisément la comparaison qu'on vient chercher.
- * Mieux vaut une offre de moins qu'une offre trompeuse.
- */
+/** Instant Gaming vend en euros : le bouton qui y mène n'a de sens que là où on paie en euros. */
 export const instantGamingPertinent = computed(() => deviseAttendue.value === "EUR");
 
 export function appliquerRegion(nouvelle: CodeRegion) {

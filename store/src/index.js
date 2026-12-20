@@ -45,7 +45,7 @@ const MAX_SORTIES = 100;
 const JEU = /^[0-9a-fA-F-]{8,40}$/;
 
 /** À incrémenter si la forme des réponses change : les anciennes ne seront plus relues. */
-const VERSION_CACHE = 1;
+const VERSION_CACHE = 2;
 
 const DIX_MINUTES = 600;
 const CINQ_MINUTES = 300;

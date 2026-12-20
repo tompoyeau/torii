@@ -13,7 +13,7 @@
 //!   carrousel « Promos du moment ».
 //! - `giveaways()` : les jeux offerts (même endpoint, trié par prix).
 //! - `search(query)` : recherche (`GET /games/search/v1` + `POST /games/prices/v3`).
-//! - `game(id)` : fiche produit (`info` + `prices` + `overview`) + IGDB + Instant Gaming.
+//! - `game(id)` : fiche produit (`info` + `prices` + `overview`) + IGDB.
 //!
 //! Les rayons de l'accueil (vedette, meilleures ventes, genres…) sont dans `vitrine.rs` :
 //! Steam y choisit les jeux, ce module-ci leur donne leur prix.
@@ -115,9 +115,6 @@ pub struct StorePrice {
     pub currency: String,
     pub savings: u32,
     pub buy_url: String,
-    /// `false` si l'offre est en rupture de stock (Instant Gaming). Les offres ITAD
-    /// sont toujours considérées disponibles (elles proviennent de deals en cours).
-    pub available: bool,
     /// Plateformes d'activation de l'offre selon ITAD (`Steam`, `GOG`, `Drm Free`…).
     pub drm: Vec<String>,
     /// Fin annoncée de l'offre (ISO 8601).
@@ -735,11 +732,11 @@ fn resultats_recherche(
         .collect()
 }
 
-/// Fiche produit : comparatif multi-boutiques (ITAD) + plus bas historique + IGDB + IG
+/// Fiche produit : comparatif multi-boutiques (ITAD) + plus bas historique + IGDB
 /// + fiche Steam (captures, langues, configuration, fonctionnalités…).
 ///
 /// 🔑 Une fois le titre et l'appid connus (`games/info/v2`), tout le reste part EN
-/// PARALLÈLE : prix, Instant Gaming, IGDB, description traduite, fiche Steam. En série,
+/// PARALLÈLE : prix, IGDB, description traduite, fiche Steam. En série,
 /// la fiche additionnait les allers-retours ; elle n'attend plus que le plus lent.
 pub fn game(game_id: &str, config_dir: &Path) -> Option<StoreGame> {
     // 1. Infos jeu (titre, appid Steam, jaquette, notes, joueurs, sortie, studios).
@@ -772,21 +769,9 @@ pub fn game(game_id: &str, config_dir: &Path) -> Option<StoreGame> {
     let a_completer = su.is_none() && app_id.is_some();
 
     // 2. Tout le reste, en parallèle.
-    let (entry, ig, igdb, description_traduite, steam) = std::thread::scope(|s| {
+    let (entry, igdb, description_traduite, steam) = std::thread::scope(|s| {
         // Prix par boutique (comparatif) + plus bas historiques, en un seul appel.
         let prix = s.spawn(|| prix(&[game_id.to_string()]).into_iter().next());
-        // Instant Gaming (prix EUR natif, absent d'ITAD) — best-effort scrape.
-        //
-        // ⚠️ ZONE EURO SEULEMENT. Ce revendeur n'affiche que des euros, sans équivalent
-        // local. Hors zone euro, sa ligne se retrouverait au milieu de prix en livres ou en
-        // dollars sans qu'on puisse la comparer à rien — alors que comparer est exactement
-        // ce qu'on vient faire ici. L'interface explique l'absence (`prix.revendeurIndisponible`)
-        // plutôt que de laisser croire à une panne.
-        let ig = s.spawn(|| {
-            crate::locale::zone_euro()
-                .then(|| super::instant_gaming::price(&title, app_id))
-                .flatten()
-        });
         // Enrichissement descriptif via IGDB (cache disque partagé).
         let igdb = s.spawn(|| match su {
             Some(meta) => meta,
@@ -823,7 +808,6 @@ pub fn game(game_id: &str, config_dir: &Path) -> Option<StoreGame> {
         let steam = s.spawn(|| app_id.and_then(|a| super::fiche::fiche(a, config_dir)));
         (
             prix.join().ok().flatten(),
-            ig.join().ok().flatten(),
             igdb.join().ok().flatten(),
             traduite.join().ok().flatten(),
             steam.join().ok().flatten(),
@@ -836,25 +820,6 @@ pub fn game(game_id: &str, config_dir: &Path) -> Option<StoreGame> {
         .map(|deals| deals.iter().filter_map(offre_fiche).collect())
         .unwrap_or_default();
 
-    if let Some(ig) = ig {
-        prices.push(StorePrice {
-            store_name: "Instant Gaming".into(),
-            price: ig.price,
-            retail_price: if ig.savings > 0 {
-                (ig.price / (1.0 - ig.savings as f64 / 100.0) * 100.0).round() / 100.0
-            } else {
-                ig.price
-            },
-            // Instant Gaming ne vend qu'en euros — et n'est proposé qu'en zone euro.
-            currency: "EUR".into(),
-            savings: ig.savings,
-            buy_url: ig.url,
-            available: ig.available,
-            drm: Vec::new(),
-            expiry: None,
-            voucher: None,
-        });
-    }
     prices.sort_by(|a, b| a.price.partial_cmp(&b.price).unwrap_or(std::cmp::Ordering::Equal));
 
     // 3. Plus bas historiques (tous temps, 1 an, 3 mois), fournis par la réponse prices.
@@ -953,7 +918,6 @@ fn offre_fiche(d: &Value) -> Option<StorePrice> {
         currency: devise(&d["price"]),
         savings: num(&d["cut"]).unwrap_or(0.0).round() as u32,
         buy_url: d["url"].as_str().unwrap_or_default().to_string(),
-        available: true, // offres ITAD = deals en cours
         drm: noms(&d["drm"]),
         expiry: fin_offre(d),
         voucher: d["voucher"].as_str().filter(|v| !v.is_empty()).map(String::from),

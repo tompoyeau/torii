@@ -1,4 +1,4 @@
-import { etiquetteIntl, t, type Cle } from "../i18n";
+import { etiquetteIntl, langueCourante, t, type Cle } from "../i18n";
 import type { Sortie } from "../types";
 
 /**
@@ -73,6 +73,12 @@ export function libelleFin(expiry: string | null | undefined): string {
 /** Adresse de la page Steam d'un jeu, pour ceux que le comparateur ne connaît pas. */
 export function pageSteam(appId: number): string {
   return `https://store.steampowered.com/app/${appId}`;
+}
+
+/** La recherche d'un jeu chez Instant Gaming. Un simple lien : Torii n'en lit rien. */
+export function rechercheInstantGaming(titre: string): string {
+  const chemin = langueCourante.value === "fr" ? "fr/rechercher" : "en/search";
+  return `https://www.instant-gaming.com/${chemin}/?q=${encodeURIComponent(titre)}`;
 }
 
 // --- Fiche produit ---

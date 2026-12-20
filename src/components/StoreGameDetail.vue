@@ -14,7 +14,7 @@ import { useModaleDeNavigation, useNavigation } from "../composables/useNavigati
 import { avecRaccourci } from "../composables/useRaccourcis";
 import { ouvrirPage } from "../composables/usePageWeb";
 import { installSource } from "../lib/tauri";
-import { activation, dateLongue, descripteur, libelleAvis, libelleFin, libelleSortie, pageSteam, tonAvis } from "../lib/boutique";
+import { activation, dateLongue, descripteur, libelleAvis, libelleFin, libelleSortie, pageSteam, rechercheInstantGaming, tonAvis } from "../lib/boutique";
 import { formatPrix } from "../lib/format";
 import { MODE_WEB } from "../lib/mode";
 import { t } from "../i18n";
@@ -64,8 +64,8 @@ const hiddenPrices = computed(() => (product.value?.prices ?? []).filter((p) => 
 /** Affiche/replie la liste des boutiques masquées (pour les réafficher). */
 const showHidden = ref(false);
 
-/** Meilleure offre = 1re offre NON exclue ET disponible (jamais une rupture de stock). */
-const best = computed(() => visiblePrices.value.find((p) => p.available !== false) ?? null);
+/** Meilleure offre = la première non exclue. */
+const best = computed(() => visiblePrices.value[0] ?? null);
 
 /**
  * Sortie annoncée d'un jeu PAS ENCORE SORTI (Steam ; le comparateur ne le date pas). Sans offre,
@@ -421,18 +421,17 @@ const detailOffre = (p: StorePrice) =>
 
           <div v-if="product && product.prices.length > 1" class="compare">
             <div class="compare-label">{{ t("boutique.produit.comparer", { n: visiblePrices.length }) }}</div>
-            <div v-for="(p, i) in visiblePrices" :key="p.storeName + p.buyUrl + i" class="row" :class="{ oos: p.available === false }">
+            <div v-for="(p, i) in visiblePrices" :key="p.storeName + p.buyUrl + i" class="row">
               <span class="row-store">
                 {{ p.storeName }}
                 <span v-if="detailOffre(p)" class="row-detail">{{ detailOffre(p) }}</span>
               </span>
-              <span v-if="p.available === false" class="row-oos">{{ t("boutique.produit.rupture") }}</span>
-              <span v-else-if="p.savings > 0" class="row-save">-{{ p.savings }}%</span>
+              <span v-if="p.savings > 0" class="row-save">-{{ p.savings }}%</span>
               <span class="row-price">{{ price(p.price, p) }}</span>
               <button class="row-icon" :title="t('boutique.produit.masquerVendeur')" @click="toggleStoreExcluded(p.storeName)">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /><path d="M3 3l18 18" /></svg>
               </button>
-              <button class="row-buy" :title="p.available === false ? t('boutique.produit.voirBoutique') : t('boutique.produit.acheter')" @click="buy(p.buyUrl)">
+              <button class="row-buy" :title="t('boutique.produit.acheter')" @click="buy(p.buyUrl)">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
               </button>
             </div>
@@ -480,10 +479,16 @@ const detailOffre = (p: StorePrice) =>
           </div>
 
           <!--
-            Hors euros, Instant Gaming est écarté (voir `locale::zone_euro`) : on le dit ici,
-            à l'endroit où il manquerait, plutôt que de laisser croire à une offre perdue.
+            ⚠️ Accord avec IsThereAnyDeal : aucun prix Instant Gaming, ni affiché ni lu, et un bouton à
+            l'écart de la comparaison. Ne pas le remonter à côté des prix.
           -->
-          <p v-if="!instantGamingPertinent" class="disclaimer">{{ t("prix.revendeurIndisponible") }}</p>
+          <div v-if="product && instantGamingPertinent" class="infos">
+            <span class="compare-label">{{ t("boutique.produit.ailleurs.titre") }}</span>
+            <span>{{ t("boutique.produit.ailleurs.aide") }}</span>
+            <div class="liens">
+              <button class="lien-texte" @click="ouvrirPage(rechercheInstantGaming(product.title))">{{ t("boutique.produit.ailleurs.bouton") }}</button>
+            </div>
+          </div>
         </aside>
       </div>
 
@@ -628,9 +633,6 @@ const detailOffre = (p: StorePrice) =>
 .liens { display: flex; gap: 14px; flex-wrap: wrap; }
 .liens .lien-texte { margin-top: 2px; }
 .row-save { font-family: var(--mono); font-size: 10.5px; color: #1fa862; }
-.row.oos { opacity: 0.5; }
-.row.oos .row-price { text-decoration: line-through; }
-.row-oos { font-family: var(--mono); font-size: 10px; font-weight: 700; color: #e0554e; text-transform: uppercase; letter-spacing: 0.03em; }
 .row-price { font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .row-buy { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-dim); flex: none; }
 .row-buy:hover { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
@@ -642,7 +644,6 @@ const detailOffre = (p: StorePrice) =>
 .hidden-toggle { margin-top: 6px; background: none; border: none; color: var(--text-faint); font-size: 11.5px; font-family: var(--mono); padding: 6px 0 2px; cursor: pointer; }
 .hidden-toggle:hover { color: var(--text-dim); }
 .hidden-list .row:first-child { border-top: 1px solid var(--border); }
-.disclaimer { font-size: 11px; color: var(--text-faint); line-height: 1.5; margin: 4px 2px 0; }
 
 .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent); animation: spin 0.7s linear infinite; display: inline-block; }
 @keyframes spin { to { transform: rotate(360deg); } }

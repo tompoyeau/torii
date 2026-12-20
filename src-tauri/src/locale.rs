@@ -97,26 +97,6 @@ impl Locale {
         }
     }
 
-    /// Instant Gaming affiche des prix en euros, sans équivalent local.
-    ///
-    /// 🔑 Hors zone euro, on ne le propose pas : une ligne en euros au milieu d'une liste
-    /// en livres ou en dollars ne se compare à rien, et c'est la comparaison qu'on vient
-    /// chercher. Mieux vaut une offre de moins qu'une offre trompeuse. L'interface
-    /// explique l'absence à l'écran plutôt que de laisser croire à une panne.
-    ///
-    /// ⚠️ « Zone euro » au sens du COMPARATEUR, pas de la monnaie officielle : il tarifie la
-    /// Suisse, la Suède, la Norvège, le Danemark ou la Tchéquie en euros (relevé du
-    /// 13 septembre 2026). C'est la devise des autres offres qui compte, puisque c'est à
-    /// elles qu'Instant Gaming est comparé. Liste identique à `REGIONS` dans
-    /// `src/i18n/regions.ts`.
-    pub fn zone_euro(&self) -> bool {
-        matches!(
-            self.region(),
-            "AT" | "BE" | "BG" | "CH" | "CY" | "CZ" | "DE" | "DK" | "EE" | "ES"
-                | "FI" | "FR" | "GR" | "HR" | "HU" | "IE" | "IT" | "LT" | "LU" | "LV"
-                | "MT" | "NL" | "NO" | "PT" | "RO" | "SE" | "SI" | "SK"
-        )
-    }
 }
 
 // `String::new()` est `const` : le verrou s'initialise sans `OnceLock` ni `lazy_static`.
@@ -287,10 +267,6 @@ pub fn gog_locale() -> &'static str {
     courante().gog_locale()
 }
 
-pub fn zone_euro() -> bool {
-    courante().zone_euro()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -324,7 +300,6 @@ mod tests {
         assert_eq!(l.region(), "US"); // normalisé en majuscules
         assert_eq!(l.steam_langue(), "english");
         assert_eq!(l.gog_locale(), "en-US");
-        assert!(!l.zone_euro());
     }
 
     #[test]
@@ -332,27 +307,15 @@ mod tests {
         let l = Locale::analyser("fr", "FR");
         assert_eq!(l.steam_langue(), "french");
         assert_eq!(l.gog_locale(), "fr-FR");
-        assert!(l.zone_euro());
     }
 
     /// 🔑 Le cas qui compte vraiment : langue et région ne sont pas liées. Un anglophone
     /// en Belgique doit voir une interface anglaise ET des prix en euros.
-    /// Le comparateur tarifie en euros des pays hors zone euro : Instant Gaming y a sa
-    /// place. Et un pays tarifé en dollars n'en a pas, même européen.
-    #[test]
-    fn la_zone_euro_est_celle_du_comparateur() {
-        assert!(Locale::analyser("en", "CH").zone_euro(), "la Suisse est tarifée en euros");
-        assert!(Locale::analyser("en", "SE").zone_euro(), "la Suède est tarifée en euros");
-        assert!(!Locale::analyser("en", "GB").zone_euro(), "le Royaume-Uni est en livres");
-        assert!(!Locale::analyser("en", "UA").zone_euro(), "l'Ukraine reçoit des dollars");
-        assert!(!Locale::analyser("en", "").zone_euro(), "le repli américain n'est pas en euros");
-    }
-
     #[test]
     fn langue_et_region_sont_independantes() {
         let l = Locale::analyser("en", "BE");
         assert_eq!(l.steam_langue(), "english");
-        assert!(l.zone_euro(), "la Belgique reste en euros, quelle que soit la langue");
+        assert_eq!(l.region(), "BE", "la Belgique garde ses prix, quelle que soit la langue");
     }
 
     #[test]

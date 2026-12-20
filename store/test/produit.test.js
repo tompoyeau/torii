@@ -1,47 +1,10 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { lireOffres, lirePrix } from "../src/instant_gaming.js";
 import { game, notes, offreFiche } from "../src/produit.js";
 import { contexte, installerReseau, repartirDeZero, reponseJson } from "./outils.js";
 
 beforeEach(() => {
   repartirDeZero();
-});
-
-// Fragment calqué sur la vraie structure du site (recherche « elden ring ») : un DLC PC, une
-// version console, et le jeu de base PC, celui qu'on doit sélectionner.
-const FRAGMENT = `
-<article class="item">
-  <a class="cover" href="https://www.instant-gaming.com/en/16007-buy-elden-ring-shadow-of-the-erdtree-edition-pc-steam/" title="buy ...">
-  <div class="name"><span class="title" title="Elden Ring Shadow of the Erdtree Edition - PC (Steam)">x</span></div>
-  <div class="discount">-21%</div><div class="price">31.49&nbsp;€</div>
-</article>
-<article class="item">
-  <a class="cover" href="https://www.instant-gaming.com/en/19051-buy-elden-ring-tarnished-edition-switch-2/" title="buy ...">
-  <div class="name"><span class="title" title="Elden Ring Tarnished Edition - Switch 2">x</span></div>
-  <div class="discount">-26%</div><div class="price">58.99&nbsp;€</div>
-</article>
-<article class="item">
-  <a class="cover" href="https://www.instant-gaming.com/en/4824-buy-elden-ring-pc-steam/" title="buy ...">
-  <div class="name"><span class="title" title="Elden Ring - PC (Steam)">x</span></div>
-  <div class="discount">-14%</div><div class="price">51.39&nbsp;€</div>
-</article>`;
-
-test("Instant Gaming : l'édition PC de base, ni le DLC ni la console", () => {
-  const o = lireOffres(FRAGMENT, "eldenring");
-  assert.equal(o.price, 51.39);
-  assert.equal(o.savings, 14);
-  assert.ok(o.url.endsWith("4824-buy-elden-ring-pc-steam/"));
-});
-
-test("Instant Gaming : rien de fiable, rien de rendu", () => {
-  assert.equal(lireOffres(FRAGMENT, "haloinfinite"), null);
-});
-
-test("Instant Gaming : les formats de prix", () => {
-  assert.equal(lirePrix("51.39&nbsp;€"), 51.39);
-  assert.equal(lirePrix("9,59 €"), 9.59);
-  assert.equal(lirePrix("€"), null);
 });
 
 test("une ligne du comparatif", () => {
@@ -62,7 +25,6 @@ test("une ligne du comparatif", () => {
     currency: "EUR",
     savings: 50,
     buyUrl: "https://gog",
-    available: true,
     drm: ["Drm Free"],
     expiry: null,
     voucher: null,
@@ -86,7 +48,7 @@ test("les notes retenues", () => {
 // --- La fiche de bout en bout, sans réseau ------------------------------------------
 
 /** Le monde tel que le voit la fiche d'un jeu Steam. */
-function monde({ ig = FRAGMENT, details = {}, prix = null } = {}) {
+function monde({ details = {}, prix = null } = {}) {
   const fiche = {
     type: "game",
     name: "Elden Ring",
@@ -121,8 +83,6 @@ function monde({ ig = FRAGMENT, details = {}, prix = null } = {}) {
     if (url.includes("GetItems")) return reponseJson({ response: { store_items: [{ appid: 1245620, tags: [{ tagid: 122 }] }] } });
     if (url.includes("appdetails")) return reponseJson({ 1245620: { success: true, data: fiche } });
     if (url.includes("populartags")) return reponseJson([{ tagid: 122, name: "RPG" }]);
-    if (url.includes("rechercher")) return new Response(ig);
-    if (url.includes("4824-buy")) return new Response("<button addtocart>");
     return null;
   });
 }
@@ -140,11 +100,7 @@ test("la fiche complète", async () => {
   assert.equal(g.playersPeak, null, "un compteur à zéro n'est pas une information");
   assert.equal(g.waitlisted, 340);
   assert.deepEqual([g.low3m, g.low1y, g.cheapestEver, g.currency], [30, 25, 20, "EUR"]);
-  // Triées par prix : Instant Gaming passe devant Steam, sur le site français.
-  assert.deepEqual(g.prices.map((p) => [p.storeName, p.price]), [["Instant Gaming", 51.39], ["Steam", 59.99]]);
-  assert.equal(g.prices[0].buyUrl, "https://www.instant-gaming.com/fr/4824-buy-elden-ring-pc-steam/");
-  assert.equal(g.prices[0].retailPrice, 59.76);
-  assert.equal(g.prices[0].available, true);
+  assert.deepEqual(g.prices.map((p) => [p.storeName, p.price]), [["Steam", 59.99]]);
   // La description de Steam, traduite, plutôt que celle d'IGDB ; le genre reste celui d'IGDB.
   assert.equal(g.description, "Levez-vous, Sans-éclat");
   assert.equal(g.genre, "Jeu de rôle");
@@ -152,13 +108,13 @@ test("la fiche complète", async () => {
   assert.deepEqual(g.steam.tags, ["RPG"]);
   assert.equal(g.coverUrl, "https://x/box.jpg");
   assert.equal(g.heroUrl, "https://cdn.cloudflare.steamstatic.com/steam/apps/1245620/library_hero.jpg");
-  // `appdetails` sert trois fois, mais ne part qu'une.
+  // `appdetails` sert deux fois, mais ne part qu'une.
   assert.equal(appels.filter((a) => a.url.includes("appdetails")).length, 1);
 });
 
-test("hors zone euro, pas d'Instant Gaming", async () => {
+test("tous les prix viennent du comparateur : rien n'est lu chez un revendeur", async () => {
   const { appels, proxy } = monde();
-  const g = await game(contexte({ env: { PROXY: proxy }, region: "US" }), "e1");
+  const g = await game(contexte({ env: { PROXY: proxy } }), "e1");
   assert.deepEqual(g.prices.map((p) => p.storeName), ["Steam"]);
   assert.ok(!appels.some((a) => a.url.includes("instant-gaming")));
 });
@@ -168,14 +124,6 @@ test("la fiche d'une démo garde la description d'IGDB et donne son jeu complet"
   const g = await game(contexte({ env: { PROXY: proxy } }), "e1");
   assert.equal(g.description, "Rise, Tarnished");
   assert.deepEqual(g.steam.jeuComplet, { appId: 1245620, titre: "Elden Ring" });
-});
-
-test("un Instant Gaming en panne ne prive pas de la fiche, et ne la dit pas incomplète", async () => {
-  const { proxy } = monde({ ig: "<html>site en travaux</html>" });
-  const ctx = contexte({ env: { PROXY: proxy } });
-  const g = await game(ctx, "e1");
-  assert.deepEqual(g.prices.map((p) => p.storeName), ["Steam"]);
-  assert.equal(ctx.partiel, false);
 });
 
 test("sans les prix, la fiche reste lisible mais se dit incomplète", async () => {

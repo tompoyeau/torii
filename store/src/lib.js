@@ -72,15 +72,6 @@ const REGION = /^[A-Z]{2}$/;
 const MAX_EXCLUS = 40;
 const MAX_NOM_BOUTIQUE = 40;
 
-/** Pays où Instant Gaming a un sens : ses prix sont en euros, sans équivalent local. */
-const ZONE_EURO = new Set([
-  "AT", "BE", "BG", "CH", "CY", "CZ", "DE", "DK", "EE", "ES",
-  "FI", "FR", "GR", "HR", "HU", "IE", "IT", "LT", "LU", "LV",
-  "MT", "NL", "NO", "PT", "RO", "SE", "SI", "SK",
-]);
-
-export const zoneEuro = (region) => ZONE_EURO.has(region);
-
 /**
  * Ce que chaque fonction reçoit en premier argument : région, langue et revendeurs masqués
  * (sans état global, contrairement à `locale.rs` : ici, deux requêtes de deux utilisateurs

@@ -1,5 +1,5 @@
 import { langueCourante, t } from "../i18n";
-import { instantGamingPertinent, regionCourante } from "../i18n/regions";
+import { regionCourante } from "../i18n/regions";
 import { reactive, ref, toRaw } from "vue";
 import { champsDuComplement } from "../lib/complement";
 import {
@@ -88,8 +88,7 @@ let suggestToken = 0;
  * Liste d'exclusion de boutiques, gérée par l'utilisateur (persistée côté Rust dans
  * `excluded_stores.json`, comme les jeux masqués — survit donc à la fermeture de l'appli).
  * Une boutique exclue est entièrement masquée du comparatif et n'est jamais retenue
- * comme « meilleur prix ». Clé = nom de la boutique (fonctionne aussi pour Instant Gaming,
- * scrapé hors ITAD). Distinct de la catégorisation officiel/revendeur (celle-ci = factuelle,
+ * comme « meilleur prix ». Clé = nom de la boutique. Distinct de la catégorisation officiel/revendeur (celle-ci = factuelle,
  * fournie par le backend ; l'exclusion = choix perso de l'utilisateur).
  */
 const excludedStores = ref<string[]>([]);
@@ -311,14 +310,11 @@ const fichesVues = new Map<string, { fiche: StoreGame; at: number }>();
 const DUREE_FICHE = 15 * 60_000;
 const cleFiche = (gameId: string) => `${regionCourante.value}|${langueCourante.value}|${gameId}`;
 
-/**
- * Retient une fiche complète ; prévoit de relire celle dont les offres manquent ou datent.
- * Instant Gaming ne compte pas : il ne vient pas du comparateur.
- */
+/** Retient une fiche complète ; prévoit de relire celle dont les offres manquent ou datent. */
 async function suivreFiche(fiche: StoreGame | null, gameId: string) {
   const prevu = await suivre("fiche", {
     jeux: fiche ? [fiche] : [],
-    manque: !fiche?.prices.some((p) => p.storeName !== "Instant Gaming"),
+    manque: !fiche?.prices.length,
     relancer: () => relireFiche(gameId),
     affiche: () => selectedGameId.value === gameId,
   });
@@ -616,14 +612,11 @@ function mockGame(gameId: string): StoreGame {
     low1y: r2(it.price * 0.85),
     low3m: r2(it.price * 0.95),
     developers: [t("demo.studioFictif")],
-    // Même règle que Rust (`locale::zone_euro`) : pas d'Instant Gaming hors zone euro,
-    // sinon la démo montrerait une offre que l'application réelle ne propose jamais.
     prices: [
-      { storeName: "Instant Gaming", price: r2(it.price - 2), retailPrice: it.normalPrice, savings: it.savings + 5, buyUrl: "https://www.instant-gaming.com/", drm: ["Steam"] },
       { storeName: it.storeName, price: it.price, retailPrice: it.normalPrice, savings: it.savings, buyUrl: it.buyUrl },
       { storeName: "Steam", price: r2(it.price + 3), retailPrice: it.normalPrice, savings: Math.max(0, it.savings - 8), buyUrl: "https://store.steampowered.com/" },
       { storeName: "Epic Games Store", price: r2(it.price + 5), retailPrice: it.normalPrice, savings: Math.max(0, it.savings - 12), buyUrl: "https://store.epicgames.com/" },
-    ].filter((p) => instantGamingPertinent.value || p.storeName !== "Instant Gaming"),
+    ],
     description: t("demo.descriptionBoutique"),
     genre: t("demo.genres.actionRpg"),
     developer: t("demo.studioFictif"),

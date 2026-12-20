@@ -401,8 +401,6 @@ export interface StorePrice {
   savings: number;
   /** Lien d'achat direct vers la boutique. */
   buyUrl: string;
-  /** false = en rupture de stock (Instant Gaming). Absent/undefined = disponible. */
-  available?: boolean;
   /** Plateformes d'activation selon le comparateur (`Steam`, `GOG`, `Drm Free`…). */
   drm?: string[];
   /** Fin annoncée de l'offre (ISO 8601). */

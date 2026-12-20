@@ -632,7 +632,7 @@ le moins.
 | | Où | Ce que ça pilote |
 |---|---|---|
 | **Langue** | `src/i18n/`, `locale.rs` | interface, `l=` Steam, `locale=` GOG, fichier de cache |
-| **Région** | `src/i18n/regions.ts`, `locale.rs` | `country=` ITAD, devise, Instant Gaming |
+| **Région** | `src/i18n/regions.ts`, `locale.rs` | `country=` ITAD, devise |
 
 - **Source de vérité = `localStorage`** (`usePreferences`, clés `language` / `region`).
   Région : `null` = suivre Windows. Langue : `"fr"`/`"en"` = choisie, `"system"` = suivre
@@ -660,10 +660,6 @@ le moins.
   ⚠️ **Le français garde le nom historique `metadata_cache_v5.json`**, l'anglais prend
   `_en` : suffixer les deux rendrait invisibles les centaines de fiches déjà en place chez
   les utilisateurs actuels, pour un changement dont ils n'ont que faire.
-- ⚠️ **Instant Gaming n'est proposé qu'en zone euro** (`locale::zone_euro`). Ses prix sont
-  en euros sans équivalent local : au milieu d'une liste en livres ou en dollars, sa ligne
-  ne se compare à rien — alors que comparer est ce qu'on vient faire. Mieux vaut une offre
-  de moins qu'une offre trompeuse.
 - 🔑 **`fr.ts` est la langue source** : il définit les clés, `en.ts` les traduit. Une clé
   manquante en anglais est une erreur de compilation (voir « Catalogues » plus bas) ; le
   repli sur le français à l'exécution ne reste qu'en filet.
@@ -724,8 +720,7 @@ retraduit à chaud, `TrayItems` — et la présence.
   ⚠️ Le relevé a contredit la mémoire : Suisse, Suède, Norvège, Danemark, Tchéquie,
   Hongrie, Roumanie, Bulgarie sont tarifées **en euros** ; Mexique, Chili, Singapour,
   Israël, Émirats… n'ont pas de tarif propre et reçoivent **les prix américains en
-  dollars**. Refaire la sonde avant d'ajouter un pays ; un pays en EUR entre aussi dans
-  `locale::zone_euro` (Instant Gaming). Pas de Russie : pas de tarif local, et Steam y
+  dollars**. Refaire la sonde avant d'ajouter un pays. Pas de Russie : pas de tarif local, et Steam y
   bloque des jeux.
 - 🔑 **Repli sur les États-Unis, plus sur la France** (`regionDuSysteme`, `Locale::region`)
   quand Windows n'indique pas de pays ou un pays hors table.
@@ -749,8 +744,6 @@ retraduit à chaud, `TrayItems` — et la présence.
 - ⚠️ **LE NOTIFICATEUR DE PRIX MÉMORISE DES MONTANTS NUS.** Passer de la France aux
   États-Unis comparait 59,99 € à 49,99 $ et annonçait une fausse baisse. La devise des
   relevés est mémorisée à part ; si elle change, on réamorce en silence.
-- Instant Gaming : zone euro seulement, et en anglais on n'interroge que `/en/` (le repli
-  vers l'anglais n'existe que parce que le site français traduit certains titres).
 - Genres IGDB : `genre_fr` en français, `genre_en` en anglais — IGDB est déjà en anglais,
   mais `clean_genre` abrège « RTS », « TBS », « RPG » ; `genre_en` les redéplie.
 
@@ -788,22 +781,6 @@ arrivait en anglais. Source par source, ce qui est francisable et ce qui ne l'es
   s'en moque.
 - **GOG** (`gog_store.rs`) : `?locale=fr-FR` sur l'API v2 → description et tags français.
   `globalReleaseDate` reste une date ISO.
-- **Instant Gaming** : 🔑 **le chemin de recherche change avec la langue** —
-  `/fr/rechercher/` et `/en/search/`. Mesuré : `/fr/search/` et `/fr/recherche/` répondent
-  404 ; l'adresse française se lit dans le formulaire de la page d'accueil FR. On cherche
-  en français **puis en anglais** : IG traduit certains titres (« Shadow of the Erdtree »
-  → « L'ombre de l'Arbre-monde ») et le rapprochement par titre exact échouerait, ce qui
-  ferait DISPARAÎTRE des offres. 🔑 L'URL d'un résultat venu du repli est francisée par
-  simple remplacement `/en/` → `/fr/` : IG redirige (301) le slug anglais vers son
-  équivalent français. Le suffixe « - PC (Steam) » et le marqueur `addtocart` sont
-  identiques sur les deux sites, le parseur et le test de stock ne bougent pas.
-  🔑 **Second nom : celui de Steam.** Le titre cherché vient du comparateur, qui ne nomme
-  pas toujours le jeu comme IG : « Dying Light: The Beast Restored Land » contre « Dying
-  Light: The Beast » — et chercher le premier chez IG ne ramène RIEN. Faute de résultat,
-  `instant_gaming::price` réessaie avec le nom anglais du jeu sur Steam
-  (`steam_store::nom`, `appdetails` en `filters=basic`), toujours en titre exact. Mesuré le
-  23/10/2026 sur 60 jeux payants populaires : 4 noms différents, 1 offre IG perdue
-  (Crimson Desert), récupérée par ce repli. Aucun appel de plus quand le premier nom suffit.
 - **IGDB** : ⚠️ **ne localise RIEN** — ni les résumés, ni les genres. Les descriptions IGDB
   restent donc en anglais. Les **genres**, eux, sont traduits par une table
   (`genre_fr`) : leur vocabulaire est **fermé** (23 entrées relevées sur `/genres`), donc
@@ -1926,7 +1903,7 @@ le jour où quelqu'un ajoute un `v-html` de trop.
 - **La directive qui compte, c'est `script-src 'self'`** : sans `'unsafe-inline'`, un
   `<img onerror=…>` injecté ne s'exécute pas. Le reste est du renfort.
 - ⚠️ **`img-src` reste large (`https:`), et c'est délibéré.** Les jaquettes viennent de CDN
-  qu'on ne construit pas : Steam, IGDB, GOG, Epic, ITAD, Instant Gaming renvoient leurs URL
+  qu'on ne construit pas : Steam, IGDB, GOG, Epic, ITAD renvoient leurs URL
   dans leurs réponses d'API, et leurs noms d'hôtes changent. Une liste blanche incomplète =
   des jaquettes manquantes chez certains, en silence. Un hôte d'images n'exécute rien : on
   échange une protection quasi nulle contre un risque de régression réel.
@@ -2094,6 +2071,11 @@ par la grille de résultats, comme avant.
 - ⚠️ **Les conditions d'IsThereAnyDeal** (docs.isthereanydeal.com) : les citer (`SourcePrix.vue`, partout où
   des prix s'affichent, et le pied du site), ne pas modifier prix ni liens, ne pas leur faire concurrence, et
   ne jamais contourner les limites (une deuxième clé = bannissement).
+- 🔑 **ITAD EST LA SEULE SOURCE DE PRIX, et c'est la condition de leur accord** (20/12/2026). Aucun prix
+  venu d'ailleurs, ni affiché ni lu, pas même « à part ». Un prix ne se garde pas plus de SIX HEURES, toutes
+  mémoires confondues. Les visiteurs sans compte sont acceptés.
+  - Instant Gaming, lu sur son site jusqu'à la 0.35.0, n'est plus qu'un bouton de recherche
+    (`rechercheInstantGaming`), à l'écart de la comparaison et sans prix : c'est aussi leur demande.
 - 🔑 **LA MÉMOIRE COMMUNE : UN JEU DEMANDÉ PAR L'UN SERT À TOUS LES AUTRES** (`proxy/src/memoire.js`,
   base D1 `torii-memoire`). Le proxy range les réponses d'ITAD **jeu par jeu** : sur une liste de 70
   jeux dont 65 sont connus, il n'en demande que 5, en un appel. Elle vaut pour le web et pour toutes
@@ -2110,7 +2092,7 @@ par la grille de résultats, comme avant.
     quand ITAD refuse, avec l'heure du relevé (`x-torii-releve`) et le délai (`x-torii-reprise`) ;
   - l'**application** garde les prix déjà vus (`metadata/secours.rs`, `itad_secours_cache_v1.json`).
     `store::prix` est le seul chemin vers les prix : moins de 5 min, il ressert sans appel ; sur un
-    refus, jusqu'à 24 h. Les recherches ne sont jamais écrites sur le disque ;
+    refus, jusqu'à 5 h. Les recherches ne sont jamais écrites sur le disque ;
   - l'**interface** (`useReprise`) demande à `store_reprise` quand revenir et recharge l'écran
     affiché, sans rien effacer. `PrixReleves.vue` dit l'heure des prix.
   - ⚠️ Un prix de secours porte TOUJOURS `releve`, de ITAD jusqu'à la carte : ne jamais composer un
@@ -2206,13 +2188,12 @@ fin et son code promo.
 - **+ 2 appels Steam sans clé**, en parallèle (`fiche::fiche`) : `GetItems` (captures,
   bandes-annonces, langues avec voix/sous-titres, tags, avis) et `appdetails` (configuration,
   catégories traduites par Steam, succès, classification, DLC, site, description).
-- `store::game` lance tout **en parallèle** une fois `games/info/v2` reçu (prix, Instant
-  Gaming, description traduite, fiche Steam) et attend le plus lent.
+- `store::game` lance tout **en parallèle** une fois `games/info/v2` reçu (prix, description
+  traduite, fiche Steam) et attend le plus lent.
 - 🔑 **LA FICHE N'ATTEND PAS IGDB** pour un jeu vendu sur Steam. Mesuré le 20/12/2026 sur huit
   jeux jamais ouverts : IGDB répondait en 1,1 à 1,8 s, tout le reste en 0,3 à 0,4 s. Elle part
   donc avec `aCompleter`, et `useStore.completerFiche` demande la suite
-  (`store_game_complement`) : 0,4 à 0,5 s au lieu de 1,25 à 1,9 s, 1 s quand Instant Gaming
-  nomme le jeu autrement.
+  (`store_game_complement`) : 0,4 à 0,5 s au lieu de 1,25 à 1,9 s.
   - IGDB **comble, il ne remplace pas** (`lib/complement.ts`). Seule la bannière l'attend :
     montrer celle de Steam d'abord la ferait changer sous les yeux.
   - Déjà connu d'IGDB (`igdb::deja_su`) : tout part ensemble. Absent de Steam : la fiche attend
@@ -2664,7 +2645,7 @@ protections du quota dans `store/README.md`.
 - **Sans jeton, on est un visiteur** : les routes de la Boutique lui répondent (`OUVERTES`), celles qui
   servent un compte rendent 401. Un jeton refusé reste un 401, jamais une visite.
 - Les réponses de secours du proxy sortent datées (`releve`) comme dans l'application, et ne sont jamais mémorisées.
-- Mesuré depuis Cloudflare le 01/11/2026 : Steam et Instant Gaming y répondent comme à un PC.
+- Mesuré depuis Cloudflare le 01/11/2026 : Steam y répond comme à un PC.
   L'accueil coûte 6 à 8 ms de calcul et une fiche 4 à 9 ms, pour une lecture simplifiée.
 
 ## Prochaines étapes
