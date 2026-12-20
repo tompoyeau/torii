@@ -79,7 +79,7 @@ simple = { limit = 12, period = 60 }
 [[d1_databases]]
 binding = "MEMOIRE"
 database_name = "torii-memoire"
-database_id = "00000000-0000-0000-0000-000000000000"  # à remplacer avant le premier déploiement
+database_id = "9fa955f6-2b89-4125-97f1-5be0f6c886be"
 
 # Les prix des jeux les plus demandés, redemandés d'avance tous les quarts d'heure.
 [triggers]
