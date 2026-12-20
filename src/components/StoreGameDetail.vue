@@ -454,6 +454,22 @@ const detailOffre = (p: StorePrice) =>
 
           <SourcePrix v-if="product?.prices.length" />
 
+          <!--
+            ⚠️ Accord avec IsThereAnyDeal (20/12/2026) : aucun prix Instant Gaming, ni affiché ni lu,
+            et un bouton NETTEMENT SÉPARÉ de la comparaison. D'où son encadré à lui, APRÈS la mention
+            d'IsThereAnyDeal qui clôt les prix comparés, sans prix ni couleur d'achat. Ne jamais le
+            glisser dans la carte du meilleur prix ni parmi les lignes de la comparaison.
+            Placé ici et pas en bas de colonne : sous « Informations », il sortait de l'écran.
+          -->
+          <div v-if="product && instantGamingPertinent" class="infos ailleurs">
+            <span class="compare-label">{{ t("boutique.produit.ailleurs.titre") }}</span>
+            <span>{{ t("boutique.produit.ailleurs.aide") }}</span>
+            <button class="btn-ailleurs" @click="ouvrirPage(rechercheInstantGaming(product.title))">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" /></svg>
+              {{ t("boutique.produit.ailleurs.bouton") }}
+            </button>
+          </div>
+
           <div v-if="product && (product.developers?.length || product.publishers?.length || product.releaseDate || product.steam)" class="infos">
             <span class="compare-label">{{ t("boutique.produit.informations") }}</span>
             <div v-if="product.developers?.length" class="info">
@@ -478,17 +494,6 @@ const detailOffre = (p: StorePrice) =>
             </div>
           </div>
 
-          <!--
-            ⚠️ Accord avec IsThereAnyDeal : aucun prix Instant Gaming, ni affiché ni lu, et un bouton à
-            l'écart de la comparaison. Ne pas le remonter à côté des prix.
-          -->
-          <div v-if="product && instantGamingPertinent" class="infos">
-            <span class="compare-label">{{ t("boutique.produit.ailleurs.titre") }}</span>
-            <span>{{ t("boutique.produit.ailleurs.aide") }}</span>
-            <div class="liens">
-              <button class="lien-texte" @click="ouvrirPage(rechercheInstantGaming(product.title))">{{ t("boutique.produit.ailleurs.bouton") }}</button>
-            </div>
-          </div>
         </aside>
       </div>
 
@@ -632,6 +637,17 @@ const detailOffre = (p: StorePrice) =>
 .info-libelle { flex: 0 0 96px; color: var(--text-faint); }
 .liens { display: flex; gap: 14px; flex-wrap: wrap; }
 .liens .lien-texte { margin-top: 2px; }
+/* Bouton secondaire, pas d'achat : bordure et texte neutres, jamais la couleur d'accent du
+   « Acheter chez… », pour qu'il ne se confonde pas avec un prix comparé. */
+.btn-ailleurs {
+  margin-top: 3px; width: 100%;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 10px 12px; border-radius: 12px;
+  background: var(--surface-2); border: 1px solid var(--border-strong);
+  color: var(--text); font-size: 13.5px; font-weight: 600;
+}
+.btn-ailleurs:hover { border-color: var(--text-faint); background: var(--surface-3); }
+.btn-ailleurs svg { width: 15px; height: 15px; flex: none; color: var(--text-dim); }
 .row-save { font-family: var(--mono); font-size: 10.5px; color: #1fa862; }
 .row-price { font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .row-buy { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-dim); flex: none; }
