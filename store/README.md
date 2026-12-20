@@ -20,6 +20,8 @@ Trois Workers, trois rôles :
 
 - **Aucune clé, aucun compte ici.** ITAD et IGDB passent par le proxy, la vérification d'un jeton
   par `torii-api`, tous deux en service binding.
+- **La Boutique est ouverte aux visiteurs.** Sans compte, on a l'accueil, les rayons, la recherche et les
+  fiches. Les routes qui servent une bibliothèque ou une wishlist demandent un jeton.
 - **Rien de personnel dans ce qui est mémorisé.** Une réponse ne dépend que de la région, de la
   langue et des revendeurs masqués : ce qu'un utilisateur a demandé sert aux autres.
 - **Aucun HTML tiers ne sort d'ici.** Les descriptions et configurations de Steam sont converties
@@ -34,12 +36,11 @@ d'appels en 4 secondes la saturent pour tout le monde, pendant une à deux minut
 | Protection | Où | Ce qu'elle fait |
 |---|---|---|
 | Cache des réponses | `memo` | Dix minutes pour l'essentiel, par région, langue et revendeurs masqués |
-| Cache des prix groupés | `prixGroupes` | Le proxy ne met pas les POST en cache : c'est fait ici |
+| Mémoire commune | `proxy/` | Le proxy garde chaque jeu demandé, pour le web et toutes les applications |
 | Vraie adresse du proxy | `versProxy` | Ce qu'une application PC a demandé sert au web, et inversement |
-| Pause après un refus | `enPause` | Plus d'appel pendant `Retry-After`, 60 s par défaut, tout le centre de données le voit. Inutile quand le proxy la tient lui-même (`x-torii-reprise`) |
+| Pause après un refus | `proxy/` | Plus d'appel pendant `Retry-After`, 60 s par défaut ; `x-torii-reprise` dit quand revenir |
 | Prix de secours | `dater` | Le proxy rend sa dernière réponse connue : chaque jeu sort avec l'heure du relevé (`releve`) |
-| Plafond d'envoi | `RL_ITAD` | Dix appels par 10 s pour le service entier |
-| Part par compte | `RL_ITAD_COMPTE` | 40 appels par minute au plus pour un même compte |
+| Plafonds | `proxy/` | Le service entier, chaque compte, chaque visiteur et tous les visiteurs ensemble. `x-torii-part` dit au proxy pour qui on demande |
 
 ⚠️ Pour essayer ce Worker sur le vrai comparateur : **pas de rafale**. Au moins 30 secondes entre
 deux chargements de page qui ne sont pas déjà en cache.
@@ -51,8 +52,9 @@ absence ne rend pas une fiche incomplète.
 
 ## Routes
 
-Tout est préfixé `/v1`, et tout est en `GET`. Les routes attendent `Authorization: Bearer <jeton>`,
-le même jeton de session que `torii-api`.
+Tout est préfixé `/v1`, et tout est en `GET`. `Authorization: Bearer <jeton>` porte le jeton de session
+de `torii-api`. Sans lui, on est un visiteur : `prices`, `releases`, `owned`, `meta` et `players`
+répondent 401, les autres routes répondent. Un jeton refusé rend toujours 401.
 
 Paramètres communs : `region` (`FR` ; `US` par défaut), `langue` (`fr` ou `en` ; `en` par défaut),
 et `exclus`, répété pour chaque revendeur masqué.
@@ -81,7 +83,7 @@ et `exclus`, répété pour chaque revendeur masqué.
 Les types sont ceux de `src/types.ts`. Une erreur rend `{ error, message }`, avec un code stable :
 `non_connecte` (401), `trop_de_requetes` (429), `indisponible` (503).
 
-La wishlist n'est pas ici : elle vit encore sur le PC de chacun, et ce Worker ne retient rien.
+La wishlist n'est pas ici : elle vit sur le compte (`server/`), et ce Worker ne retient rien.
 
 ⚠️ **Une panne de `torii-api` répond 503, pas 401.** Répondre 401 déconnecterait chaque visiteur qui
 passe à ce moment-là.
@@ -89,6 +91,7 @@ passe à ce moment-là.
 ## Mise en place
 
 Prérequis : `proxy/` et `server/` déployés sur le même compte Cloudflare, sous leurs noms actuels.
+⚠️ `proxy/` d'abord : c'est lui qui borne les visiteurs.
 
 ```bash
 cd store

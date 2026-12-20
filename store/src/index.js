@@ -14,12 +14,14 @@
  * région, de la langue et des revendeurs masqués : ce qu'un utilisateur a demandé sert aux autres
  * pendant dix minutes, sans un appel à Steam ni au comparateur.
  *
- * Les routes exigent une session Torii (`Authorization: Bearer <jeton>`) : ce n'est pas que les
- * données soient secrètes, c'est que le quota du comparateur est partagé avec l'application PC.
+ * La Boutique s'ouvre sans compte (`OUVERTES`). Ce qui sert la bibliothèque et la wishlist exige
+ * une session Torii (`Authorization: Bearer <jeton>`). Le quota du comparateur étant partagé avec
+ * l'application PC, le proxy tient un plafond à part pour les visiteurs.
  *
- * Bindings (wrangler.toml) : PROXY, AUTH, RL_IP, RL_COMPTE, RL_ITAD, RL_ITAD_COMPTE. Variable : ORIGINES.
+ * Bindings (wrangler.toml) : PROXY, AUTH, RL_IP, RL_COMPTE. Variable : ORIGINES.
  */
 
+import { reseau } from "../../server/src/quotas.js";
 import { empreinte, fail, json, lireContexte, memo } from "./lib.js";
 import { lienPartage, lienSteam, metaSteam, metaTitre } from "./igdb.js";
 import { fichePossede, joueursEnCeMoment } from "./possede.js";
@@ -224,13 +226,21 @@ const ROUTES = {
   },
 };
 
+/** Ce qu'un visiteur sans compte peut demander : la Boutique. Une route oubliée ici reste fermée. */
+const OUVERTES = new Set([
+  "/v1/home", "/v1/shelf", "/v1/deals", "/v1/tags", "/v1/browse", "/v1/extras", "/v1/search", "/v1/suggest",
+  "/v1/subs", "/v1/gamepass", "/v1/share",
+]);
+
 /** Routes à segment variable, essayées dans l'ordre. Les motifs bornent ce qu'ils acceptent. */
 const DYNAMIQUES = [
   {
     motif: /^\/v1\/game\/([^/]+)$/,
+    ouverte: true,
     traiter: (ctx, q, id) => {
       if (!JEU.test(id)) return fail(400, "jeu_inconnu", "Cet identifiant de jeu n'est pas valable.");
-      return servir(ctx, "game", [id.toLowerCase()], DIX_MINUTES, () => game(ctx, id), { parExclus: false });
+      // Cinq minutes, et non dix : la mémoire commune du proxy a déjà les siennes (`proxy/src/memoire.js`).
+      return servir(ctx, "game", [id.toLowerCase()], CINQ_MINUTES, () => game(ctx, id), { parExclus: false });
     },
   },
   {
@@ -244,6 +254,7 @@ const DYNAMIQUES = [
   },
   {
     motif: /^\/v1\/id-for-steam\/(\d{1,10})$/,
+    ouverte: true,
     traiter: (ctx, q, appid) =>
       servir(ctx, "id", [appid], UN_JOUR, async () => ({ id: await idPourSteam(ctx, Number(appid)) }), {
         parLangue: false,
@@ -254,10 +265,10 @@ const DYNAMIQUES = [
 ];
 
 function trouverRoute(chemin) {
-  if (Object.hasOwn(ROUTES, chemin)) return { traiter: ROUTES[chemin], params: [] };
-  for (const { motif, traiter } of DYNAMIQUES) {
+  if (Object.hasOwn(ROUTES, chemin)) return { traiter: ROUTES[chemin], ouverte: OUVERTES.has(chemin), params: [] };
+  for (const { motif, traiter, ouverte = false } of DYNAMIQUES) {
     const m = chemin.match(motif);
-    if (m) return { traiter, params: m.slice(1) };
+    if (m) return { traiter, ouverte, params: m.slice(1) };
   }
   return null;
 }
@@ -279,13 +290,18 @@ export function oublierSessions() {
 }
 
 /**
- * Le compte d'un jeton : `{ id }`, `{ refuse: true }` ou `{ panne: true }`.
+ * Le compte d'un jeton : `{ id }`, `{ visiteur: true }` sans jeton, `{ refuse: true }` ou
+ * `{ panne: true }`.
+ *
+ * ⚠️ Un jeton périmé est un refus, pas un visiteur : c'est ce 401 qui apprend au front que la
+ * session est finie.
  *
  * ⚠️ Une panne n'est pas un refus : répondre 401 quand `torii-api` est tombé déconnecterait
  * chaque visiteur qui passe à ce moment-là.
  */
 async function compteDe(request, env, ip) {
-  const entete = request.headers.get("authorization") ?? "";
+  const entete = request.headers.get("authorization");
+  if (!entete) return { visiteur: true };
   if (!entete.startsWith("Bearer ") || entete.length > 200) return { refuse: true };
 
   const cle = await empreinte(entete);
@@ -322,13 +338,13 @@ function trop(message) {
 /** Une requête, sans s'occuper du CORS. */
 async function traiter(request, env, exec) {
   // Une erreur de configuration doit se voir tout de suite, pas produire un service sans limite.
-  if (!env.RL_IP || !env.RL_COMPTE || !env.RL_ITAD || !env.RL_ITAD_COMPTE || !env.AUTH) {
+  if (!env.RL_IP || !env.RL_COMPTE || !env.AUTH) {
     return fail(500, "mal_configure", "Le serveur n'est pas configuré.");
   }
 
   const url = new URL(request.url);
   const chemin = url.pathname.replace(/\/+$/, "") || "/";
-  const ip = request.headers.get("cf-connecting-ip") || "local";
+  const ip = reseau(request.headers.get("cf-connecting-ip") || "local");
 
   if (!(await env.RL_IP.limit({ key: ip })).success) {
     return trop("Trop de requêtes depuis cette connexion. Réessaie dans une minute.");
@@ -340,15 +356,17 @@ async function traiter(request, env, exec) {
   if (!route) return fail(404, "route_inconnue", "Cette route n'existe pas.");
 
   const compte = await compteDe(request, env, request.headers.get("cf-connecting-ip"));
-  if (compte.refuse) return fail(401, "non_connecte", "Session expirée ou absente.");
+  if (compte.refuse || (compte.visiteur && !route.ouverte)) {
+    return fail(401, "non_connecte", "Session expirée ou absente.");
+  }
   if (compte.panne) return fail(503, "indisponible", "Impossible de vérifier la session pour l'instant.");
 
-  if (!(await env.RL_COMPTE.limit({ key: compte.id })).success) {
-    return trop("Trop de requêtes pour ce compte. Réessaie dans une minute.");
+  if (!(await env.RL_COMPTE.limit({ key: compte.id ?? `visiteur:${ip}` })).success) {
+    return trop("Trop de requêtes. Réessaie dans une minute.");
   }
 
   const ctx = lireContexte(request, env, exec);
-  ctx.compte = compte.id;
+  ctx.compte = compte.id ?? null;
   const reponse = await route.traiter(ctx, url.searchParams, ...route.params);
   // Une source n'a pas répondu : le front sait que ce qu'il affiche est incomplet.
   if (ctx.partiel) {

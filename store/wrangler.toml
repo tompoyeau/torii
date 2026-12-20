@@ -35,25 +35,12 @@ name = "RL_IP"
 namespace_id = "3001"
 simple = { limit = 300, period = 60 }
 
-# Par compte connecté. Une visite normale reste loin en dessous : le front garde chaque
+# Par compte connecté, ou par connexion internet pour un visiteur. Une visite normale reste loin en dessous : le front garde chaque
 # rayon 30 min en mémoire, et les rayons ne se chargent qu'en arrivant à l'écran.
 [[ratelimits]]
 name = "RL_COMPTE"
 namespace_id = "3002"
 simple = { limit = 120, period = 60 }
 
-# 🔑 Une seule clé, pour le service entier : c'est le plafond de ce que ce Worker envoie au
-# comparateur. Mesuré le 01/11/2026 : une vingtaine d'appels en 4 s le saturent pour TOUS
-# les utilisateurs de Torii, appli PC comprise, puisque la clé ITAD est la même.
-[[ratelimits]]
-name = "RL_ITAD"
-namespace_id = "3003"
-simple = { limit = 10, period = 10 }
-
-# Ce qu'un même compte peut prendre du plafond ci-dessus : les deux tiers au plus, dans la durée.
-# Ouvrir une fiche jamais vue en demande deux ou trois. 🔑 Un compte se crée librement sur le web :
-# sans cette part, un seul suffirait à priver tous les autres de prix.
-[[ratelimits]]
-name = "RL_ITAD_COMPTE"
-namespace_id = "3004"
-simple = { limit = 40, period = 60 }
+# 🔑 Ce que ce Worker envoie au comparateur se limite dans le proxy (`proxy/wrangler.toml`, RL_WEB et
+# les suivantes) : lui seul sait si la réponse est déjà connue, ou si un appel part vraiment.

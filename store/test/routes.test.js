@@ -14,8 +14,6 @@ function environnement(autres = {}) {
     verifications,
     RL_IP: libre,
     RL_COMPTE: libre,
-    RL_ITAD: libre,
-    RL_ITAD_COMPTE: libre,
     ORIGINES: "https://app.torii-app.fr",
     AUTH: {
       fetch: async (url, init) => {
@@ -45,12 +43,34 @@ beforeEach(() => {
   oublierSessions();
 });
 
-test("sans session, rien", async () => {
+test("un visiteur a la Boutique, et rien de ce qui sert un compte", async () => {
   const { appels, proxy } = installerReseau(suggestions);
   const env = environnement({ PROXY: proxy });
-  assert.equal((await appeler(env, "/v1/suggest?q=hades", { jeton: null })).status, 401);
+  assert.equal((await appeler(env, "/v1/suggest?q=hades", { jeton: null })).status, 200);
+  assert.equal(env.verifications.length, 0, "sans jeton, rien à vérifier");
+  const avant = appels.length;
+  for (const chemin of ["/v1/owned?appId=1", "/v1/meta?appId=1", "/v1/prices?ids=1", "/v1/releases?appids=1", "/v1/players/1"]) {
+    assert.equal((await appeler(env, chemin, { jeton: null })).status, 401, chemin);
+  }
+  assert.equal(appels.length, avant);
+});
+
+test("un jeton périmé reste un refus : c'est ce qui apprend au front que la session est finie", async () => {
+  const { appels, proxy } = installerReseau(suggestions);
+  const env = environnement({ PROXY: proxy });
   assert.equal((await appeler(env, "/v1/suggest?q=hades", { jeton: "Bearer faux" })).status, 401);
+  assert.equal((await appeler(env, "/v1/suggest?q=hades", { jeton: "autre chose" })).status, 401);
   assert.equal(appels.length, 0);
+});
+
+test("un visiteur est limité par connexion : en IPv6, changer d'adresse n'y change rien", async () => {
+  const { proxy } = installerReseau(suggestions);
+  const cles = [];
+  const env = environnement({ PROXY: proxy, RL_COMPTE: { limit: async ({ key }) => (cles.push(key), { success: true }) } });
+  await appeler(env, "/v1/suggest?q=ha", { jeton: null, ip: "2001:db8:1:2::a" });
+  await appeler(env, "/v1/suggest?q=ha", { jeton: null, ip: "2001:db8:1:2:ffff::b" });
+  await appeler(env, "/v1/suggest?q=ha");
+  assert.deepEqual(cles, ["visiteur:2001:db8:1:2::/64", "visiteur:2001:db8:1:2::/64", "compte-1"]);
 });
 
 test("avec une session, la réponse arrive sous les noms de champs de l'application", async () => {
@@ -99,21 +119,8 @@ test("les limites répondent 429 avec Retry-After", async () => {
   assert.equal(parCompte.status, 429);
 });
 
-test("un compte qui épuise sa part du comparateur n'entame plus le plafond commun", async () => {
-  const { appels, proxy } = installerReseau(() => reponseJson({}));
-  const cles = [];
-  const env = environnement({
-    PROXY: proxy,
-    RL_ITAD_COMPTE: { limit: async ({ key }) => (cles.push(key), { success: false }) },
-    RL_ITAD: { limit: async () => assert.fail("le plafond commun ne doit pas être touché") },
-  });
-  await appeler(env, "/v1/game/11111111-2222");
-  assert.equal(appels.length, 0);
-  assert.deepEqual([...new Set(cles)], ["compte-1"]);
-});
-
 test("un binding oublié se voit tout de suite", async () => {
-  for (const manque of ["RL_IP", "RL_COMPTE", "RL_ITAD", "RL_ITAD_COMPTE", "AUTH"]) {
+  for (const manque of ["RL_IP", "RL_COMPTE", "AUTH"]) {
     const r = await appeler(environnement({ [manque]: undefined }), "/v1/suggest?q=hades");
     assert.equal(r.status, 500, manque);
     assert.equal((await r.json()).error, "mal_configure");
@@ -135,7 +142,7 @@ test("CORS : seulement les pages listées", async () => {
 
 test("les erreurs portent aussi les en-têtes CORS, sinon le front ne les lirait pas", async () => {
   installerReseau(suggestions);
-  const r = await appeler(environnement(), "/v1/home", { origine: "https://app.torii-app.fr", jeton: null });
+  const r = await appeler(environnement(), "/v1/home", { origine: "https://app.torii-app.fr", jeton: "Bearer faux" });
   assert.equal(r.status, 401);
   assert.equal(r.headers.get("access-control-allow-origin"), "https://app.torii-app.fr");
 });
@@ -198,7 +205,7 @@ test("une réponse incomplète ne se mémorise pas, et se signale", async () => 
 });
 
 test("les revendeurs masqués font partie de la clé de cache", async () => {
-  const { appels, proxy } = installerReseau((url) => {
+  const { proxy } = installerReseau((url) => {
     if (url.includes("games/search")) return reponseJson([{ id: "a", title: "Hades", type: "game" }]);
     return reponseJson([{ id: "a", deals: [
       { shop: { name: "JoyBuggy" }, price: { amount: 1 } },
@@ -210,8 +217,6 @@ test("les revendeurs masqués font partie de la clé de cache", async () => {
   const sans = await (await appeler(env, "/v1/search?q=hades&region=FR&exclus=JoyBuggy")).json();
   assert.equal(tous[0].storeName, "JoyBuggy");
   assert.equal(sans[0].storeName, "GOG");
-  // Le comparateur n'a pas été redemandé pour autant : ses prix sont déjà en cache.
-  assert.equal(appels.filter((a) => a.url.includes("games/prices")).length, 1);
 });
 
 test("une fiche sans le comparateur répond 503, pour que le front propose de réessayer", async () => {

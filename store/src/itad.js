@@ -1,45 +1,20 @@
 /**
- * Le comparateur de prix (IsThereAnyDeal) : transport, pause après un refus, choix de la
+ * Le comparateur de prix (IsThereAnyDeal) : transport, choix de la
  * meilleure offre, identifiants et prix groupés.
  *
  * 🔑 LA CLÉ ITAD EST UNE POUR TOUS LES UTILISATEURS DE TORII, APPLI PC COMPRISE. C'est la
  * ressource la plus fragile du service : une vingtaine d'appels en 4 s la saturent pour tout
- * le monde (mesuré le 01/11/2026). D'où les protections de ce fichier : un plafond d'envoi
- * (`RL_ITAD`), une part maximale par compte (`RL_ITAD_COMPTE`), une pause après un refus, et le cache des appels en POST, que le proxy
- * ne met pas en cache.
+ * le monde (mesuré le 01/11/2026). Les protections sont dans le proxy, où passent AUSSI les
+ * applications : la mémoire commune des prix, la pause après un refus, et les plafonds de la
+ * version web. Ce fichier lui dit seulement pour qui il demande (`x-torii-part`).
  */
 
-import { chaine, empreinte, entier, lireJson, maintenant, memo, num, tableau, versProxy } from "./lib.js";
+import { chaine, empreinte, entier, lireJson, memo, num, tableau, versProxy } from "./lib.js";
 
-// --- Pause après un refus -----------------------------------------------------------
-
-const PAUSE_DEFAUT = 60;
-
-/** Fin de la pause connue de ce processus (secondes Unix). */
-let pauseJusqua = 0;
-
-const clePause = (ctx) => new Request(`${ctx.origin}/__cache/itad/pause`);
-
-/**
- * Le comparateur est-il en pause ?
- *
- * ⚠️ Une variable ne suffit pas : Cloudflare fait tourner plusieurs processus, et celui qui
- * a reçu le refus n'est pas celui qui répondra à la requête suivante. La pause est donc
- * aussi posée dans le cache, partagé par tout le centre de données.
- */
-async function enPause(ctx) {
-  if (maintenant() >= pauseJusqua) {
-    const marque = await caches.default.match(clePause(ctx));
-    if (marque) pauseJusqua = Number(await marque.text()) || 0;
-  }
-  const reste = pauseJusqua - maintenant();
-  if (reste <= 0) return false;
-  incomplet(ctx, reste);
-  return true;
-}
+const REPRISE_DEFAUT = 60;
 
 /** Une réponse manque ou date : rien ne se mémorise, et le front revient dans `reprise` secondes. */
-function incomplet(ctx, reprise = PAUSE_DEFAUT) {
+function incomplet(ctx, reprise = REPRISE_DEFAUT) {
   ctx.partiel = true;
   ctx.reprise = Math.max(ctx.reprise ?? 0, reprise);
 }
@@ -47,30 +22,11 @@ function incomplet(ctx, reprise = PAUSE_DEFAUT) {
 /** Un délai annoncé par un en-tête, en secondes, borné de 10 s à 10 min. */
 function delai(reponse, entete) {
   const annonce = Number.parseInt(reponse.headers.get(entete) ?? "", 10);
-  return Math.min(Math.max(Number.isNaN(annonce) ? PAUSE_DEFAUT : annonce, 10), 600);
-}
-
-/**
- * Retient un refus : plus d'appel avant `Retry-After` (60 s par défaut).
- *
- * Sauf si le proxy tient la pause lui-même (`x-torii-reprise`) : il n'appelle alors plus ITAD, et
- * il a peut-être de quoi répondre aux questions suivantes.
- */
-function noterRefus(ctx, reponse) {
-  const duree = delai(reponse, "retry-after");
-  incomplet(ctx, duree);
-  if (reponse.headers.has("x-torii-reprise")) return;
-  pauseJusqua = maintenant() + duree;
-  console.warn(`comparateur saturé (429) : pause de ${duree} s`);
-  const marque = new Response(String(pauseJusqua), {
-    headers: { "cache-control": `public, max-age=${duree}` },
-  });
-  ctx.exec.waitUntil(caches.default.put(clePause(ctx), marque));
+  return Math.min(Math.max(Number.isNaN(annonce) ? REPRISE_DEFAUT : annonce, 10), 600);
 }
 
 /** Pour les tests : l'état de ce module survit d'un test à l'autre. */
 export function oublierEtat() {
-  pauseJusqua = 0;
   IDS.clear();
 }
 
@@ -94,24 +50,15 @@ function dater(ctx, donnees, reponse) {
 export const releve = (jeu) => entier(jeu?._releve);
 
 /**
- * Un appel au comparateur. `null` = rien obtenu (pause, plafond, refus, panne) : l'appelant
- * fait sans, et `ctx.partiel` empêche de mémoriser ce qu'il composera.
+ * Un appel au comparateur. `null` = rien obtenu (plafond, refus, panne) : l'appelant fait sans, et
+ * `ctx.partiel` empêche de mémoriser ce qu'il composera.
  */
-async function appel(ctx, chemin, init) {
-  if (await enPause(ctx)) return null;
-  // La part du compte d'abord : au-delà, ses appels n'entament plus le plafond commun.
-  if (ctx.compte && ctx.env.RL_ITAD_COMPTE && !(await ctx.env.RL_ITAD_COMPTE.limit({ key: ctx.compte })).success) {
-    incomplet(ctx);
-    return null;
-  }
-  if (ctx.env.RL_ITAD && !(await ctx.env.RL_ITAD.limit({ key: "itad" })).success) {
-    incomplet(ctx);
-    return null;
-  }
+async function appel(ctx, chemin, init = {}) {
   try {
-    const reponse = await versProxy(ctx, `itad/${chemin}`, init);
+    const headers = { ...init.headers, "x-torii-part": ctx.compte ?? "visiteur" };
+    const reponse = await versProxy(ctx, `itad/${chemin}`, { ...init, headers });
     if (reponse.status === 429) {
-      noterRefus(ctx, reponse);
+      incomplet(ctx, delai(reponse, "retry-after"));
       return null;
     }
     const donnees = reponse.ok ? lireJson(await reponse.text()) : null;
@@ -193,8 +140,6 @@ const TTL_IDS = 86_400;
 const MAX_IDS_EN_MEMOIRE = 5_000;
 const IDS = new Map();
 
-/** Dix minutes : le front garde lui-même ses rayons 30 min, ce n'est pas ce qui les périmera. */
-const TTL_PRIX = 600;
 const TRANCHE_PRIX = 200;
 
 /**
@@ -232,17 +177,14 @@ export async function idsItad(ctx, appids) {
   return resultat;
 }
 
-/** Les entrées `games/prices/v3` de ces jeux, par tranches de 200 (la limite d'ITAD). */
+/**
+ * Les entrées `games/prices/v3` de ces jeux, par tranches de 200 (la limite d'ITAD). Rien n'est
+ * retenu ici : la mémoire commune du proxy le fait, jeu par jeu.
+ */
 export async function prixGroupes(ctx, ids) {
   const entrees = [];
   for (let i = 0; i < ids.length; i += TRANCHE_PRIX) {
-    const tranche = ids.slice(i, i + TRANCHE_PRIX);
-    const cle = `itad/prix/${ctx.region}/${await empreinte([...tranche].sort().join())}`;
-    const texte = await memo(ctx, cle, TTL_PRIX, async () => {
-      const reponse = await postJson(ctx, cheminPrix(ctx), tranche);
-      return reponse === null ? null : JSON.stringify(reponse);
-    });
-    if (texte !== null) entrees.push(...tableau(lireJson(texte)));
+    entrees.push(...tableau(await postJson(ctx, cheminPrix(ctx), ids.slice(i, i + TRANCHE_PRIX))));
   }
   return entrees;
 }

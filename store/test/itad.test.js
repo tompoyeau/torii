@@ -94,59 +94,28 @@ test("encode comme l'application installée", () => {
 
 // --- La protection du quota ---------------------------------------------------------
 
-test("un 429 met le comparateur en pause : plus aucun appel ne part", async () => {
-  const { appels, proxy } = installerReseau(() => new Response("", { status: 429 }));
+test("un refus rend la réponse partielle, avec le délai annoncé, borné", async () => {
+  const { proxy } = installerReseau(() => new Response("", { status: 429, headers: { "retry-after": "1" } }));
   const ctx = contexte({ env: { PROXY: proxy } });
   assert.equal(await getJson(ctx, "deals/v2"), null);
   assert.equal(ctx.partiel, true);
-  assert.equal(appels.length, 1);
-
-  assert.equal(await getJson(contexte({ env: { PROXY: proxy } }), "deals/v2"), null);
-  assert.equal(appels.length, 1, "aucun appel pendant la pause");
+  assert.equal(ctx.reprise, 10);
 });
 
-test("une autre erreur n'en déclenche pas : une panne n'est pas un refus", async () => {
-  let reponse = () => new Response("", { status: 500 });
-  const { appels, proxy } = installerReseau(() => reponse());
-  assert.equal(await getJson(contexte({ env: { PROXY: proxy } }), "deals/v2"), null);
+test("le refus d'une question n'empêche pas la suivante : la pause est tenue par le proxy", async () => {
+  let reponse = () => new Response("", { status: 429 });
+  const { proxy } = installerReseau(() => reponse());
+  await getJson(contexte({ env: { PROXY: proxy } }), "deals/v2");
   reponse = () => reponseJson({ list: [] });
   assert.deepEqual(await getJson(contexte({ env: { PROXY: proxy } }), "deals/v2"), { list: [] });
-  assert.equal(appels.length, 2);
 });
 
-test("la pause se voit depuis un autre processus, par le cache", async () => {
-  const { proxy } = installerReseau(() => new Response("", { status: 429 }));
-  await getJson(contexte({ env: { PROXY: proxy } }), "deals/v2");
-
-  // Un autre processus : il n'a pas la variable, seulement le cache du centre de données.
-  const cache = globalThis.caches;
-  const { oublierEtat } = await import("../src/itad.js");
-  oublierEtat();
-  globalThis.caches = cache;
-  const autre = installerReseau(() => reponseJson({ list: [] }));
-  assert.equal(await getJson(contexte({ env: { PROXY: autre.proxy } }), "deals/v2"), null);
-  assert.equal(autre.appels.length, 0);
-});
-
-test("Retry-After donne la durée de la pause, bornée", async () => {
-  const { proxy } = installerReseau(() => new Response("", { status: 429, headers: { "retry-after": "1" } }));
-  await getJson(contexte({ env: { PROXY: proxy } }), "deals/v2");
-  // Bornée à 10 s au moins : l'appel suivant n'est toujours pas parti.
-  const { appels } = installerReseau(() => reponseJson({}));
-  await getJson(contexte({ env: { PROXY: { fetch: globalThis.fetch } } }), "deals/v2");
-  assert.equal(appels.length, 0);
-});
-
-test("le plafond d'envoi coupe avant le réseau, sans mettre en pause", async () => {
-  const { appels, proxy } = installerReseau(() => reponseJson({ list: [] }));
-  const plein = { limit: async () => ({ success: false }) };
-  const ctx = contexte({ env: { PROXY: proxy, RL_ITAD: plein } });
-  assert.equal(await getJson(ctx, "deals/v2"), null);
-  assert.equal(ctx.partiel, true);
-  assert.equal(appels.length, 0);
-
-  const libre = { limit: async () => ({ success: true }) };
-  assert.deepEqual(await getJson(contexte({ env: { PROXY: proxy, RL_ITAD: libre } }), "deals/v2"), { list: [] });
+test("le proxy sait pour qui on demande : un compte, ou un visiteur", async () => {
+  const parts = [];
+  const { proxy } = installerReseau((url, init) => (parts.push(init.headers["x-torii-part"]), reponseJson([])));
+  await getJson(contexte({ env: { PROXY: proxy }, compte: "compte-1" }), "deals/v2");
+  await prixGroupes(contexte({ env: { PROXY: proxy } }), ["a"]);
+  assert.deepEqual(parts, ["compte-1", "visiteur"]);
 });
 
 test("les appels passent par la vraie adresse du proxy, pour partager son cache", async () => {
@@ -155,30 +124,17 @@ test("les appels passent par la vraie adresse du proxy, pour partager son cache"
   assert.equal(appels[0].url, "https://torii-igdb-proxy.toriiapp.workers.dev/itad/deals/v2?country=FR");
 });
 
-test("les prix groupés se mémorisent, quel que soit l'ordre demandé", async () => {
-  const { appels, proxy } = installerReseau(() => reponseJson([{ id: "a" }, { id: "b" }]));
-  const ctx = () => contexte({ env: { PROXY: proxy } });
-  assert.equal((await prixGroupes(ctx(), ["a", "b"])).length, 2);
-  assert.equal((await prixGroupes(ctx(), ["b", "a"])).length, 2);
-  assert.equal(appels.length, 1);
-  // Un autre pays n'a pas les mêmes prix.
-  await prixGroupes(contexte({ env: { PROXY: proxy }, region: "US" }), ["a", "b"]);
-  assert.equal(appels.length, 2);
-});
-
 test("les prix partent par tranches de 200", async () => {
   const { appels, proxy } = installerReseau(() => reponseJson([]));
   await prixGroupes(contexte({ env: { PROXY: proxy } }), Array.from({ length: 450 }, (_, i) => `g${i}`));
   assert.deepEqual(appels.map((a) => JSON.parse(a.corps).length), [200, 200, 50]);
 });
 
-test("une panne de prix ne se mémorise pas", async () => {
-  let reponse = () => new Response("", { status: 500 });
-  const { appels, proxy } = installerReseau(() => reponse());
-  assert.deepEqual(await prixGroupes(contexte({ env: { PROXY: proxy } }), ["a"]), []);
-  reponse = () => reponseJson([{ id: "a" }]);
-  assert.equal((await prixGroupes(contexte({ env: { PROXY: proxy } }), ["a"])).length, 1);
-  assert.equal(appels.length, 2);
+test("une panne de prix rend une liste vide, et la réponse partielle", async () => {
+  const { proxy } = installerReseau(() => new Response("", { status: 500 }));
+  const ctx = contexte({ env: { PROXY: proxy } });
+  assert.deepEqual(await prixGroupes(ctx, ["a"]), []);
+  assert.equal(ctx.partiel, true);
 });
 
 test("identifiants : un seul appel, et ce qui est trouvé reste en mémoire", async () => {

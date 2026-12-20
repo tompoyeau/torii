@@ -100,7 +100,7 @@ export function lireContexte(request, env, exec) {
   return {
     env,
     exec,
-    // Le compte qui demande, une fois sa session vérifiée (`index.js`).
+    // Le compte qui demande, une fois sa session vérifiée (`index.js`) ; `null` pour un visiteur.
     compte: null,
     origin: url.origin,
     ip: request.headers.get("cf-connecting-ip") || null,

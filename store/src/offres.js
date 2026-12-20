@@ -11,7 +11,7 @@ const PAGE = 48;
 const MAX_RESULTATS = 24;
 /**
  * Au plus autant de jeux sans offre datés par recherche (les plus pertinents) : chacun coûte un
- * `games/info`, compté dans le plafond partagé `RL_ITAD` (10 appels / 10 s pour tout le service).
+ * `games/info`, compté dans les plafonds de la version web (`proxy/wrangler.toml`).
  */
 const MAX_DATES = 3;
 const MAX_SUGGESTIONS = 8;
