@@ -2078,8 +2078,8 @@ par la grille de résultats, comme avant.
   mémoires confondues. Les visiteurs sans compte sont acceptés.
   - Instant Gaming, lu sur son site jusqu'à la 0.35.0, n'est plus qu'un bouton de recherche
     (`rechercheInstantGaming`), à l'écart de la comparaison et sans prix : c'est aussi leur demande.
-    Son encadré (« Ailleurs ») suit la mention d'IsThereAnyDeal qui clôt les prix comparés : séparé
-    d'eux, mais encore à l'écran. En bas de colonne, sous « Informations », personne ne le voyait.
+    Son encadré (« Ailleurs ») suit le bloc des prix comparés, titré « Prix comparés grâce à
+    IsThereAnyDeal » (`SourcePrix en-tete`) : séparé d'eux, mais encore à l'écran. En bas de colonne, sous « Informations », personne ne le voyait.
 - 🔑 **LA MÉMOIRE COMMUNE : UN JEU DEMANDÉ PAR L'UN SERT À TOUS LES AUTRES** (`proxy/src/memoire.js`,
   base D1 `torii-memoire`). Le proxy range les réponses d'ITAD **jeu par jeu** : sur une liste de 70
   jeux dont 65 sont connus, il n'en demande que 5, en un appel. Elle vaut pour le web et pour toutes

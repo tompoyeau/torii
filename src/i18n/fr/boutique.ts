@@ -147,7 +147,6 @@ export default {
     aucuneOffre: "Aucune offre",
     aucuneOffreAide: "Aucun revendeur ne le propose pour l'instant.",
     plusBasHistorique: "Plus bas historique :",
-    comparer: "Comparer ({n} boutique) | Comparer ({n} boutiques)",
     masquerVendeur: "Masquer ce vendeur",
     reafficherVendeur: "Réafficher ce vendeur",
     ailleurs: {

@@ -143,7 +143,6 @@ const en: Forme<typeof fr> = {
     aucuneOffre: "No offers",
     aucuneOffreAide: "No store sells it yet.",
     plusBasHistorique: "All-time low:",
-    comparer: "Compare ({n} store) | Compare ({n} stores)",
     masquerVendeur: "Hide this seller",
     reafficherVendeur: "Show this seller again",
     ailleurs: {

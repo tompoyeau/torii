@@ -420,7 +420,7 @@ const detailOffre = (p: StorePrice) =>
           />
 
           <div v-if="product && product.prices.length > 1" class="compare">
-            <div class="compare-label">{{ t("boutique.produit.comparer", { n: visiblePrices.length }) }}</div>
+            <SourcePrix en-tete />
             <div v-for="(p, i) in visiblePrices" :key="p.storeName + p.buyUrl + i" class="row">
               <span class="row-store">
                 {{ p.storeName }}
@@ -452,12 +452,13 @@ const detailOffre = (p: StorePrice) =>
             </template>
           </div>
 
-          <SourcePrix v-if="product?.prices.length" />
+          <!-- Une seule offre : pas de comparaison à titrer, la mention reste sous la carte du prix. -->
+          <SourcePrix v-if="product?.prices.length === 1" />
 
           <!--
             ⚠️ Accord avec IsThereAnyDeal (20/12/2026) : aucun prix Instant Gaming, ni affiché ni lu,
-            et un bouton NETTEMENT SÉPARÉ de la comparaison. D'où son encadré à lui, APRÈS la mention
-            d'IsThereAnyDeal qui clôt les prix comparés, sans prix ni couleur d'achat. Ne jamais le
+            et un bouton NETTEMENT SÉPARÉ de la comparaison. D'où son encadré à lui, APRÈS le bloc des
+            prix comparés (titré « Prix comparés grâce à IsThereAnyDeal »), sans prix ni couleur d'achat. Ne jamais le
             glisser dans la carte du meilleur prix ni parmi les lignes de la comparaison.
             Placé ici et pas en bas de colonne : sous « Informations », il sortait de l'écran.
           -->
