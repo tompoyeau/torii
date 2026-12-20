@@ -5,6 +5,12 @@ Les notes de chaque version sont extraites automatiquement par la CI (section
 Ajoute une section en tête avant de tagger une nouvelle version — **et sa traduction
 dans `CHANGELOG.en.md`**, qui alimente la page anglaise des notes de version.
 
+## 0.35.1
+- **Les prix viennent tous d'IsThereAnyDeal.** La Boutique et la wishlist ne comparent plus que les prix fournis par IsThereAnyDeal (Steam, GOG, Epic, Humble, Fanatical et bien d'autres). Les prix d'Instant Gaming n'y figurent plus ; un bouton « Chercher sur Instant Gaming », à part, ouvre leur site sur le jeu, sans prix.
+- **Un lien partagé s'ouvre sans compte.** Le lien d'un jeu copié avec « Partager » ouvre maintenant directement sa fiche sur la version web, sans connexion. Le compte reste nécessaire pour la wishlist.
+- **La version web filtre les robots.** Avant d'entrer sans compte, une vérification de Cloudflare s'assure que tu n'es pas un robot. La plupart du temps, il n'y a rien à faire.
+- **Les contenus additionnels ne tournent plus en boucle.** Quand les DLC d'un jeu ne chargeaient pas, Torii les redemandait sans arrêt. Il s'arrête maintenant, et un bouton « Réessayer » relance la demande.
+
 ## 0.35.0
 - **Les prix ne tombent presque plus en panne.** Torii demande maintenant les prix de toute ta wishlist en deux fois, au lieu d'une demande par jeu, et ce qu'un joueur vient de consulter sert aussi aux autres. Le message « Le comparateur de prix ne répond pas » devrait devenir rare.
 - **Les derniers prix connus plutôt qu'une page vide.** Si le comparateur ne répond quand même pas, la Boutique et la wishlist affichent les derniers prix relevés, avec leur heure, et se mettent à jour toutes seules dès qu'il revient. Aucune alerte de promo ne part sur un de ces prix.

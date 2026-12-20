@@ -5,6 +5,12 @@ English release notes page (`npm run build:notes` → `site/en/release-notes/`).
 Add each new version here at the same time as in `CHANGELOG.md`, with the same
 `## X.Y.Z` heading. UI labels quoted in a note must match the English app.
 
+## 0.35.1
+- **All prices come from IsThereAnyDeal.** The Store and the wishlist now only compare the prices provided by IsThereAnyDeal (Steam, GOG, Epic, Humble, Fanatical and many more). Instant Gaming prices are no longer shown; a separate “Search on Instant Gaming” button opens their site on the game, with no price.
+- **A shared link opens without an account.** A game link copied with “Share” now opens its page on the web version right away, without signing in. You still need an account for the wishlist.
+- **The web version keeps bots out.** Before you come in without an account, a Cloudflare check makes sure you're not a robot. Most of the time, there's nothing to do.
+- **Add-ons no longer load in a loop.** When a game's DLCs failed to load, Torii kept asking for them again. It now stops, and a “Retry” button asks again.
+
 ## 0.35.0
 - **Prices hardly ever go missing.** Torii now asks for the prices of your whole wishlist in two requests instead of one per game, and what one player has just looked up also serves the others. The “The price comparator isn't responding right now” message should become rare.
 - **The last known prices instead of an empty page.** If the price comparator still doesn't respond, the Store and the wishlist show the last prices recorded, with their time, and update on their own as soon as it's back. No deal alert is ever sent for one of these prices.

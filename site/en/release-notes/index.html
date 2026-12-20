@@ -14,7 +14,7 @@
       d'être revisité.
     -->
     <title>Torii release notes — every change, version by version</title>
-    <meta name="description" content="Every new feature and fix in Torii, version by version. Latest: 0.35.0, released December 20, 2026. A unified game library for Windows, free, in English and French." />
+    <meta name="description" content="Every new feature and fix in Torii, version by version. Latest: 0.35.1. A unified game library for Windows, free, in English and French." />
     <link rel="canonical" href="https://torii-app.fr/en/release-notes/" />
     <!-- Réciproques sur les deux pages, comme partout ailleurs sur le site. -->
     <link rel="alternate" hreflang="fr" href="https://torii-app.fr/notes-de-version/" />
@@ -63,11 +63,22 @@
       </div>
 
       <div class="notes">
+        <article class="note-version" id="v0-35-1">
+          <header>
+            <h2><a href="#v0-35-1">Version 0.35.1</a></h2>
+            <span class="etiquette">Latest version</span>
+          </header>
+          <ul>
+            <li><strong>All prices come from IsThereAnyDeal.</strong> The Store and the wishlist now only compare the prices provided by IsThereAnyDeal (Steam, GOG, Epic, Humble, Fanatical and many more). Instant Gaming prices are no longer shown; a separate “Search on Instant Gaming” button opens their site on the game, with no price.</li>
+            <li><strong>A shared link opens without an account.</strong> A game link copied with “Share” now opens its page on the web version right away, without signing in. You still need an account for the wishlist.</li>
+            <li><strong>The web version keeps bots out.</strong> Before you come in without an account, a Cloudflare check makes sure you're not a robot. Most of the time, there's nothing to do.</li>
+            <li><strong>Add-ons no longer load in a loop.</strong> When a game's DLCs failed to load, Torii kept asking for them again. It now stops, and a “Retry” button asks again.</li>
+          </ul>
+        </article>
         <article class="note-version" id="v0-35-0">
           <header>
             <h2><a href="#v0-35-0">Version 0.35.0</a></h2>
             <time datetime="2026-12-20">December 20, 2026</time>
-            <span class="etiquette">Latest version</span>
           </header>
           <ul>
             <li><strong>Prices hardly ever go missing.</strong> Torii now asks for the prices of your whole wishlist in two requests instead of one per game, and what one player has just looked up also serves the others. The “The price comparator isn't responding right now” message should become rare.</li>
