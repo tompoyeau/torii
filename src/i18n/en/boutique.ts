@@ -36,6 +36,7 @@ const en: Forme<typeof fr> = {
   indisponible: "The price comparator isn't responding right now.",
   indisponibleAide: "Try again in a minute.",
   repriseAuto: "Torii will try again on its own, there's nothing to do.",
+  source: "Prices compared with",
   releve: {
     aujourdhui: "Last known prices, checked at {heure}. The price comparator is busy, they'll update on their own.",
     hier: "Last known prices, checked yesterday at {heure}. The price comparator is busy, they'll update on their own.",

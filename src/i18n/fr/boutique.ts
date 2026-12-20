@@ -35,6 +35,8 @@ export default {
   indisponible: "Le comparateur de prix ne répond pas pour l'instant.",
   indisponibleAide: "Réessaie dans une minute.",
   repriseAuto: "Torii réessaie tout seul, tu n'as rien à faire.",
+  /** Suivi du nom « IsThereAnyDeal », en lien (`SourcePrix.vue`). */
+  source: "Prix comparés grâce à",
   /** Prix de secours : le comparateur est saturé ou en panne (`PrixReleves.vue`). */
   releve: {
     aujourdhui: "Derniers prix connus, relevés à {heure}. Le comparateur est très demandé, ils se mettront à jour tout seuls.",

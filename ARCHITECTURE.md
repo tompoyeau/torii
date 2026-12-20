@@ -2091,6 +2091,9 @@ par la grille de résultats, comme avant.
   la taille de la liste** : les identifiants manquants, puis les prix de tous les jeux (Steam et
   Torii ensemble, 200 par appel). Les titres et jaquettes viennent de Steam. Les versions
   jusqu'à la 0.34.0 appellent toujours jeu par jeu : le proxy garde ces réponses 30 jours.
+- ⚠️ **Les conditions d'IsThereAnyDeal** (docs.isthereanydeal.com) : les citer (`SourcePrix.vue`, partout où
+  des prix s'affichent, et le pied du site), ne pas modifier prix ni liens, ne pas leur faire concurrence, et
+  ne jamais contourner les limites (une deuxième clé = bannissement).
 - 🔑 **LA MÉMOIRE COMMUNE : UN JEU DEMANDÉ PAR L'UN SERT À TOUS LES AUTRES** (`proxy/src/memoire.js`,
   base D1 `torii-memoire`). Le proxy range les réponses d'ITAD **jeu par jeu** : sur une liste de 70
   jeux dont 65 sont connus, il n'en demande que 5, en un appel. Elle vaut pour le web et pour toutes

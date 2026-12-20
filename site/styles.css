@@ -317,6 +317,7 @@ footer {
 }
 .mark-mini { width: 28px; height: 28px; border-radius: 7px; opacity: 0.9; }
 footer p { margin: 0; font-size: 13.5px; color: var(--text-faint); }
+footer p a { color: var(--text-dim); }
 footer nav { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; }
 footer nav a { font-size: 13.5px; color: var(--text-dim); text-decoration: none; }
 footer nav a:hover { color: var(--text); text-decoration: underline; }

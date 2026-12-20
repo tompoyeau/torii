@@ -18,6 +18,7 @@ import BandeauAbonnement from "./BandeauAbonnement.vue";
 import MenuCategories, { type OptionCategorie } from "./MenuCategories.vue";
 import MenuChoix, { type OptionChoix } from "./MenuChoix.vue";
 import PrixReleves from "./PrixReleves.vue";
+import SourcePrix from "./SourcePrix.vue";
 import StoreDealCard from "./StoreDealCard.vue";
 import StoreGenres from "./StoreGenres.vue";
 import StoreGiveaways from "./StoreGiveaways.vue";
@@ -497,10 +498,12 @@ function onCoverError(url: string | null) {
         </button>
       </section>
     </div>
+    <SourcePrix class="source-prix" />
   </div>
 </template>
 
 <style scoped>
+.source-prix { margin: 34px 0 8px; }
 .store { min-width: 0; }
 .store-head { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 18px; }
 .store-title h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; margin: 0; }

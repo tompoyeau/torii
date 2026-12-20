@@ -22,6 +22,7 @@ import { deviseAttendue, instantGamingPertinent } from "../i18n/regions";
 import type { StorePrice, StoreReview } from "../types";
 import EncartAbonnements from "./EncartAbonnements.vue";
 import PrixReleves from "./PrixReleves.vue";
+import SourcePrix from "./SourcePrix.vue";
 import StorePossede from "./StorePossede.vue";
 import StoreSheetBas from "./StoreSheetBas.vue";
 import StoreSheetBlocs from "./StoreSheetBlocs.vue";
@@ -451,6 +452,8 @@ const detailOffre = (p: StorePrice) =>
               </div>
             </template>
           </div>
+
+          <SourcePrix v-if="product?.prices.length" />
 
           <div v-if="product && (product.developers?.length || product.publishers?.length || product.releaseDate || product.steam)" class="infos">
             <span class="compare-label">{{ t("boutique.produit.informations") }}</span>

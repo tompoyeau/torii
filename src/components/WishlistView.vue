@@ -16,6 +16,7 @@ import ChampRecherche from "./ChampRecherche.vue";
 import CalendrierSorties from "./CalendrierSorties.vue";
 import BandeauAbonnement from "./BandeauAbonnement.vue";
 import PrixReleves from "./PrixReleves.vue";
+import SourcePrix from "./SourcePrix.vue";
 import { MODE_WEB } from "../lib/mode";
 
 const { items, loading, loaded, steamConnected, indisponible, onSaleCount, refresh } = useWishlist();
@@ -209,11 +210,14 @@ function atLow(it: WishlistItem): boolean {
         </div>
       </button>
     </div>
+
+    <SourcePrix v-if="items.length" class="source-prix" />
   </div>
 </template>
 
 <style scoped>
 .wl { min-width: 0; }
+.source-prix { margin: 34px 0 8px; }
 .sec-head { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
 .sec-head h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; margin: 0; }
 .sec-head .n { font-family: var(--mono); font-size: 13px; color: var(--text-faint); white-space: nowrap; }
