@@ -3,11 +3,20 @@ export default {
   navigation: "Navigation principale",
   injoignable: "Le service ne répond pas pour l'instant. Réessaie dans une minute.",
   pasSurLeWeb: "Ça ne se fait que dans Torii sur ton PC.",
-  connexion: "Ta bibliothèque et la Boutique, sur n'importe quel appareil. Entre ton adresse pour te connecter ou créer ton compte.",
+  connexion: "Ta bibliothèque et ta wishlist, sur n'importe quel appareil. Entre ton adresse pour te connecter ou créer ton compte.",
   depuisLePc: "Les jeux de ta bibliothèque viennent de Torii sur ton PC.",
   telecharger: "Télécharger Torii",
   verrou:
     "Tant qu'aucun pseudo n'est choisi, aucun compte n'est créé. Fermer cette page maintenant annule l'inscription, sans rien laisser derrière.",
+  // Sans compte : la Boutique, et des invitations là où il en faut un.
+  visiteur: {
+    seConnecter: "Se connecter",
+    compte: "Avec un compte gratuit, retrouve ta bibliothèque et ta wishlist sur tous tes appareils.",
+    wishlist: "Connecte-toi pour garder les jeux qui te font envie et suivre leur prix.",
+    bibliothequeTitre: "Ta bibliothèque est sur ton compte",
+    bibliotheque: "Connecte-toi pour retrouver ici les jeux de ton PC, tous launchers réunis. La Boutique, elle, s'ouvre sans compte.",
+    revendeurs: "Cette liste reste dans ce navigateur. Connecte-toi pour la retrouver sur tous tes appareils.",
+  },
   refus: {
     tropDeRequetes: "Trop de demandes en ce moment. Réessaie dans une minute.",
     emailInvalide: "Cette adresse e-mail n'est pas valide.",

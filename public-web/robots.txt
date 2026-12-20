@@ -1,0 +1,4 @@
+# La version web n'a rien à offrir à un moteur de recherche (le site est torii-app.fr), et chaque
+# visite de robot ferait des demandes au comparateur de prix, dont le quota est partagé.
+User-agent: *
+Disallow: /

@@ -905,7 +905,7 @@ async function remettre(o: JeuOublie) {
           <template v-else-if="settingsCategory === 'stores'">
             <h2 class="pane-title">{{ t("reglages.categories.revendeurs") }}</h2>
             <p class="pane-hint">{{ t("reglages.revendeurs.sous") }}</p>
-            <p v-if="MODE_WEB" class="pane-hint">{{ t("web.reglages.revendeursLocaux") }}</p>
+            <p v-if="MODE_WEB" class="pane-hint">{{ t(toriiConnected ? "web.reglages.revendeursLocaux" : "web.visiteur.revendeurs") }}</p>
             <div v-if="excludedStores.length" class="items">
               <div v-for="name in excludedStores" :key="name" class="item">
                 <div class="thumb store"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 8h16l-1 4a3 3 0 0 1-3 2.4H8A3 3 0 0 1 5 12Z" /><path d="M4 8l1.4-3.4A2 2 0 0 1 7.2 3.4h9.6a2 2 0 0 1 1.8 1.2L20 8" /></svg></div>

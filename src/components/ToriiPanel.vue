@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useTorii } from "../composables/useTorii";
+import { MODE_WEB } from "../lib/mode";
 import { t } from "../i18n";
 
 /**
@@ -23,7 +24,7 @@ const { account, connected, openSignIn } = useTorii();
   <div v-else class="invite">
     <div class="pitch">
       <span class="title">{{ t("comptes.torii.reseau") }}</span>
-      <span class="sub">{{ t("comptes.torii.argument") }}</span>
+      <span class="sub">{{ t(MODE_WEB ? "web.visiteur.compte" : "comptes.torii.argument") }}</span>
     </div>
     <button class="btn-primary" @click="openSignIn">{{ t("comptes.torii.creerOuConnecter") }}</button>
   </div>

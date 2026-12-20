@@ -1,7 +1,8 @@
 import { showToast } from "../composables/useToast";
 import { t } from "../i18n";
+import { lienJeu, type JeuAdresse } from "./adresses";
 import { pageSteam } from "./boutique";
-import { lienPartage } from "./tauri";
+import { lienPartage, modeDemo } from "./tauri";
 
 /** Copie un lien dans le presse-papiers, et le dit. */
 export async function copierLien(url: string) {
@@ -14,8 +15,17 @@ export async function copierLien(url: string) {
 }
 
 /**
- * Bouton « Partager » d'une fiche : copie la page du jeu à envoyer à un ami — Steam si le
- * jeu y est, sinon Epic, GOG ou son site officiel (cherchés par Rust dans IGDB).
+ * Bouton « Partager » d'une fiche Boutique : sa page dans la version web, qui s'ouvre sans compte
+ * et montre les prix. Les jeux inventés de la démo n'y sont pas : Steam, comme avant.
+ */
+export async function partagerFiche(jeu: JeuAdresse & { title: string }) {
+  if (modeDemo()) await partagerJeu({ appId: jeu.appId, titre: jeu.title });
+  else await copierLien(lienJeu(jeu));
+}
+
+/**
+ * Bouton « Partager » d'un jeu de la bibliothèque : copie la page du jeu à envoyer à un ami — Steam
+ * si le jeu y est, sinon Epic, GOG ou son site officiel (cherchés par Rust dans IGDB).
  *
  * `id` : un jeu de la bibliothèque (sa fiche IGDB est en cache) ; sans lui, le titre sert.
  */

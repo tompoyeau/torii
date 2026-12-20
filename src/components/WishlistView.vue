@@ -5,6 +5,7 @@ import { useSortiesWishlist } from "../composables/useSortiesWishlist";
 import { usePreferences } from "../composables/usePreferences";
 import { useReprise } from "../composables/useReprise";
 import { useStore } from "../composables/useStore";
+import { useTorii } from "../composables/useTorii";
 import { useUi } from "../composables/useUi";
 import { formatPrix } from "../lib/format";
 import { t } from "../i18n";
@@ -21,6 +22,7 @@ const { items, loading, loaded, steamConnected, indisponible, onSaleCount, refre
 const { openProduct } = useStore();
 const { openSettings, showStore } = useUi();
 const { prefs } = usePreferences();
+const { connected, openSignIn } = useTorii();
 const sorties = useSortiesWishlist();
 const { enAttente } = useReprise();
 
@@ -84,7 +86,7 @@ function atLow(it: WishlistItem): boolean {
         {{ t("boutique.titre") }}
       </button>
       <h2>{{ t("boutique.wishlist.titre") }}</h2>
-      <span class="n">{{ t("bibliotheque.jeux", { n: visibles.length }) }}</span>
+      <span v-if="!MODE_WEB || connected" class="n">{{ t("bibliotheque.jeux", { n: visibles.length }) }}</span>
       <!-- Le compte des promos porte sur la wishlist entiere : on le cache pendant une
            recherche, ou il contredirait le nombre affiche juste a cote. -->
       <span v-if="onSaleCount && !query.trim()" class="n sale">{{ t("boutique.wishlist.enPromo", { n: onSaleCount }) }}</span>
@@ -109,6 +111,7 @@ function atLow(it: WishlistItem): boolean {
         <span class="libelle">{{ t("boutique.wishlist.calendrier.bouton") }}</span>
       </button>
       <button
+        v-if="!MODE_WEB || connected"
         class="chip refresh"
         :disabled="loading"
         :aria-label="t('boutique.wishlist.actualiser')"
@@ -122,8 +125,14 @@ function atLow(it: WishlistItem): boolean {
 
     <PrixReleves v-if="items.length" :jeux="items" :attente="enAttente('wishlist')" />
 
+    <!-- Web, sans compte : la wishlist vit sur le compte -->
+    <div v-if="MODE_WEB && !connected" class="empty">
+      <p>{{ t("web.visiteur.wishlist") }}</p>
+      <button class="btn-connect" @click="openSignIn()">{{ t("comptes.torii.creerOuConnecter") }}</button>
+    </div>
+
     <!-- Steam non connecté -->
-    <div v-if="loaded && !steamConnected" class="empty">
+    <div v-else-if="loaded && !steamConnected" class="empty">
       <p>{{ t("boutique.wishlist.connecterSteam") }}</p>
       <button class="btn-connect" @click="openSettings()">{{ t("boutique.wishlist.ouvrirReglages") }}</button>
     </div>

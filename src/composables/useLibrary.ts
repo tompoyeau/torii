@@ -173,8 +173,11 @@ let freshLoaded = false;
 
 function load() {
   if (started) return;
-  // Sur le web, rien à charger avant la connexion : l'écran suivant rappellera `useLibrary`.
-  if (MODE_WEB && !sessionPresente()) return;
+  // Un visiteur de la version web n'a pas de bibliothèque : `App.vue` rappelle après la connexion.
+  if (MODE_WEB && !sessionPresente()) {
+    booted.value = true;
+    return;
+  }
   started = true;
   loading.value = true;
 

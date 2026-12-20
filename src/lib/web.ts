@@ -10,7 +10,8 @@ import type {
  * parlant aux Workers. `lib/tauri.ts` y envoie les commandes qu'il enverrait à Rust, et le
  * reste de l'interface ne voit pas la différence.
  *
- * Deux services : `torii-api` (compte, bibliothèques) et `torii-store` (la Boutique).
+ * Deux services : `torii-api` (compte, bibliothèques) et `torii-store` (la Boutique, ouverte aussi
+ * sans compte).
  *
  * ⚠️ Une commande absente d'ici n'existe pas sur le web : `call` rend alors sa valeur de repli,
  * et les ponts qui laissent remonter leurs erreurs lèvent. C'est voulu pour tout ce qui suppose
@@ -115,7 +116,7 @@ async function appel<T>(
   const corps = await reponse.json().catch(() => null);
   if (reponse.ok) return corps as T;
 
-  // 🔑 Session expirée ou fermée depuis un autre appareil : on repart de l'écran de connexion.
+  // 🔑 Session expirée ou fermée depuis un autre appareil : on repart en visiteur.
   // Recharger est le seul moyen sûr de ne rien laisser en mémoire du compte précédent.
   if (reponse.status === 401 && jeton) {
     oublierLaSession();
@@ -342,6 +343,7 @@ function sansPrix(appId: number, gameId: string, title: string, coverUrl: string
  * Si le comparateur ne répond pas, la liste s'affiche sans prix plutôt que pas du tout.
  */
 async function wishlistComplete(): Promise<WishlistItem[]> {
+  if (!sessionPresente()) return [];
   const compte = await api<WishlistCompte>("/v1/me/wishlist");
   const steam = compte.steam?.items ?? [];
   const jeuxSteam = new Set(steam.map((j) => j.gameId).filter(Boolean));
@@ -488,7 +490,8 @@ const COMMANDES: Record<string, (a: Args) => Promise<unknown>> = {
     formules: (await boutique<{ formules: string[] }>("/v1/gamepass", { titre: titre as string })).formules,
     produitPc: null,
   }),
-  wishlist_ids: async () => (await api<WishlistCompte>("/v1/me/wishlist")).items.map((j) => j.gameId),
+  wishlist_ids: async () =>
+    sessionPresente() ? (await api<WishlistCompte>("/v1/me/wishlist")).items.map((j) => j.gameId) : [],
   wishlist_add: async ({ id, title, coverUrl }) => {
     await envoyer(`/v1/me/wishlist/${encodeURIComponent(String(id))}`, { title, coverUrl }, "PUT");
     return false; // Pas Steam : c'est le PC qui l'y ajoutera.

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from "vue";
+import { onBeforeUnmount, onMounted, watch } from "vue";
 import { useUi } from "./composables/useUi";
 import { useLibrary } from "./composables/useLibrary";
 import { useNavigation } from "./composables/useNavigation";
@@ -14,7 +14,6 @@ import { useTorii } from "./composables/useTorii";
 import { MODE_WEB } from "./lib/mode";
 import AppShell from "./components/AppShell.vue";
 import BarreMobile from "./components/BarreMobile.vue";
-import EcranConnexion from "./components/EcranConnexion.vue";
 import GameDetail from "./components/GameDetail.vue";
 import StoreGameDetail from "./components/StoreGameDetail.vue";
 import SettingsView from "./components/SettingsView.vue";
@@ -32,15 +31,17 @@ import DemoBanner from "./components/DemoBanner.vue";
 
 const { openGame, showFriends } = useUi();
 const { notePlayed, noteDetected, applyUpdate } = useLibrary();
-const { reculer, avancer, quitterLesSurcouches } = useNavigation();
+const { reculer, avancer, quitterLesSurcouches, ouvrirDepuisLAdresse } = useNavigation();
 const { phase: phaseTuto, demarrer: demarrerTuto } = useTuto();
 
 /**
- * Sur le web, tout est derrière la connexion : le quota du comparateur est partagé avec
- * l'application. `booted` : la session a été vérifiée. Sans cette attente, un visiteur déjà
- * connecté verrait passer l'écran de connexion à chaque ouverture.
+ * Sur le web, la Boutique s'ouvre sans compte ; la bibliothèque et la wishlist en demandent un.
+ * `booted` : la session a été vérifiée. Sans cette attente, quelqu'un de déjà connecté verrait
+ * passer « Se connecter » à chaque ouverture.
  */
 const { connected, booted: compteVerifie } = useTorii();
+// Connecté en cours de visite : sa bibliothèque se charge (`useLibrary` ne l'avait pas commencée).
+if (MODE_WEB) watch(connected, (oui) => oui && useLibrary());
 
 // Suivi de session : à la fermeture d'un jeu, on ouvre sa fiche (la fenêtre a déjà
 // été restaurée au premier plan côté Rust).
@@ -108,7 +109,8 @@ onMounted(async () => {
     quitterLesSurcouches();
     showFriends();
   });
-  if (!MODE_WEB) startWishlistNotifier();
+  if (MODE_WEB) ouvrirDepuisLAdresse();
+  else startWishlistNotifier();
 });
 onBeforeUnmount(() => {
   window.removeEventListener("mousedown", onMouseDown);
@@ -125,7 +127,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="app">
-    <template v-if="!MODE_WEB || connected">
+    <template v-if="!MODE_WEB || compteVerifie">
       <AppShell />
       <GameDetail />
       <StoreGameDetail />
@@ -137,10 +139,9 @@ onBeforeUnmount(() => {
       <TutoAssistant v-if="phaseTuto === 'assistant'" />
       <TutoVisite v-else-if="phaseTuto === 'visite'" />
     </template>
-    <EcranConnexion v-else-if="compteVerifie" />
     <ToriiSignInDialog />
     <Toast />
-    <SplashScreen v-if="!MODE_WEB || connected || !compteVerifie" />
+    <SplashScreen />
     <DemoBanner />
     <!-- La bande du haut, au-dessus de tout : la barre de Windows est retirée. -->
     <EtatJoueur />

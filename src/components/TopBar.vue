@@ -41,7 +41,9 @@ function effacerRecherche() {
   query.value = "";
   champ.value?.focus();
 }
-const { account: toriiAccount, connected: toriiConnected, pendingCount } = useTorii();
+const { account: toriiAccount, connected: toriiConnected, openSignIn, pendingCount } = useTorii();
+/** Web, sans compte : ni bibliothèque à resynchroniser, ni identité à montrer. */
+const visiteur = computed(() => MODE_WEB && !toriiConnected.value);
 const { loading, reload } = useLibrary();
 const { refresh: refreshFriends } = useFriends();
 // La pastille compte les amis des DEUX sources, dédoublonnés.
@@ -218,7 +220,7 @@ const myInitials = computed(() => myName.value.trim().slice(0, 2).toUpperCase())
         <span v-else-if="o.id === 'contacts' && friendsOnline" class="pastille" aria-hidden="true">{{ friendsOnline }}</span>
       </button>
     </nav>
-    <label v-if="chercheDansLaBiblio" class="search">
+    <label v-if="chercheDansLaBiblio && !visiteur" class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3-3" /></svg>
       <input ref="champ" v-model="query" data-recherche type="text" @focus="surFocusRecherche" :placeholder="t('bibliotheque.barre.rechercher')" autocomplete="off" />
       <!-- Rappel du raccourci tant que le champ est vide : c'est là qu'on le cherche. -->
@@ -250,13 +252,14 @@ const myInitials = computed(() => myName.value.trim().slice(0, 2).toUpperCase())
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14" /></svg>
       <span class="ajout-nom">{{ t("bibliotheque.barre.ajouterUnJeu") }}</span>
     </button>
-    <button class="icon-btn resynchro" :class="{ 'hors-biblio': !chercheDansLaBiblio }" :title="avecRaccourci(t('bibliotheque.barre.resynchroniser'), 'F5')" :aria-label="t('bibliotheque.barre.resynchroniser')" :disabled="loading" @click="reload()">
+    <button v-if="!visiteur" class="icon-btn resynchro" :class="{ 'hors-biblio': !chercheDansLaBiblio }" :title="avecRaccourci(t('bibliotheque.barre.resynchroniser'), 'F5')" :aria-label="t('bibliotheque.barre.resynchroniser')" :disabled="loading" @click="reload()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5" /></svg>
     </button>
     <button class="icon-btn reglages" :class="{ active: settingsOpen }" :title="avecRaccourci(t('bibliotheque.barre.parametres'), ctrl, ',')" :aria-label="t('bibliotheque.barre.parametres')" @click="openSettings()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3.1" /><path d="M19.4 13a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5v.2a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1.1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H2a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1.1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H8a1.6 1.6 0 0 0 1-1.5V2a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V8a1.6 1.6 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z" /></svg>
     </button>
-    <button class="me" :title="t('bibliotheque.barre.monCompteTorii', { nom: myName })" :aria-label="t('bibliotheque.barre.monCompteTorii', { nom: myName })" @click="openMyAccount">
+    <button v-if="visiteur" class="connexion" @click="openSignIn()">{{ t("web.visiteur.seConnecter") }}</button>
+    <button v-else class="me" :title="t('bibliotheque.barre.monCompteTorii', { nom: myName })" :aria-label="t('bibliotheque.barre.monCompteTorii', { nom: myName })" @click="openMyAccount">
       <img v-if="me?.avatarUrl" class="me-avatar" :src="me.avatarUrl" :alt="myName" />
       <span v-else class="me-avatar fallback">{{ myInitials }}</span>
       <!-- Pastille discrète : le compte Torii est actif, la présence peut circuler. Le nom
@@ -416,6 +419,11 @@ const myInitials = computed(() => myName.value.trim().slice(0, 2).toUpperCase())
 @media (max-width: 1180px) {
   .pastille { position: absolute; top: -4px; right: -4px; border: 2px solid var(--bg); }
 }
+.connexion {
+  flex: none; height: 38px; padding: 0 16px; border-radius: 99px; border: none; cursor: pointer; white-space: nowrap;
+  background: var(--accent); color: var(--accent-ink); font-size: 13px; font-weight: 600; font-family: inherit;
+}
+.connexion:hover { background: var(--accent-hover); }
 .me {
   position: relative; flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0;
   border-radius: 50%; border: 1px solid var(--border); background: var(--surface);

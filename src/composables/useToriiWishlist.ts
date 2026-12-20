@@ -2,6 +2,7 @@ import { t } from "../i18n";
 import { ref, watch } from "vue";
 import { MODE_WEB } from "../lib/mode";
 import { wishlistAdd, wishlistIds, wishlistRemove, wishlistSync } from "../lib/tauri";
+import { sessionPresente } from "../lib/web";
 import { showToast } from "./useToast";
 import { useTorii } from "./useTorii";
 import { useWishlist } from "./useWishlist";
@@ -50,9 +51,23 @@ function annuler(id: string, etaitLa: boolean) {
   showToast(t("boutique.wishlist.echec"));
 }
 
-async function toggle(item: { gameId: string; title: string; coverUrl?: string | null }) {
+interface JeuSuivi {
+  gameId: string;
+  title: string;
+  coverUrl?: string | null;
+}
+
+/** Web, sans compte : le jeu dont on a cliqué le cœur, ajouté dès que la connexion aboutit. */
+let apresConnexion: JeuSuivi | null = null;
+
+async function toggle(item: JeuSuivi) {
   const id = item.gameId;
   if (!id) return;
+  if (MODE_WEB && !sessionPresente()) {
+    apresConnexion = item;
+    useTorii().openSignIn();
+    return;
+  }
   // La page Wishlist (liste enrichie de prix) reflète l'ajout/retrait tout de suite,
   // en local — SANS rappeler l'enrichissement ITAD (coûteux et rate-limité, cf. 429).
   const { removeLocal, addLocal } = useWishlist();
@@ -112,14 +127,35 @@ function synchroniser(): Promise<void> {
 }
 
 /**
- * À appeler une fois, au démarrage de l'interface. Sur le PC seulement : sur le web, il n'y a
- * pas de copie locale à aligner.
+ * Sur le web, il n'y a pas de copie locale à aligner : la wishlist se lit quand un visiteur se
+ * connecte, et le cœur qui l'a amené là se pose.
+ */
+function suivreLaConnexion() {
+  const { connected, signInOpen } = useTorii();
+  watch(connected, async (oui) => {
+    if (!oui) return;
+    const demande = apresConnexion;
+    apresConnexion = null;
+    loaded = false;
+    await ensureLoaded();
+    const wishlist = useWishlist();
+    if (wishlist.loaded.value) await wishlist.refresh();
+    if (demande && !isWishlisted(demande.gameId)) await toggle(demande);
+  });
+  // Fenêtre refermée sans se connecter : on oublie ce cœur.
+  watch(signInOpen, (ouverte) => {
+    if (!ouverte && !connected.value) apresConnexion = null;
+  });
+}
+
+/**
+ * À appeler une fois, au démarrage de l'interface.
  *
  * La synchronisation part à la connexion au compte, puis au retour sur la fenêtre : un cœur posé
  * sur le téléphone se retrouve sur le PC (et dans la wishlist Steam) quand on y revient.
  */
 export function suivreWishlistDuCompte() {
-  if (MODE_WEB) return;
+  if (MODE_WEB) return suivreLaConnexion();
   const { account } = useTorii();
 
   let dernier = 0;

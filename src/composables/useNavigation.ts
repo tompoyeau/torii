@@ -6,6 +6,7 @@ import { useLibrary } from "./useLibrary";
 import { useFriendList, type UnifiedFriend } from "./useFriendList";
 import { titreFiltre } from "../data/platforms";
 import { t } from "../i18n";
+import { cheminJeu, lireChemin } from "../lib/adresses";
 import { MODE_WEB } from "../lib/mode";
 import type { LibraryFilter } from "../types";
 
@@ -145,7 +146,7 @@ watch(
     avant.length = 0;
     courante = nouvelle;
     version.value++;
-    if (MODE_WEB) history.pushState({ torii: ++rang }, "");
+    if (MODE_WEB) history.pushState({ torii: ++rang }, "", adresseDe(nouvelle));
   },
 );
 
@@ -285,6 +286,38 @@ export function useModaleDeNavigation(modale: Modale) {
 
 // --- Historique du navigateur (web) ---------------------------------------------
 
+/** Le jeu de l'adresse par laquelle on est arrivé. */
+let jeuDemande: ReturnType<typeof lireChemin> = null;
+
+/** À appeler une fois l'interface montée : ouvre le jeu du lien qu'on a suivi. */
+function ouvrirDepuisLAdresse() {
+  const jeu = jeuDemande;
+  jeuDemande = null;
+  if (!jeu) return;
+  if ("gameId" in jeu) void store.openProduct(jeu.gameId);
+  // Le titre du lien : le repli, si l'appid ne mène à aucune fiche.
+  else void store.openForTitle(jeu.titre, jeu.appId);
+}
+
+/**
+ * L'adresse d'une étape : celle du jeu si sa fiche Boutique est ouverte, sinon la racine. Elle se
+ * copie depuis la barre du navigateur et se recharge.
+ */
+function adresseDe(e: Etape): string {
+  if (!e.produit) return "/";
+  const p = store.product.value;
+  return cheminJeu(p?.gameId === e.produit ? p : { gameId: e.produit });
+}
+
+const TITRE = document.title;
+/** La fiche est arrivée : l'adresse et l'onglet du navigateur prennent le titre du jeu. */
+function nommerLaPage() {
+  const p = store.product.value;
+  const ouverte = !!p && p.gameId === courante.produit;
+  document.title = ouverte ? `${p.title} · Torii` : TITRE;
+  if (ouverte) history.replaceState(history.state, "", adresseDe(courante));
+}
+
 /**
  * Sur le web, le bouton retour du téléphone doit reculer dans Torii, pas quitter le site. Chaque
  * étape pousse donc une entrée dans l'historique du navigateur, numérotée par son `rang` ; le
@@ -292,6 +325,11 @@ export function useModaleDeNavigation(modale: Modale) {
  * seule voie, et les deux historiques ne peuvent pas diverger.
  */
 function suivreLeNavigateur() {
+  // Arrivé par le lien d'un jeu : la Boutique prend l'étape de départ, et la fiche la suivante
+  // (`ouvrirDepuisLAdresse`). La refermer mène donc à la Boutique.
+  jeuDemande = lireChemin(location.pathname);
+  if (jeuDemande) history.replaceState(history.state, "", "/");
+
   // La position à restaurer est connue de `restaurerDefilement` : le navigateur ne s'en mêle pas.
   history.scrollRestoration = "manual";
   // Après un rechargement, on reprend le numéro de l'entrée : les piles, elles, sont reparties de zéro.
@@ -323,7 +361,11 @@ function suivreLeNavigateur() {
     if (!rejouer(n) && n < 0) history.go(-(cible + 1));
   });
 }
-if (MODE_WEB) suivreLeNavigateur();
+if (MODE_WEB) {
+  suivreLeNavigateur();
+  // Après le `watch` qui enregistre les étapes : l'entrée de la fiche existe déjà.
+  watch([store.product, store.selectedGameId], nommerLaPage, { flush: "post" });
+}
 
 // --- Gestes -------------------------------------------------------------------
 
@@ -487,6 +529,7 @@ export function useNavigation() {
     avancer,
     fermer,
     coucheDuDessus,
+    ouvrirDepuisLAdresse,
     modaleOuverte: () => modaleOuverte() != null,
     quitterLesSurcouches,
   };

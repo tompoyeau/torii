@@ -5,11 +5,19 @@ const web: Forme<typeof fr> = {
   navigation: "Main navigation",
   injoignable: "The service isn't responding right now. Try again in a minute.",
   pasSurLeWeb: "This only works in Torii on your PC.",
-  connexion: "Your library and the Store, on any device. Enter your email to sign in or create your account.",
+  connexion: "Your library and your wishlist, on any device. Enter your email to sign in or create your account.",
   depuisLePc: "The games in your library come from Torii on your PC.",
   telecharger: "Download Torii",
   verrou:
     "No account is created until you choose a display name. Closing this page now cancels the sign-up and leaves nothing behind.",
+  visiteur: {
+    seConnecter: "Sign in",
+    compte: "With a free account, find your library and your wishlist on all your devices.",
+    wishlist: "Sign in to keep the games you want and follow their prices.",
+    bibliothequeTitre: "Your library lives on your account",
+    bibliotheque: "Sign in to find the games from your PC here, all launchers together. The Store works without an account.",
+    revendeurs: "This list stays in this browser. Sign in to find it on all your devices.",
+  },
   refus: {
     tropDeRequetes: "Too many requests right now. Try again in a minute.",
     emailInvalide: "This email address isn't valid.",

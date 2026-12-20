@@ -1870,7 +1870,7 @@ demandes suffisaient à bloquer les connexions de tous. `server/src/quotas.js` t
 par jour pour le web et 50 pour l'application, 10 codes et 3 comptes par connexion internet (IPv4, ou
 /64 en IPv6 ; une empreinte qui change chaque jour, jamais l'adresse). Adresses jetables courantes
 refusées (`jetables.js`). Côté Boutique, un compte ne prend pas plus de 40 appels par minute au
-comparateur (`RL_ITAD_COMPTE`). Les tests de bout en bout (`server/test/inscription.test.js`) font
+comparateur (`RL_COMPTE` du proxy), et un visiteur 12. Les tests de bout en bout (`server/test/inscription.test.js`) font
 tourner le vrai Worker sur SQLite en mémoire : Node 22.13 au moins.
 
 ## Accessibilité (fait) — langue, contrastes, focus, modales
@@ -2091,6 +2091,16 @@ par la grille de résultats, comme avant.
   la taille de la liste** : les identifiants manquants, puis les prix de tous les jeux (Steam et
   Torii ensemble, 200 par appel). Les titres et jaquettes viennent de Steam. Les versions
   jusqu'à la 0.34.0 appellent toujours jeu par jeu : le proxy garde ces réponses 30 jours.
+- 🔑 **LA MÉMOIRE COMMUNE : UN JEU DEMANDÉ PAR L'UN SERT À TOUS LES AUTRES** (`proxy/src/memoire.js`,
+  base D1 `torii-memoire`). Le proxy range les réponses d'ITAD **jeu par jeu** : sur une liste de 70
+  jeux dont 65 sont connus, il n'en demande que 5, en un appel. Elle vaut pour le web et pour toutes
+  les versions installées, et pour tous les centres de données de Cloudflare (leur cache, lui, est
+  local). Toutes les 15 min, le proxy rafraîchit seul les jeux les plus demandés.
+  - Prix : 20 min dans une liste, 5 min pour un jeu seul (une fiche). Une promo terminée n'est
+    jamais rendue. ⚠️ Un jeu absent d'une réponse de prix est retenu comme « sans offre ».
+  - ⚠️ Des abonnements ne sortent jamais à moitié : pour l'application, un jeu absent n'en a pas.
+  - ⚠️ La base partage le quota gratuit de D1 avec celle des comptes : le proxy compte ses écritures
+    et s'arrête à `MAX_ECRITURES` par jour. Sans base, ou base en panne, il redemande à ITAD.
 - 🔑 **COMPARATEUR SATURÉ : LES DERNIERS PRIX CONNUS, DATÉS, PUIS UN RAFRAÎCHISSEMENT TOUT SEUL.**
   Trois étages, du plus commun au plus proche :
   - le **proxy** garde la dernière réponse à chaque question (`proxy/src/secours.js`) et la rend
@@ -2536,8 +2546,8 @@ visite en bulles sur la vraie interface. Application seulement, et tout se passe
 
 ## Version web (`npm run dev:web`, `npm run build:web`)
 
-Le même front que l'application, connecté à un compte Torii au lieu d'un PC : la bibliothèque
-synchronisée et la Boutique, depuis n'importe quel navigateur.
+Le même front que l'application, depuis n'importe quel navigateur : la Boutique pour tous, la
+bibliothèque synchronisée et la wishlist avec un compte Torii.
 
 - 🔑 **Trois cas, pas deux.** L'application (pont natif), la démo du site (navigateur nu, données
   fictives) et la version web (navigateur nu, vraies données). `MODE_WEB` (`lib/mode.ts`) vient de la
@@ -2546,15 +2556,28 @@ synchronisée et la Boutique, depuis n'importe quel navigateur.
 - 🔑 **`lib/tauri.ts` reste le seul point d'entrée.** `call`, `callOrThrow` et `social` envoient les
   commandes à `lib/web.ts` au lieu de Rust : les composables ne voient pas la différence. Une commande
   absente de `COMMANDES` n'existe pas sur le web : `call` rend sa valeur de repli, les autres lèvent.
-- **Tout est derrière la connexion** (`App.vue`, `EcranConnexion.vue`) : le quota du comparateur est
-  partagé avec l'application. La fenêtre de connexion est la même, simplement impossible à refermer.
+- 🔑 **La Boutique s'ouvre sans compte.** Un visiteur arrive dessus directement ; la bibliothèque et la
+  wishlist l'invitent à se connecter. Le cœur d'un jeu ouvre la connexion, et le jeu s'ajoute une fois
+  connecté (`useToriiWishlist`). ⚠️ `useLibrary` se dit prêt (`booted`) sans rien charger pour un
+  visiteur, sinon l'écran de démarrage ne partirait jamais. `lib/web.ts` n'appelle pas la wishlist
+  sans session : ce serait un 401.
+- 🔑 **Chaque jeu a son adresse** (`lib/adresses.ts`) : `/jeu/<appid Steam>/<titre>`, ou l'id du
+  comparateur quand le jeu n'est pas sur Steam. « Partager », sur une fiche Boutique, copie cette
+  adresse, sur le web comme dans l'application ; un jeu de la bibliothèque garde sa page de boutique.
+  `useNavigation` tient l'adresse du navigateur. Arrivé par un lien, la Boutique prend l'étape de
+  départ et la fiche la suivante : le retour mène à la Boutique, pas hors de Torii. Un appid inconnu
+  devient une recherche sur le titre du lien. Pages rend `index.html` pour ces adresses tant qu'il
+  n'y a pas de `404.html` dans `public-web/`.
+- **Les robots restent dehors** (`public-web/robots.txt`) : chaque page visitée par un moteur de
+  recherche coûterait des appels au comparateur.
 - 🔑 **Un compte se crée aussi sur le web**, par le même parcours que l'application (adresse, code,
   pseudo) : rien n'existe côté serveur avant le pseudo. Il s'y supprime aussi. Un contrôle anti-robot
   (Cloudflare Turnstile, `CaptchaTurnstile.vue`) précède l'envoi du code : c'est le serveur qui l'impose,
   à tout appel portant l'en-tête `Origin` (`server/src/captcha.js`). Ce qui borne les robots est dans
   `server/README.md`, « Ce qui borne l'abus ». Sans PC synchronisé, la bibliothèque reste vide et le dit.
 - **La session est dans le `localStorage`** : pas de cookie, l'API et la page n'étant pas sur le même
-  site. Un 401 efface le jeton et recharge la page : rien du compte précédent ne reste en mémoire.
+  site. Un 401 efface le jeton et recharge la page, en visiteur : rien du compte précédent ne reste en
+  mémoire.
 - **La bibliothèque** est l'union des appareils du compte (`scan_library` → `lib/libraries.ts`),
   convertie en `GameDto` pour passer par `mergeDuplicates` comme un scan. ⚠️ Le serveur ne sait pas ce
   qui est installé (la liste est lisible par les amis) : ni catégories ni vedette. Le menu Trier
@@ -2631,9 +2654,13 @@ protections du quota dans `store/README.md`.
   Les fonctions portent les mêmes noms de l'un à l'autre, et les tests reprennent les mêmes relevés.
 - Ni clé ni compte : ITAD et IGDB passent par `proxy/`, les jetons par `server/`, en service binding.
 - ⚠️ **Le quota du comparateur est partagé avec l'application** : une vingtaine d'appels en 4 s le
-  saturent pour tout le monde (mesuré le 01/11/2026). D'où le cache partagé par région et langue, la
-  pause après un refus, le plafond `RL_ITAD` et la part par compte `RL_ITAD_COMPTE`. Les réponses de
-  secours du proxy sortent datées (`releve`) comme dans l'application, et ne sont jamais mémorisées.
+  saturent pour tout le monde (mesuré le 01/11/2026). D'où le cache partagé par région et langue ici,
+  et tout le reste dans le proxy, seul à voir l'ensemble : mémoire commune, pause après un refus,
+  plafonds du web, des comptes et des visiteurs. `store/` lui dit pour qui il demande, dans
+  `x-torii-part` (un compte, ou `visiteur`).
+- **Sans jeton, on est un visiteur** : les routes de la Boutique lui répondent (`OUVERTES`), celles qui
+  servent un compte rendent 401. Un jeton refusé reste un 401, jamais une visite.
+- Les réponses de secours du proxy sortent datées (`releve`) comme dans l'application, et ne sont jamais mémorisées.
 - Mesuré depuis Cloudflare le 01/11/2026 : Steam et Instant Gaming y répondent comme à un PC.
   L'accueil coûte 6 à 8 ms de calcul et une fiche 4 à 9 ms, pour une lecture simplifiée.
 

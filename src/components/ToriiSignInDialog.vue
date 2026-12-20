@@ -19,7 +19,7 @@ import CaptchaTurnstile from "./CaptchaTurnstile.vue";
  * permet de verrouiller la sortie sans piéger personne : fermer Torii annule tout.
  */
 
-const { signInOpen, closeSignIn, requestCode, verify, completeSignup, abandonSignup, connected } = useTorii();
+const { signInOpen, closeSignIn, requestCode, verify, completeSignup, abandonSignup } = useTorii();
 
 type Etape = "email" | "code" | "pseudo";
 const etape = ref<Etape>("email");
@@ -34,11 +34,8 @@ const devCode = ref<string | null>(null);
 const captcha = ref<string | null>(null);
 const captchaEl = ref<InstanceType<typeof CaptchaTurnstile> | null>(null);
 
-/**
- * L'étape du pseudo verrouille la fenêtre : rien ne doit pouvoir la refermer. Sur le web, elle
- * reste aussi ouverte tant qu'on n'est pas connecté : il n'y a rien d'autre derrière.
- */
-const verrouille = computed(() => etape.value === "pseudo" || (MODE_WEB && !connected.value));
+/** L'étape du pseudo verrouille la fenêtre : rien ne doit pouvoir la refermer. */
+const verrouille = computed(() => etape.value === "pseudo");
 
 useScrollLock(signInOpen);
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useLibrary } from "../composables/useLibrary";
+import { useTorii } from "../composables/useTorii";
 import { useUi } from "../composables/useUi";
 import { titreFiltre } from "../data/platforms";
 import type { Game, SortKey } from "../types";
@@ -19,6 +20,8 @@ import GameCard from "./GameCard.vue";
  */
 const { filtered, games, loading, echec, reload } = useLibrary();
 const { filter, query, sort, listView, installedOnly, categories, clearCategories, openGame, showStore } = useUi();
+
+const { connected, openSignIn } = useTorii();
 
 /**
  * Tri de la liste selon le menu Trier. À égalité, l'ordre alphabétique : les jeux jamais lancés
@@ -62,7 +65,7 @@ const shownGames = computed(() => {
 
     <!-- Le titre reste pour la structure de la page ; à l'écran, la barre d'outils le dit. -->
     <h2 class="cache">{{ titreFiltre(filter) }}</h2>
-    <FiltresBibliotheque :affiches="shownGames.length" :avant-categories="avantCategories" />
+    <FiltresBibliotheque v-if="!MODE_WEB || connected" :affiches="shownGames.length" :avant-categories="avantCategories" />
 
     <div class="grid" :class="{ list: listView }">
       <GameCard v-for="g in shownGames" :key="g.id" :game="g" :actions="!MODE_WEB" @open="openGame(g.id)" />
@@ -77,6 +80,14 @@ const shownGames = computed(() => {
     <div v-else-if="MODE_WEB && echec && !games.length" class="empty">
       <p>{{ t("web.bibliotheque.indisponible") }}</p>
       <button class="chip" :disabled="loading" @click="reload()">{{ t("boutique.accueil.reessayer") }}</button>
+    </div>
+    <div v-else-if="MODE_WEB && !connected" class="empty invitation">
+      <h3>{{ t("web.visiteur.bibliothequeTitre") }}</h3>
+      <p>{{ t("web.visiteur.bibliotheque") }}</p>
+      <div class="suites">
+        <button class="chip" @click="openSignIn()">{{ t("comptes.torii.creerOuConnecter") }}</button>
+        <button class="chip" @click="showStore()">{{ t("web.bibliotheque.versBoutique") }}</button>
+      </div>
     </div>
     <div v-else-if="MODE_WEB && !games.length && !loading" class="empty invitation">
       <h3>{{ t("web.bibliotheque.videTitre") }}</h3>

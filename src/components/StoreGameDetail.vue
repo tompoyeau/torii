@@ -5,7 +5,7 @@ import { usePossession } from "../composables/usePossession";
 import { useReprise } from "../composables/useReprise";
 import { useStore } from "../composables/useStore";
 import { useStoreCategories } from "../composables/useStoreCategories";
-import { partagerJeu } from "../lib/partage";
+import { partagerFiche } from "../lib/partage";
 import { useScrollLock } from "../composables/useScrollLock";
 import { useFocusTrap } from "../composables/useFocusTrap";
 import { useToriiWishlist } from "../composables/useToriiWishlist";
@@ -282,7 +282,7 @@ const detailOffre = (p: StorePrice) =>
               v-if="!best"
               class="badge-note"
               :title="t('commun.partage.aideJeu')"
-              @click="partagerJeu({ appId: product.appId, titre: product.title })"
+              @click="partagerFiche(product)"
             >
               <svg class="partage" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4" /></svg>
               {{ t("commun.partage.partager") }}
@@ -365,7 +365,7 @@ const detailOffre = (p: StorePrice) =>
                 class="partager"
                 :title="t('commun.partage.aideJeu')"
                 :aria-label="t('commun.partage.aideJeu')"
-                @click="partagerJeu({ appId: product.appId, titre: product.title })"
+                @click="partagerFiche(product)"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4" /></svg>
               </button>
@@ -401,7 +401,7 @@ const detailOffre = (p: StorePrice) =>
                 class="partager"
                 :title="t('commun.partage.aideJeu')"
                 :aria-label="t('commun.partage.aideJeu')"
-                @click="partagerJeu({ appId: product.appId, titre: product.title })"
+                @click="partagerFiche(product)"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4" /></svg>
               </button>
