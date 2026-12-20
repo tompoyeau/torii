@@ -65,7 +65,8 @@ const lignes = computed(() => {
 });
 // Démo du site : pas de comparateur, la section reste vide plutôt qu'en attente.
 const actif = props.partie === "dlc" && !modeDemo();
-watch([aLEcran, visibles], () => {
+// ⚠️ Sur les numéros, pas sur la liste : un échec la recalcule, et la demande repartirait en boucle.
+watch([aLEcran, () => visibles.value.join()], () => {
   if (actif && aLEcran.value && appId.value) void chargerDlc(appId.value, visibles.value);
 });
 

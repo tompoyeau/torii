@@ -41,7 +41,8 @@ const lignes = computed(() => {
 const racine = ref<HTMLElement | null>(null);
 const aLEcran = ref(false);
 useQuandVisible(racine, () => (aLEcran.value = true));
-watch([aLEcran, visibles], () => {
+// ⚠️ Sur les numéros, pas sur la liste : un échec la recalcule, et la demande repartirait en boucle.
+watch([aLEcran, () => visibles.value.join()], () => {
   if (aLEcran.value) void chargerDlc(props.appId, visibles.value);
 });
 
