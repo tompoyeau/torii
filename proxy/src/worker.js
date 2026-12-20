@@ -42,11 +42,19 @@
  *   - ITAD_API_KEY           : clé d'API IsThereAnyDeal
  *   - PROXY_TOKEN (option)   : interrupteur d'urgence, cf. plus bas
  *
- * Bindings (wrangler.toml) : RL_TOTAL et RL_AMONT, les deux compteurs par IP.
+ * Bindings (wrangler.toml) : RL_TOTAL et RL_AMONT, les deux compteurs par IP ; RL_WEB, RL_COMPTE,
+ * RL_VISITEURS et RL_VISITEUR, les parts de la version web ; MEMOIRE, la base des prix déjà
+ * demandés, facultative (cf. `memoire.js`).
  */
 
+import { reseau } from "../../server/src/quotas.js";
 import {
-  DUREES_ITAD, PAUSE_DEFAUT, corpsCanonique, dureeFraiche, maintenant, noterRefus, pauseRestante, refusItad, secours,
+  aRafraichir, decouper, estFraiche, lire, lireEntiere, lireQuestion, noterDemande, purger, recomposer, retenir,
+  retenirEntiere,
+} from "./memoire.js";
+import {
+  DUREES_ITAD, PAUSE_DEFAUT, corpsCanonique, dureeFraiche, maintenant, noterRefus, pauseRestante, refusItad,
+  reponseDeSecours, sansOffresFinies, secours,
 } from "./secours.js";
 
 // Cache du token d'app Twitch, par isolate (les tokens durent ~60 jours).
@@ -223,9 +231,116 @@ async function relaisIgdb(request, url, env, ctx, ip) {
 }
 
 /**
- * Relaye vers IsThereAnyDeal en injectant la clé côté serveur. `/itad/<endpoint>` devient
- * `https://api.isthereanydeal.com/<endpoint>` ; la query string est conservée, `key`
- * ajoutée en dernier (donc jamais dictée par le client).
+ * Pose une question à ITAD, la clé injectée ici (en dernier, donc jamais dictée par le client).
+ * Rend `{ status, texte }`, ou `{ echec, attente }` : la réponse à relayer faute de secours, et
+ * dans combien de secondes redemander.
+ */
+async function interroger(env, ctx, origin, endpoint, parametres, corps) {
+  const cible = new URL(`https://api.isthereanydeal.com/${endpoint}`);
+  for (const [k, v] of parametres) cible.searchParams.set(k, v);
+  cible.searchParams.set("key", env.ITAD_API_KEY);
+
+  const init = { method: corps === null ? "GET" : "POST", headers: { Accept: "application/json" } };
+  if (corps !== null) {
+    init.headers["content-type"] = "application/json";
+    init.body = corps;
+  }
+
+  let resp;
+  let recu;
+  try {
+    resp = await fetch(cible, init);
+    recu = await resp.text();
+  } catch (e) {
+    console.error(`ITAD injoignable : ${endpoint} —`, e?.message);
+    return { attente: PAUSE_DEFAUT, echec: texte(502, "comparateur injoignable") };
+  }
+  if (resp.status === 429) {
+    const attente = noterRefus(origin, ctx, resp, endpoint);
+    return { attente, echec: refusItad(attente) };
+  }
+  if (resp.status >= 500) {
+    return { attente: PAUSE_DEFAUT, echec: reponseItad(recu, 0, resp.status) };
+  }
+  return { status: resp.status, texte: recu };
+}
+
+function reponseItad(corps, ttl = 0, status = 200) {
+  return new Response(corps, {
+    status,
+    headers: { "content-type": "application/json", "cache-control": ttl ? `public, max-age=${ttl}` : "no-store" },
+  });
+}
+
+/**
+ * Cette question peut-elle partir chez ITAD ? `null`, ou ce qu'il faut répondre à la place.
+ *
+ * 🔑 LES LIMITES SE COMPTENT ICI, juste avant l'appel : ce que la mémoire ou le cache savent ne
+ * coûte rien à personne. La Boutique web (`store/`) dit pour qui elle demande (`x-torii-part` :
+ * `visiteur`, ou l'identifiant d'un compte). Les visiteurs sans compte ont un plafond à eux, pour
+ * ne jamais priver de prix ceux qui en ont un, ni l'application. ⚠️ N'importe qui peut envoyer cet
+ * en-tête : il ne sait qu'ajouter des limites.
+ */
+async function refusDePasser(request, env, ip) {
+  if (!(await env.RL_AMONT.limit({ key: ip })).success) return { echec: tropDeRequetes() };
+  const part = request.headers.get("x-torii-part")?.slice(0, 80);
+  if (!part) return null;
+  const limites =
+    part === "visiteur"
+      ? [[env.RL_VISITEUR, ip], [env.RL_VISITEURS, "visiteurs"]]
+      : [[env.RL_COMPTE, part], [env.RL_WEB, "web"]];
+  // La part de chacun d'abord : au-delà, ses questions n'entament plus le plafond commun.
+  for (const [limite, key] of limites) {
+    if (!(await limite.limit({ key })).success) return { attente: PAUSE_DEFAUT, echec: refusItad(PAUSE_DEFAUT) };
+  }
+  return null;
+}
+
+/** Les jeux d'une question, depuis la mémoire commune et ITAD. `null` : la mémoire est en panne. */
+async function parMemoire(question, request, url, env, ctx, ip) {
+  const { endpoint, sorte, cles } = question;
+  let su;
+  try {
+    su = await lire(env.MEMOIRE, question);
+  } catch (e) {
+    console.error("mémoire illisible —", e?.message);
+    return null;
+  }
+  const { connus, reste } = su;
+  const ensuite = (promesse) => ctx.waitUntil(promesse.catch((e) => console.error("mémoire non écrite —", e?.message)));
+  ensuite(noterDemande(env.MEMOIRE, question, connus, reste));
+
+  const t = maintenant();
+  const frais = cles.filter((c) => connus.has(c) && estFraiche(sorte, connus.get(c), cles.length === 1, t));
+  const morceaux = frais.map((c) => [c, connus.get(c).donnees]);
+  const aDemander = cles.filter((c) => !frais.includes(c));
+  if (!aDemander.length) return reponseItad(recomposer(question, morceaux));
+
+  const pause = await pauseRestante(url.origin);
+  let echec = pause > 0 ? { attente: pause, echec: refusItad(pause) } : await refusDePasser(request, env, ip);
+  if (!echec) {
+    const recu = await interroger(env, ctx, url.origin, endpoint, url.searchParams, JSON.stringify(aDemander));
+    if (recu.echec) echec = recu;
+    else {
+      const lus = recu.status === 200 ? decouper({ sorte, cles: aDemander }, recu.texte) : null;
+      if (!lus) return reponseItad(recu.texte, 0, recu.status);
+      ensuite(retenir(env.MEMOIRE, question.genre, lus, reste));
+      return reponseItad(recomposer(question, [...morceaux, ...[...lus].map(([c, l]) => [c, l.donnees])]));
+    }
+  }
+
+  // ITAD refuse : ce qu'on savait, même un peu vieux, avec l'heure du plus ancien.
+  const derniers = aDemander.filter((c) => connus.has(c) && t - connus.get(c).releve < sorte.secours);
+  const assez = sorte.partiel ? derniers.length + frais.length > 0 : derniers.length === aDemander.length;
+  if (!echec.attente || !assez) return echec.echec;
+  const tout = [...morceaux, ...derniers.map((c) => [c, connus.get(c).donnees])];
+  const releve = Math.min(...tout.map(([c]) => connus.get(c).releve));
+  return reponseDeSecours(sansOffresFinies(endpoint, recomposer(question, tout)), releve, echec.attente);
+}
+
+/**
+ * Relaye vers IsThereAnyDeal. `/itad/<endpoint>` devient `https://api.isthereanydeal.com/<endpoint>` ;
+ * la query string est conservée.
  */
 async function relaisItad(request, url, env, ctx, ip) {
   // Ce qui est autorisé se décide avant ce qui est configuré : sinon une clé manquante
@@ -235,78 +350,87 @@ async function relaisItad(request, url, env, ctx, ip) {
 
   if (!env.ITAD_API_KEY) return texte(500, "ITAD_API_KEY manquant côté serveur");
 
-  const corps = request.method === "POST" ? await corpsBorne(request) : "";
-  if (corps === null) return texte(413, "requête trop longue");
+  const corps = request.method === "POST" ? await corpsBorne(request) : null;
+  if (request.method === "POST" && corps === null) return texte(413, "requête trop longue");
+
+  const question = env.MEMOIRE && corps !== null ? lireQuestion(endpoint, url, corps) : null;
+  if (question) {
+    const reponse = await parMemoire(question, request, url, env, ctx, ip);
+    if (reponse) return reponse;
+  }
 
   const cache = caches.default;
   const durees = DUREES_ITAD[endpoint];
-  const question = `${request.method} ${url.search}\n${corpsCanonique(corps)}`;
+  const empreinte = `${request.method} ${url.search}\n${corpsCanonique(corps ?? "")}`;
   // Les GET ont pour clé l'URL entrante telle quelle, sans la clé ITAD, qui n'est ajoutée
   // qu'en aval ; les POST, l'empreinte de leur query (le pays) et de leur corps.
   const cleFraiche = !durees.frais
     ? null
     : request.method === "GET"
       ? new Request(url.toString(), { method: "GET" })
-      : await cleDeCache(url.origin, `itad/${endpoint}`, question);
+      : await cleDeCache(url.origin, `itad/${endpoint}`, empreinte);
   if (cleFraiche) {
     const garde = await cache.match(cleFraiche);
     if (garde) return garde;
   }
-  const cleSecours = durees.secours ? await cleDeCache(url.origin, `itad-secours/${endpoint}`, question) : null;
+
+  // Le cache est propre à chaque centre de données : un autre a peut-être déjà la réponse.
+  const deja =
+    env.MEMOIRE && corps === null
+      ? await lireEntiere(env.MEMOIRE, endpoint, url).catch((e) => void console.error("mémoire illisible —", e?.message))
+      : null;
+  if (deja?.fraiche) {
+    const out = reponseItad(deja.texte, dureeFraiche(endpoint, deja.texte));
+    ctx.waitUntil(cache.put(cleFraiche, out.clone()));
+    return out;
+  }
+  const cleSecours = durees.secours ? await cleDeCache(url.origin, `itad-secours/${endpoint}`, empreinte) : null;
 
   const attente = await pauseRestante(url.origin);
-  if (attente > 0) return (await secours(cleSecours, endpoint, attente)) ?? refusItad(attente);
+  const faute = async (delai) =>
+    (await secours(cleSecours, endpoint, delai)) ?? (deja?.texte ? reponseDeSecours(deja.texte, deja.releve, delai) : null);
+  if (attente > 0) return (await faute(attente)) ?? refusItad(attente);
 
-  if (!(await env.RL_AMONT.limit({ key: ip })).success) return tropDeRequetes();
+  const recu =
+    (await refusDePasser(request, env, ip)) ??
+    (await interroger(env, ctx, url.origin, endpoint, url.searchParams, corps));
+  if (recu.echec) return (recu.attente && (await faute(recu.attente))) || recu.echec;
 
-  const cible = new URL(`https://api.isthereanydeal.com/${endpoint}`);
-  for (const [k, v] of url.searchParams) cible.searchParams.set(k, v);
-  cible.searchParams.set("key", env.ITAD_API_KEY);
-
-  const init = { method: request.method, headers: { Accept: "application/json" } };
-  if (request.method === "POST") {
-    init.headers["content-type"] = "application/json";
-    init.body = corps;
-  }
-
-  let resp;
-  let texteRecu;
-  try {
-    resp = await fetch(cible, init);
-    texteRecu = await resp.text();
-  } catch (e) {
-    console.error(`ITAD injoignable : ${endpoint} —`, e?.message);
-    return (await secours(cleSecours, endpoint, PAUSE_DEFAUT)) ?? texte(502, "comparateur injoignable");
-  }
-  if (resp.status === 429) {
-    const duree = noterRefus(url.origin, ctx, resp, endpoint);
-    return (await secours(cleSecours, endpoint, duree)) ?? refusItad(duree);
-  }
-  if (resp.status >= 500) {
-    const dernier = await secours(cleSecours, endpoint, PAUSE_DEFAUT);
-    if (dernier) return dernier;
-  }
-
-  const ttl = cleFraiche && resp.ok ? dureeFraiche(endpoint, texteRecu) : 0;
-  const out = new Response(texteRecu, {
-    status: resp.status,
-    headers: {
-      "content-type": "application/json",
-      "cache-control": ttl ? `public, max-age=${ttl}` : "no-store",
-    },
-  });
+  const ok = recu.status >= 200 && recu.status < 300;
+  const ttl = cleFraiche && ok ? dureeFraiche(endpoint, recu.texte) : 0;
+  const out = reponseItad(recu.texte, ttl, recu.status);
   if (ttl) ctx.waitUntil(cache.put(cleFraiche, out.clone()));
-  if (cleSecours && resp.ok) {
-    const copie = new Response(texteRecu, {
-      headers: {
-        "content-type": "application/json",
-        "cache-control": `public, max-age=${durees.secours}`,
-        "x-torii-releve": String(maintenant()),
-      },
-    });
+  if (cleSecours && ok) {
+    const copie = reponseItad(recu.texte, durees.secours);
+    copie.headers.set("x-torii-releve", String(maintenant()));
     ctx.waitUntil(cache.put(cleSecours, copie));
   }
+  if (deja && ok) {
+    ctx.waitUntil(
+      retenirEntiere(env.MEMOIRE, deja, recu.texte).catch((e) => console.error("mémoire non écrite —", e?.message)),
+    );
+  }
   return out;
+}
+
+/** L'adresse publique de ce Worker : le cache (donc la pause) est rangé sous elle. */
+const ADRESSE = "https://torii-igdb-proxy.toriiapp.workers.dev";
+
+/** Redemande d'avance les prix des jeux les plus demandés (`crons`, wrangler.toml). */
+async function rafraichir(env, ctx) {
+  if (!env.MEMOIRE || !env.ITAD_API_KEY || (await pauseRestante(ADRESSE)) > 0) return;
+  const { questions, reste } = await aRafraichir(env.MEMOIRE);
+  let libre = reste;
+  for (const question of questions) {
+    if (question.cles.length + 1 > libre) return;
+    const pays = question.genre.split("/")[1];
+    const recu = await interroger(env, ctx, ADRESSE, question.endpoint, [["country", pays]], JSON.stringify(question.cles));
+    if (recu.echec) return; // Les suivants échoueraient pareil, et prolongeraient la saturation.
+    const lus = recu.status === 200 ? decouper(question, recu.texte) : null;
+    if (!lus) return;
+    await retenir(env.MEMOIRE, question.genre, lus, libre, false);
+    libre -= lus.size + 1;
+  }
 }
 
 export default {
@@ -326,8 +450,8 @@ export default {
     // Une erreur de configuration doit se voir tout de suite, pas produire un proxy
     // silencieusement grand ouvert — c'est exactement ce qui est arrivé à `PROXY_TOKEN`,
     // resté « optionnel » et jamais posé.
-    if (!env.RL_TOTAL || !env.RL_AMONT) {
-      return texte(503, "Worker mal configuré : limites par IP absentes");
+    if (["RL_TOTAL", "RL_AMONT", "RL_WEB", "RL_COMPTE", "RL_VISITEURS", "RL_VISITEUR"].some((l) => !env[l])) {
+      return texte(503, "Worker mal configuré : limites absentes");
     }
 
     if (url.pathname.length > MAX_CHEMIN || url.search.length > MAX_QUERY) {
@@ -336,7 +460,8 @@ export default {
 
     // `cf-connecting-ip` est posée par Cloudflare et ne peut pas être usurpée par le
     // client (une valeur envoyée par lui est écrasée). Absente en local (`wrangler dev`).
-    const ip = request.headers.get("cf-connecting-ip") || "local";
+    // En IPv6, son préfixe : un abonné y a 2^64 adresses, les compter ne limiterait personne.
+    const ip = reseau(request.headers.get("cf-connecting-ip") || "local");
 
     // Compteur grossier sur TOUTES les requêtes, cache compris : il protège le quota de
     // requêtes du compte Cloudflare, que `torii-api` partage avec ce Worker.
@@ -344,5 +469,11 @@ export default {
 
     if (url.pathname.startsWith("/itad/")) return relaisItad(request, url, env, ctx, ip);
     return relaisIgdb(request, url, env, ctx, ip);
+  },
+
+  async scheduled(evenement, env, ctx) {
+    await rafraichir(env, ctx);
+    const heure = new Date(evenement.scheduledTime);
+    if (env.MEMOIRE && heure.getUTCHours() === 4 && heure.getUTCMinutes() < 15) await purger(env.MEMOIRE);
   },
 };

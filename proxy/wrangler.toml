@@ -37,3 +37,50 @@ simple = { limit = 900, period = 60 }
 name = "RL_AMONT"
 namespace_id = "1002"
 simple = { limit = 600, period = 60 }
+
+# --- Les parts de la version web -----------------------------------------------------
+#
+# La clé ITAD est la même pour tout le monde. La Boutique web dit pour qui elle demande
+# (`x-torii-part`, cf. `refusDePasser`), et seul ce qui part vraiment chez ITAD est compté.
+# 🔑 Une vingtaine d'appels en 4 s la saturent pour TOUS les joueurs, appli PC comprise
+# (01/11/2026), et des refus arrivent dès une centaine en 5 minutes (19/12/2026).
+
+# Les comptes connectés, tous ensemble.
+[[ratelimits]]
+name = "RL_WEB"
+namespace_id = "1003"
+simple = { limit = 10, period = 10 }
+
+# Un même compte : les deux tiers du plafond ci-dessus au plus, dans la durée. Un compte se crée
+# librement : sans cette part, un seul suffirait à priver tous les autres de prix.
+[[ratelimits]]
+name = "RL_COMPTE"
+namespace_id = "1004"
+simple = { limit = 40, period = 60 }
+
+# Les visiteurs sans compte, tous ensemble. Bas tant que la vraie limite d'ITAD n'est pas connue :
+# au-delà, ils voient ce que la mémoire sait déjà.
+[[ratelimits]]
+name = "RL_VISITEURS"
+namespace_id = "1005"
+simple = { limit = 15, period = 60 }
+
+# Un même visiteur (par connexion internet). Ouvrir une fiche jamais vue en demande trois.
+[[ratelimits]]
+name = "RL_VISITEUR"
+namespace_id = "1006"
+simple = { limit = 12, period = 60 }
+
+# --- La mémoire commune ----------------------------------------------------------------
+#
+# Ce que le comparateur a dit de chaque jeu, pour tous les joueurs (`src/memoire.js`). Une base à
+# part de celle des comptes : ce Worker est public et n'a pas à pouvoir la lire.
+# `database_id` est rendu par `npx wrangler d1 create torii-memoire`, une seule fois (voir README).
+[[d1_databases]]
+binding = "MEMOIRE"
+database_name = "torii-memoire"
+database_id = "00000000-0000-0000-0000-000000000000"  # à remplacer avant le premier déploiement
+
+# Les prix des jeux les plus demandés, redemandés d'avance tous les quarts d'heure.
+[triggers]
+crons = ["*/15 * * * *"]

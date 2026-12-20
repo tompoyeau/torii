@@ -60,17 +60,34 @@ Wrangler affiche l'URL publique, du type
 `https://torii-igdb-proxy.<ton-sous-domaine>.workers.dev`.
 **C'est cette URL qu'il faut donner à Torii** (voir intégration côté app).
 
-Vérifie au passage que les deux limites sont bien attachées — wrangler les liste à la fin
+Vérifie au passage que les six limites sont bien attachées — wrangler les liste à la fin
 du déploiement :
 
 ```
 env.RL_TOTAL (900 requests/60s)      Rate Limit
 env.RL_AMONT (600 requests/60s)      Rate Limit
+env.RL_WEB (10 requests/10s)         Rate Limit
+env.RL_COMPTE (40 requests/60s)      Rate Limit
+env.RL_VISITEURS (15 requests/60s)   Rate Limit
+env.RL_VISITEUR (12 requests/60s)    Rate Limit
 ```
 
 ⚠️ Si elles n'apparaissent pas, le Worker répond **503** à tout : c'est voulu (voir
 « Protection » plus bas). Elles exigent **wrangler 4** ; wrangler 3 ignore silencieusement
 la section `[[ratelimits]]`.
+
+### 2 ter. La mémoire commune (base D1)
+
+Les réponses d'ITAD y sont gardées jeu par jeu, pour tous les joueurs (voir « La mémoire commune »).
+Une seule fois :
+
+```bash
+npx wrangler d1 create torii-memoire          # reporter l'identifiant dans wrangler.toml
+npx wrangler d1 migrations apply torii-memoire --remote
+```
+
+Puis redéployer. ⚠️ Dans cet ordre, et **avant** `store/` et la version web : la Boutique ne s'ouvre
+aux visiteurs que parce que ce Worker les compte.
 
 ### 3. Tester
 
@@ -111,11 +128,18 @@ script. Deux mécanismes seulement tiennent la porte :
    le monde possède Fortnite ou Minecraft, et la première personne qui les demande paie
    pour toutes les suivantes. IGDB : 24 h (7 jours pour `genres`). ITAD : de 5 min à 30 jours
    selon l'endpoint (`DUREES_ITAD`, `src/secours.js`), **rien** pour les prix. Les réponses en
-   POST ont pour clé l'empreinte du pays et de la liste.
+   POST ont pour clé l'empreinte du pays et de la liste. Ce cache est propre à chaque centre de
+   données ; la mémoire commune, plus bas, vaut pour tous.
 2. **Deux limites par adresse IP.** `RL_AMONT` (600/min) ne compte que ce qui sort
    vraiment vers IGDB ou ITAD — un cache-hit ne consomme donc rien. `RL_TOTAL` (900/min)
    compte tout, et protège le quota de requêtes du compte Cloudflare, que le Worker
    `torii-api` partage avec celui-ci. Dépassement → **429** avec `Retry-After`.
+
+La version web passe par `torii-store`, donc par une adresse commune : `RL_WEB` borne le service,
+`RL_COMPTE` chaque compte, `RL_VISITEUR` chaque connexion internet sans compte, et `RL_VISITEURS` tous
+les visiteurs ensemble. Une foule de visiteurs ne prend donc pas la part des joueurs. `store/` dit pour
+qui il demande dans `x-torii-part` ; l'en-tête ne sert qu'à restreindre, l'envoyer soi-même ne donne rien.
+Comme les autres, ces limites ne comptent que ce qui part vraiment vers ITAD.
 
 Calibrage : le client se throttle déjà à 300 ms par appel, et une recherche par nom coûte
 au plus deux appels — le plafond d'un Torii légitime est donc d'environ **200 appels/min**,
@@ -137,6 +161,30 @@ descriptive, pour tout le monde, sans recours rapide.
 - ITAD : 1 000 requêtes par 5 min annoncées, moins si l'adresse e-mail du compte n'est pas vérifiée.
   Mesuré en décembre 2026 : des refus dès une centaine de requêtes en quelques minutes.
 
+## La mémoire commune
+
+Le premier joueur qui demande un jeu paie pour tous les autres (`src/memoire.js`, base D1
+`torii-memoire`). La question est découpée **jeu par jeu** : les jeux connus sortent de la base, et les
+autres partent vers ITAD en **un seul appel**.
+
+| Réponse | Gardée | De secours, si ITAD refuse |
+|---|---|---|
+| Prix dans une liste | 20 min | 6 h |
+| Prix d'un jeu seul (une fiche) | 5 min | 6 h |
+| Abonnements | 6 h | 1 jour |
+| Identifiant d'un jeu Steam | 30 jours, 1 jour s'il est inconnu | 90 jours |
+| Recherche | 6 h | 6 h |
+| Description d'un jeu | 1 jour | 1 jour |
+
+- Une promo terminée n'est jamais rendue, même gardée depuis une minute.
+- Toutes les **15 min** (`scheduled`), les jeux demandés au moins deux fois sont rafraîchis, 200 au plus
+  et en trois appels au plus. Un jeu que personne ne demande plus en sort. La nuit, le vieux est purgé.
+- **Aucune question n'y est écrite** : une recherche a pour clé son empreinte, et rien ne dit qui a
+  demandé quoi.
+- ⚠️ D1 gratuit : 100 000 écritures par jour **pour tout le compte Cloudflare**, comptes Torii compris.
+  Le Worker compte les siennes et s'arrête à 40 000 (`MAX_ECRITURES`) ; il lit toujours.
+- Une base absente ou en panne ne coupe rien : le Worker redemande à ITAD.
+
 ## Quand ITAD refuse
 
 La clé est la même pour tous les joueurs : un refus (429) les touche tous. `src/secours.js` :
@@ -154,5 +202,5 @@ Une panne d'ITAD (5xx, réseau) sert aussi la dernière réponse, sans mettre en
 `npx wrangler tail` montre chaque refus, avec les en-têtes de limite d'ITAD et jamais la clé.
 
 ```bash
-npm test     # node --test, sans réseau
+npm test     # node --test, sans réseau ; Node 22.13 au moins (la base tourne sur node:sqlite)
 ```

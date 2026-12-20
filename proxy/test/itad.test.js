@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { oublierEtat, sansOffresFinies } from "../src/secours.js";
 import worker from "../src/worker.js";
+import { limites } from "./outils.js";
 
 const ORIGINE = "https://proxy.example";
 let entrees;
@@ -30,11 +31,10 @@ beforeEach(() => {
 
 async function demander(chemin, corps) {
   const attentes = [];
-  const libre = { limit: async () => ({ success: true }) };
   const init = corps ? { method: "POST", body: JSON.stringify(corps) } : {};
   const reponse = await worker.fetch(
     new Request(`${ORIGINE}/itad/${chemin}`, init),
-    { ITAD_API_KEY: "secrete", RL_TOTAL: libre, RL_AMONT: libre },
+    { ITAD_API_KEY: "secrete", ...limites() },
     { waitUntil: (p) => attentes.push(p) },
   );
   await Promise.all(attentes);

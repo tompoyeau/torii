@@ -13,8 +13,9 @@ const JOUR = 86400;
  * Ce qu'on garde d'ITAD, par endpoint (secondes).
  *
  * `frais` : servi sans rappeler ITAD. Court pour ce qui porte des prix, long pour ce qui
- * décrit un jeu. 🔑 Jamais pour `games/prices/v3` : une remise affichée avec cinq minutes de
- * retard vaudrait moins que les appels économisés.
+ * décrit un jeu. ⚠️ Les questions sur une liste de jeux (prix, abonnements, appids) passent
+ * d'abord par la mémoire commune, qui a ses propres durées (`memoire.js`) ; celles d'ici ne
+ * servent que si elle est en panne.
  *
  * `secours` : la dernière réponse connue, servie SEULEMENT quand ITAD refuse ou ne répond pas
  * (voir `secours`). Elle part datée, pour que le client puisse dire de quand sont ses prix.
@@ -152,11 +153,15 @@ export function sansOffresFinies(endpoint, texte, instant = Date.now()) {
 export async function secours(cle, endpoint, attente) {
   const garde = cle && (await caches.default.match(cle));
   if (!garde) return null;
-  return new Response(sansOffresFinies(endpoint, await garde.text()), {
+  return reponseDeSecours(sansOffresFinies(endpoint, await garde.text()), garde.headers.get("x-torii-releve") ?? 0, attente);
+}
+
+export function reponseDeSecours(corps, releve, attente) {
+  return new Response(corps, {
     headers: {
       "content-type": "application/json",
       "cache-control": "no-store",
-      "x-torii-releve": garde.headers.get("x-torii-releve") ?? "0",
+      "x-torii-releve": String(releve),
       "x-torii-reprise": String(attente),
     },
   });
