@@ -314,7 +314,7 @@ const detailOffre = (p: StorePrice) =>
             <section class="sd-sec">
               <h4>{{ t("fiche.apropos") }}</h4>
               <p v-if="product.description" class="desc">{{ product.description }}</p>
-              <p v-else class="desc dim">{{ t("fiche.aucuneDescription") }}</p>
+              <p v-else-if="!product.aCompleter" class="desc dim">{{ t("fiche.aucuneDescription") }}</p>
               <StoreSheetBlocs v-if="product.steam" :key="product.gameId" :blocs="product.steam.description" />
             </section>
 
@@ -508,7 +508,9 @@ const detailOffre = (p: StorePrice) =>
 .sd.open { opacity: 1; visibility: visible; }
 .sd-banner { position: relative; height: 40vh; min-height: 300px; overflow: hidden; }
 .sd-banner-art { position: absolute; inset: 0; }
-.sd-banner-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; display: block; }
+.sd-banner-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; display: block; animation: sd-apparait 0.35s ease-out; }
+/* La bannière arrive souvent après le reste de la fiche : en fondu, pas d'un coup. */
+@keyframes sd-apparait { from { opacity: 0; } }
 .sd-scrim { position: absolute; inset: 0; background: linear-gradient(0deg, var(--bg) 1%, rgba(10, 7, 16, 0.25) 45%, rgba(10, 7, 16, 0.55) 100%); }
 /* Sous la barre du haut, qui passe par-dessus la bannière (`--hauteur-barre-fiche`, style.css). */
 .sd-nav {

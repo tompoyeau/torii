@@ -1,6 +1,7 @@
 import { langueCourante, t } from "../i18n";
 import { instantGamingPertinent, regionCourante } from "../i18n/regions";
-import { ref } from "vue";
+import { reactive, ref, toRaw } from "vue";
+import { champsDuComplement } from "../lib/complement";
 import {
   clearExcludedStores as clearExcludedStoresBackend,
   getExcludedStores,
@@ -9,6 +10,7 @@ import {
   setStoreExcluded,
   storeDeals,
   storeGame,
+  storeGameComplement,
   storeIdForSteam,
   storeReprise,
   storeSearch,
@@ -323,14 +325,30 @@ async function suivreFiche(fiche: StoreGame | null, gameId: string) {
   if (fiche && !prevu) fichesVues.set(cleFiche(gameId), { fiche, at: Date.now() });
 }
 
+/**
+ * Complète une fiche affichée sans attendre IGDB (bannière, et ce que Steam n'a pas donné).
+ *
+ * Sur place, et pas par une copie : c'est le même objet qui est affiché et retenu dans
+ * `fichesVues`, peu importe lequel des deux arrive en premier.
+ */
+async function completerFiche(fiche: StoreGame | null) {
+  if (!fiche?.aCompleter || !fiche.appId) return;
+  const plus = await storeGameComplement(fiche.appId, fiche.title);
+  Object.assign(reactive(fiche), champsDuComplement(fiche, plus));
+}
+
 /** Relit la fiche ouverte sans l'effacer : des prix du moment à la place de ceux de secours. */
 async function relireFiche(gameId: string) {
   const fiche = await storeGame(gameId);
   if (selectedGameId.value !== gameId) return;
   if (fiche) {
+    // Ce que Steam dit du jeu n'a pas changé : le garder évite de couper une vidéo en cours.
+    const avant = toRaw(product.value);
+    if (avant?.steam) fiche.steam = toRaw(avant.steam);
     product.value = fiche;
     productIndisponible.value = false;
     productLoading.value = false;
+    void completerFiche(fiche);
   }
   await suivreFiche(fiche ?? product.value, gameId);
 }
@@ -355,6 +373,7 @@ async function openProduct(gameId: string) {
     product.value = reel ?? (demo() ? mockGame(gameId) : null);
     productIndisponible.value = !product.value;
     productLoading.value = false;
+    void completerFiche(reel);
     if (!demo()) await suivreFiche(reel, gameId);
   }
 }

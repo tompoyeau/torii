@@ -979,6 +979,11 @@ export async function storeGame(gameId: string): Promise<StoreGame | null> {
   return await call<StoreGame | null>("store_game", { gameId }, null);
 }
 
+/** Boutique — ce qu'IGDB ajoute à une fiche qui ne l'a pas attendu (`aCompleter`). `null` hors Tauri. */
+export async function storeGameComplement(appId: number, title: string): Promise<GameMeta | null> {
+  return await call<GameMeta | null>("store_game_complement", { appId, title }, null);
+}
+
 /** Renvoie les boutiques masquées (revendeurs exclus), persistées côté Rust. `null` hors Tauri. */
 export async function getExcludedStores(): Promise<string[] | null> {
   return await call<string[] | null>("get_excluded_stores", undefined, null);

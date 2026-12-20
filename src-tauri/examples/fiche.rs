@@ -19,6 +19,11 @@ fn main() {
         return;
     };
     println!("{} — fiche en {:.1} s", g.title, t.elapsed().as_secs_f32());
+    if let (true, Some(appid)) = (g.a_completer, g.app_id) {
+        let t = std::time::Instant::now();
+        let c = store::complement(appid, &g.title, &dir);
+        println!("  complément IGDB en {:.1} s : {:?}", t.elapsed().as_secs_f32(), c.hero_url);
+    }
     println!("  appid {:?} · sortie {:?} · dev {:?} · éditeur {:?}", g.app_id, g.release_date, g.developers, g.publishers);
     println!("  notes : {:?}", g.reviews.iter().map(|r| format!("{} {}", r.source, r.score)).collect::<Vec<_>>());
     println!("  joueurs 24 h {:?} · record {:?} · suivi par {:?}", g.players_day, g.players_peak, g.waitlisted);

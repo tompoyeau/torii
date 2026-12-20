@@ -2193,9 +2193,20 @@ fin et son code promo.
 - **+ 2 appels Steam sans clé**, en parallèle (`fiche::fiche`) : `GetItems` (captures,
   bandes-annonces, langues avec voix/sous-titres, tags, avis) et `appdetails` (configuration,
   catégories traduites par Steam, succès, classification, DLC, site, description).
-- `store::game` lance désormais tout **en parallèle** une fois `games/info/v2` reçu
-  (prix, Instant Gaming, IGDB, description traduite, fiche Steam) : 2,3 s pour Cyberpunk
-  2077 avec tout ça, au lieu d'additionner les allers-retours.
+- `store::game` lance tout **en parallèle** une fois `games/info/v2` reçu (prix, Instant
+  Gaming, description traduite, fiche Steam) et attend le plus lent.
+- 🔑 **LA FICHE N'ATTEND PAS IGDB** pour un jeu vendu sur Steam. Mesuré le 20/12/2026 sur huit
+  jeux jamais ouverts : IGDB répondait en 1,1 à 1,8 s, tout le reste en 0,3 à 0,4 s. Elle part
+  donc avec `aCompleter`, et `useStore.completerFiche` demande la suite
+  (`store_game_complement`) : 0,4 à 0,5 s au lieu de 1,25 à 1,9 s, 1 s quand Instant Gaming
+  nomme le jeu autrement.
+  - IGDB **comble, il ne remplace pas** (`lib/complement.ts`). Seule la bannière l'attend :
+    montrer celle de Steam d'abord la ferait changer sous les yeux.
+  - Déjà connu d'IGDB (`igdb::deja_su`) : tout part ensemble. Absent de Steam : la fiche attend
+    IGDB, sa seule source de texte et de captures.
+  - Les 300 ms entre deux appels à IGDB ne valent que pour une passe de plusieurs jeux
+    (`igdb::espacer`).
+  - Le Worker `store/` attend toujours IGDB : il n'a pas ces pauses.
 - 🔑 **AUCUN HTML NE PASSE À L'INTERFACE.** La description et la configuration de Steam
   sont du HTML : `fiche::blocs` et `fiche::configuration` les convertissent en blocs
   typés (paragraphe, intertitre, puce, image, vidéo) et en lignes « libellé : valeur ».

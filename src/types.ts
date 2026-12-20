@@ -539,6 +539,8 @@ export interface StoreGame {
   developer?: string | null;
   year?: number | null;
   screenshots: string[];
+  /** Affichée sans attendre IGDB, dont la part se demande ensuite (`storeGameComplement`). */
+  aCompleter?: boolean;
 }
 
 /** Un ami Steam avec sa présence (commande Rust `steam_friends`). */

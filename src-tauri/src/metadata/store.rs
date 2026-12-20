@@ -175,6 +175,8 @@ pub struct StoreGame {
     pub developer: Option<String>,
     pub year: Option<i64>,
     pub screenshots: Vec<String>,
+    /// La fiche est partie sans attendre IGDB : le reste se demande à [`complement`].
+    pub a_completer: bool,
 }
 
 // --- Accès HTTP au proxy ITAD -------------------------------------------------
@@ -762,6 +764,13 @@ pub fn game(game_id: &str, config_dir: &Path) -> Option<StoreGame> {
         },
     };
 
+    // 🔑 IGDB EST LE PLUS LENT, ET DE LOIN (1,1 à 1,8 s quand tout le reste tient en 0,3 à
+    // 0,4 s, mesuré le 20/12/2026 sur huit jeux). Or un jeu vendu sur Steam a déjà tout ce qui
+    // se lit : textes, captures, vidéos. La fiche part donc sans l'attendre, et l'interface
+    // demande le reste à [`complement`]. Ailleurs que sur Steam, IGDB est la seule source.
+    let su = super::igdb::deja_su(&dto.id, config_dir);
+    let a_completer = su.is_none() && app_id.is_some();
+
     // 2. Tout le reste, en parallèle.
     let (entry, ig, igdb, description_traduite, steam) = std::thread::scope(|s| {
         // Prix par boutique (comparatif) + plus bas historiques, en un seul appel.
@@ -779,11 +788,10 @@ pub fn game(game_id: &str, config_dir: &Path) -> Option<StoreGame> {
                 .flatten()
         });
         // Enrichissement descriptif via IGDB (cache disque partagé).
-        let igdb = s.spawn(|| {
-            super::igdb::fill_metadata(std::slice::from_ref(&dto), config_dir, |_| {})
-                .into_iter()
-                .next()
-                .map(|(_, meta)| meta)
+        let igdb = s.spawn(|| match su {
+            Some(meta) => meta,
+            None if a_completer => None,
+            None => demander_igdb(&dto, config_dir),
         });
         // Description dans la langue de l'interface quand le jeu est identifié sur Steam.
         //
@@ -876,6 +884,7 @@ pub fn game(game_id: &str, config_dir: &Path) -> Option<StoreGame> {
         releve: entry.as_ref().and_then(secours::releve),
         prices,
         steam,
+        a_completer,
         ..Default::default()
     };
 
@@ -895,18 +904,43 @@ pub fn game(game_id: &str, config_dir: &Path) -> Option<StoreGame> {
         out.description = description_traduite;
     }
 
-    // 5. Repli visuel via le CDN Steam si appid connu.
-    if let Some(appid) = &steam_app_id {
-        let cdn = "https://cdn.cloudflare.steamstatic.com/steam/apps";
-        if out.hero_url.is_none() {
-            out.hero_url = Some(format!("{cdn}/{appid}/library_hero.jpg"));
+    // 5. Repli visuel via le CDN Steam si appid connu. La bannière, elle, attend IGDB : montrer
+    //    celle de Steam d'abord la ferait changer sous les yeux une demi-seconde plus tard.
+    if let Some(appid) = app_id {
+        if out.hero_url.is_none() && !a_completer {
+            out.hero_url = Some(banniere_steam(appid));
         }
         if out.cover_url.is_none() {
-            out.cover_url = Some(format!("{cdn}/{appid}/library_600x900.jpg"));
+            out.cover_url = Some(format!("{CDN_STEAM}/{appid}/library_600x900.jpg"));
         }
     }
 
     Some(out)
+}
+
+fn banniere_steam(appid: u64) -> String {
+    format!("{CDN_STEAM}/{appid}/library_hero.jpg")
+}
+
+fn demander_igdb(dto: &GameDto, config_dir: &Path) -> Option<super::igdb::IgdbMeta> {
+    super::igdb::fill_metadata(std::slice::from_ref(dto), config_dir, |_| {})
+        .into_iter()
+        .next()
+        .map(|(_, meta)| meta)
+}
+
+/// Ce qu'IGDB ajoute à une fiche partie sans l'attendre ([`StoreGame::a_completer`]). Porte
+/// toujours une bannière, celle de Steam à défaut.
+pub fn complement(appid: u64, title: &str, config_dir: &Path) -> super::igdb::IgdbMeta {
+    let dto = GameDto {
+        id: format!("steam:{appid}"),
+        platform: "steam".into(),
+        title: title.to_string(),
+        ..Default::default()
+    };
+    let mut meta = demander_igdb(&dto, config_dir).unwrap_or_default();
+    meta.hero_url.get_or_insert_with(|| banniere_steam(appid));
+    meta
 }
 
 /// Une ligne du comparatif de la fiche, depuis une offre `games/prices/v3`.

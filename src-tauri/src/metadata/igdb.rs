@@ -284,7 +284,7 @@ pub fn lien_partage(id: Option<&str>, titre: &str, dir: &Path) -> Option<String>
     let en_cache = id.and_then(|id| load_cache(dir).get(id).cloned().flatten()).and_then(|m| m.igdb_id);
     let igdb_id = match en_cache {
         Some(i) => i,
-        None => match name_meta(titre, false) {
+        None => match name_meta(titre, false, true) {
             Issue::Trouve(meta) => meta.igdb_id?,
             _ => return None,
         },
@@ -386,6 +386,17 @@ enum Reponse {
     /// Limite du proxy atteinte (429). Comme `Panne`, mais il faut en plus arrêter la
     /// passe : les appels suivants seraient refusés de la même façon.
     Limite,
+}
+
+/// Espace les appels d'une passe, pour rester sous la limite d'IGDB.
+///
+/// Un jeu `seul` (une fiche qu'on ouvre) n'a rien à espacer : deux ou trois appels en tout, et
+/// quelqu'un qui attend devant l'écran. Mesuré le 20/12/2026 : ces pauses faisaient 0,6 s sur
+/// les 1,1 à 1,8 s d'une fiche.
+fn espacer(seul: bool) {
+    if !seul {
+        std::thread::sleep(Duration::from_millis(CALL_DELAY_MS));
+    }
 }
 
 /// POST une requête Apicalypse au proxy.
@@ -714,7 +725,7 @@ fn steam_metas(appids: &[String]) -> PasseSteam {
             }
             Reponse::Panne => continue,
         };
-        std::thread::sleep(Duration::from_millis(CALL_DELAY_MS));
+        espacer(appids.len() == 1);
 
         // id du jeu IGDB → appid Steam.
         let mut gid_to_appid: HashMap<i64, String> = HashMap::new();
@@ -751,7 +762,7 @@ fn steam_metas(appids: &[String]) -> PasseSteam {
             }
             Reponse::Panne => continue,
         };
-        std::thread::sleep(Duration::from_millis(CALL_DELAY_MS));
+        espacer(appids.len() == 1);
 
         // Le second appel a répondu : le reste du lot est tranché lui aussi.
         for appid in chunk {
@@ -1139,7 +1150,7 @@ fn noms_exacts(jeux: &[&GameDto]) -> Groupe {
         .join(" | ");
     match query("games", &format!("{FIELDS} where {conditions}; limit 500;")) {
         Reponse::Corps(Value::Array(fiches)) => {
-            std::thread::sleep(Duration::from_millis(CALL_DELAY_MS));
+            espacer(jeux.len() == 1);
             let trouves = cibles
                 .iter()
                 .filter_map(|(g, cible, _)| {
@@ -1158,8 +1169,8 @@ fn noms_exacts(jeux: &[&GameDto]) -> Groupe {
 /// Métadonnées d'un jeu non-Steam par son titre : match exact puis repli `search`.
 ///
 /// `exact_fait` : la correspondance exacte a déjà été demandée (`noms_exacts`) et n'a rien
-/// donné — inutile de la redemander, on passe directement au repli.
-fn name_meta(title: &str, exact_fait: bool) -> Issue {
+/// donné — inutile de la redemander, on passe directement au repli. `seul` : voir [`espacer`].
+fn name_meta(title: &str, exact_fait: bool, seul: bool) -> Issue {
     let clean = clean_title(title);
     if clean.is_empty() {
         return Issue::Absent;
@@ -1182,7 +1193,7 @@ fn name_meta(title: &str, exact_fait: bool) -> Issue {
         );
         match query("games", &body) {
             Reponse::Corps(Value::Array(arr)) => {
-                std::thread::sleep(Duration::from_millis(CALL_DELAY_MS));
+                espacer(seul);
                 for g in &arr {
                     if nom_correspond(g, &target) {
                         return Issue::Trouve(parse_meta(g));
@@ -1202,7 +1213,7 @@ fn name_meta(title: &str, exact_fait: bool) -> Issue {
     let body = format!("search \"{clean}\"; {FIELDS} limit 15;");
     match query("games", &body) {
         Reponse::Corps(Value::Array(arr)) => {
-            std::thread::sleep(Duration::from_millis(CALL_DELAY_MS));
+            espacer(seul);
             for g in &arr {
                 if nom_correspond(g, &target) {
                     return Issue::Trouve(parse_meta(g));
@@ -1215,6 +1226,23 @@ fn name_meta(title: &str, exact_fait: bool) -> Issue {
     }
 
     Issue::Absent
+}
+
+/// Ce qu'on sait déjà d'un jeu, sans réseau. `None` : il faudrait le demander à IGDB.
+/// `Some(None)` : cherché récemment, introuvable.
+pub fn deja_su(id: &str, config_dir: &Path) -> Option<Option<IgdbMeta>> {
+    match load_cache(config_dir).remove(id)? {
+        Some(meta) => meta.classement.is_some().then(|| {
+            let mut lot = [(String::new(), meta)];
+            traduire_lot(&mut lot);
+            let [(_, meta)] = lot;
+            Some(meta)
+        }),
+        None => load_absences(config_dir)
+            .get(id)
+            .is_some_and(|&quand| maintenant().saturating_sub(quand) < DUREE_ABSENT)
+            .then_some(None),
+    }
 }
 
 /// Remplit la métadonnée descriptive de tous les jeux (Steam en masse + autres par nom),
@@ -1357,7 +1385,7 @@ pub fn fill_metadata(
         if limite {
             break;
         }
-        match name_meta(&g.title, exact_fait) {
+        match name_meta(&g.title, exact_fait, games.len() == 1) {
             Issue::Trouve(meta) => {
                 cache.insert(g.id.clone(), Some(meta.clone()));
                 dirty = true;
@@ -1446,6 +1474,36 @@ fn noter_absent(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Une fiche n'attend IGDB que pour un jeu dont on ne sait rien : ni trouvé, ni cherché en
+    /// vain ces derniers jours.
+    #[test]
+    fn ce_qu_on_sait_deja_se_lit_sans_reseau() {
+        let dir = std::env::temp_dir().join(format!("torii-igdb-su-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let complete = IgdbMeta {
+            genre: Some("Shooter".into()),
+            classement: Some(Classement::default()),
+            ..Default::default()
+        };
+        let mut cache = MetaCache::default();
+        cache.insert("steam:1".into(), Some(complete));
+        cache.insert("steam:2".into(), Some(IgdbMeta::default())); // d'avant les catégories
+        cache.insert("steam:3".into(), None);
+        cache.insert("steam:4".into(), None);
+        save_cache(&dir, &cache);
+        let mut absences = Absences::default();
+        absences.insert("steam:3".into(), maintenant());
+        absences.insert("steam:4".into(), maintenant() - DUREE_ABSENT - 1);
+        save_absences(&dir, &absences);
+
+        assert!(matches!(deja_su("steam:1", &dir), Some(Some(_))));
+        assert!(deja_su("steam:2", &dir).is_none());
+        assert!(matches!(deja_su("steam:3", &dir), Some(None)));
+        assert!(deja_su("steam:4", &dir).is_none());
+        assert!(deja_su("steam:5", &dir).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// La table des genres doit couvrir TOUT le vocabulaire IGDB (relevé sur `/genres`),
     /// une fois passé par `clean_genre` qui abrège les sigles entre parenthèses. Un genre

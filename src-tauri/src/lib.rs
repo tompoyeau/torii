@@ -1248,6 +1248,19 @@ async fn store_game(
         .map_err(|e| e.to_string())
 }
 
+/// Boutique — ce qu'IGDB ajoute à une fiche affichée sans l'attendre (`aCompleter`).
+#[tauri::command]
+async fn store_game_complement(
+    app: tauri::AppHandle,
+    app_id: u64,
+    title: String,
+) -> Result<metadata::igdb::IgdbMeta, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || metadata::store::complement(app_id, &title, &dir))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Liste d'amis Steam + présence (en ligne / en jeu), via la session stockée.
 /// Renvoie une liste vide si Steam n'est pas connecté.
 #[tauri::command]
@@ -2719,6 +2732,7 @@ pub fn run() {
             store_suggest,
             store_reprise,
             store_game,
+            store_game_complement,
             steam_friends,
             steam_me,
             steam_achievements,
