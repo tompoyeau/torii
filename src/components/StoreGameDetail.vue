@@ -13,7 +13,7 @@ import { useUi } from "../composables/useUi";
 import { useModaleDeNavigation, useNavigation } from "../composables/useNavigation";
 import { avecRaccourci } from "../composables/useRaccourcis";
 import { ouvrirPage } from "../composables/usePageWeb";
-import { installSource } from "../lib/tauri";
+import { installSource, storeLienInstantGaming } from "../lib/tauri";
 import { activation, dateLongue, descripteur, libelleAvis, libelleFin, libelleSortie, pageSteam, rechercheInstantGaming, tonAvis } from "../lib/boutique";
 import { formatPrix } from "../lib/format";
 import { MODE_WEB } from "../lib/mode";
@@ -139,6 +139,27 @@ watch(selectedGameId, () => {
   zoom.value = null;
   if (panneau.value) panneau.value.scrollTop = 0;
 });
+
+/**
+ * L'adresse du jeu sur Instant Gaming, demandée une fois la fiche affichée (sans la retarder), et
+ * seulement là où l'on paie en euros. Tant qu'elle n'est pas connue, ou si le jeu n'y est pas
+ * trouvé, le bouton ouvre la recherche. ⚠️ Une adresse, jamais un prix : accord avec IsThereAnyDeal.
+ */
+const lienInstantGaming = ref<string | null>(null);
+watch(
+  () => (product.value && instantGamingPertinent.value ? product.value : null),
+  async (p) => {
+    lienInstantGaming.value = null;
+    if (!p) return;
+    const lien = await storeLienInstantGaming(p.title, p.appId ?? null);
+    if (product.value?.gameId === p.gameId) lienInstantGaming.value = lien;
+  },
+  { immediate: true },
+);
+function ouvrirInstantGaming() {
+  const p = product.value;
+  if (p) ouvrirPage(lienInstantGaming.value ?? rechercheInstantGaming(p.title));
+}
 
 /** Le jeu est déjà dans la bibliothèque : on le dit, et on y mène. */
 const possede = computed(() => (product.value ? possession(product.value.title, product.value.appId) : null));
@@ -465,9 +486,10 @@ const detailOffre = (p: StorePrice) =>
           <div v-if="product && instantGamingPertinent" class="infos ailleurs">
             <span class="compare-label">{{ t("boutique.produit.ailleurs.titre") }}</span>
             <span>{{ t("boutique.produit.ailleurs.aide") }}</span>
-            <button class="btn-ailleurs" @click="ouvrirPage(rechercheInstantGaming(product.title))">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" /></svg>
-              {{ t("boutique.produit.ailleurs.bouton") }}
+            <button class="btn-ailleurs" @click="ouvrirInstantGaming">
+              <svg v-if="lienInstantGaming" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
+              <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" /></svg>
+              {{ lienInstantGaming ? t("boutique.produit.ailleurs.voir") : t("boutique.produit.ailleurs.bouton") }}
             </button>
           </div>
 

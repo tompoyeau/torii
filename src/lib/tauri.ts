@@ -984,6 +984,15 @@ export async function storeGameComplement(appId: number, title: string): Promise
   return await call<GameMeta | null>("store_game_complement", { appId, title }, null);
 }
 
+/**
+ * Boutique — l'adresse d'un jeu sur Instant Gaming, pour le bouton de la fiche. Une adresse, jamais
+ * un prix (accord avec IsThereAnyDeal). `null` s'il n'y est pas, si le site n'a pas répondu, ou
+ * hors Tauri : le bouton ouvre alors la recherche.
+ */
+export async function storeLienInstantGaming(title: string, appId: number | null): Promise<string | null> {
+  return await call<string | null>("store_instant_gaming", { title, appId }, null);
+}
+
 /** Renvoie les boutiques masquées (revendeurs exclus), persistées côté Rust. `null` hors Tauri. */
 export async function getExcludedStores(): Promise<string[] | null> {
   return await call<string[] | null>("get_excluded_stores", undefined, null);

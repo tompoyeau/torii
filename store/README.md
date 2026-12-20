@@ -73,6 +73,7 @@ et `exclus`, répété pour chaque revendeur masqué.
 | `GET /v1/suggest?q=` | `store_suggest` | `StoreSuggestion[]` |
 | `GET /v1/id-for-steam/{appid}` | `store_id_for_steam` | `{ id }` |
 | `GET /v1/share?titre=` | `lien_partage` | `{ lien }` |
+| `GET /v1/instant-gaming?titre=&appId=` | `store_instant_gaming` | `{ lien }` : l'adresse du jeu sur Instant Gaming (édition PC, Steam d'abord), `null` s'il n'y est pas, 503 si le site ne répond pas. ⚠️ Une adresse, jamais un prix (accord avec IsThereAnyDeal) ; une semaine de cache |
 | `GET /v1/prices?ids=a,b` | `wishlist_all` (prix) | `{ prices: { [id]: … } }` : 200 identifiants ITAD au plus, le front découpe |
 | `GET /v1/subs?ids=a,b` | `store_abonnements` | `{ subs: { [id]: Abonnement[] } }` : 200 identifiants ITAD au plus, liste vide = aucun abonnement, 503 si le comparateur ne répond pas |
 | `GET /v1/gamepass?titre=Hades` | `store_gamepass_formules` | `{ formules: ["essential", "premium", "ultimate", "pc"] }` : les formules du Game Pass selon Microsoft, liste vide si le jeu n'y est pas trouvé, 503 si Microsoft ne répond pas |

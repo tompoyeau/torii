@@ -27,7 +27,8 @@ import { lienPartage, lienSteam, metaSteam, metaTitre } from "./igdb.js";
 import { fichePossede, joueursEnCeMoment } from "./possede.js";
 import { deals, search, suggest, triItad } from "./offres.js";
 import { game } from "./produit.js";
-import { sortiesOuPanne } from "./steam.js";
+import { appdetails, sortiesOuPanne } from "./steam.js";
+import { lienInstantGaming } from "./instant_gaming.js";
 import { MAX_ABONNEMENTS, abonnementsGroupes } from "./itad.js";
 import { MAX_TITRE_GAMEPASS, formulesGamePass, titreNormalise } from "./gamepass.js";
 import { extras, home, idPourSteam, parcourir, rayonValide, shelf, tagsBoutique, valeurTri } from "./vitrine.js";
@@ -51,6 +52,7 @@ const DIX_MINUTES = 600;
 const CINQ_MINUTES = 300;
 const UN_JOUR = 86_400;
 const SIX_HEURES = 21_600;
+const UNE_SEMAINE = 604_800;
 
 // --- Réponses ---------------------------------------------------------------------
 
@@ -211,6 +213,20 @@ const ROUTES = {
     if (!cle) return json({ formules: [] });
     return servir(ctx, "gamepass", [cle], UN_JOUR, () => formulesGamePass(ctx, titre), {
       parLangue: false,
+      parExclus: false,
+    });
+  },
+
+  // L'adresse d'un jeu sur Instant Gaming, pour le bouton de la fiche. ⚠️ Une ADRESSE, jamais un
+  // prix (accord avec IsThereAnyDeal) : d'où une semaine de cache, la règle des six heures ne
+  // visant que les prix. Le front ne la demande que là où l'on paie en euros.
+  "/v1/instant-gaming": (ctx, q) => {
+    const titre = (q.get("titre") ?? "").trim().slice(0, MAX_TITRE);
+    const appId = nombre(q.get("appId"), MAX_ID, null);
+    if (!titre) return json({ lien: null });
+    const nomSteam = async () => (appId === null ? null : ((await appdetails(ctx, appId))?.name?.trim() ?? null));
+    return servir(ctx, "ig", [titre.toLowerCase(), appId ?? ""], UNE_SEMAINE, () => lienInstantGaming(ctx, titre, nomSteam), {
+      parRegion: false,
       parExclus: false,
     });
   },

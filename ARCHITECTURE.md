@@ -2076,8 +2076,13 @@ par la grille de résultats, comme avant.
 - 🔑 **ITAD EST LA SEULE SOURCE DE PRIX, et c'est la condition de leur accord** (20/12/2026). Aucun prix
   venu d'ailleurs, ni affiché ni lu, pas même « à part ». Un prix ne se garde pas plus de SIX HEURES, toutes
   mémoires confondues. Les visiteurs sans compte sont acceptés.
-  - Instant Gaming, lu sur son site jusqu'à la 0.35.0, n'est plus qu'un bouton de recherche
-    (`rechercheInstantGaming`), à l'écart de la comparaison et sans prix : c'est aussi leur demande.
+  - Instant Gaming, dont les prix étaient lus jusqu'à la 0.35.0, n'est plus qu'un bouton, à
+    l'écart de la comparaison et sans prix : c'est aussi leur demande. Sa recherche ne sert plus
+    qu'à trouver l'ADRESSE de la fiche du jeu (`metadata/instant_gaming.rs`, `store/src/instant_gaming.js`,
+    route `/v1/instant-gaming`) : « Voir sur Instant Gaming » y mène, « Chercher sur Instant Gaming »
+    (`rechercheInstantGaming`) sert de repli tant qu'elle n'est pas connue ou si le jeu n'y est
+    pas. Demandée une fois la fiche affichée, pour ne pas la retarder ; édition PC Steam d'abord,
+    puis les autres éditions PC, puis les clés mixtes console et PC. Ne jamais y relire un prix.
     Son encadré (« Ailleurs ») suit le bloc des prix comparés, titré « Prix comparés grâce à
     IsThereAnyDeal » (`SourcePrix en-tete`) : séparé d'eux, mais encore à l'écran. En bas de colonne, sous « Informations », personne ne le voyait.
 - 🔑 **LA MÉMOIRE COMMUNE : UN JEU DEMANDÉ PAR L'UN SERT À TOUS LES AUTRES** (`proxy/src/memoire.js`,

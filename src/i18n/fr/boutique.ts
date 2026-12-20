@@ -153,6 +153,7 @@ export default {
       titre: "Ailleurs",
       aide: "Instant Gaming ne fait pas partie des prix comparés ici.",
       bouton: "Chercher sur Instant Gaming",
+      voir: "Voir sur Instant Gaming",
     },
     acheter: "Acheter",
     vendeursMasques: "{n} vendeur masqué | {n} vendeurs masqués",

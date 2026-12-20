@@ -149,6 +149,7 @@ const en: Forme<typeof fr> = {
       titre: "Elsewhere",
       aide: "Instant Gaming isn't part of the prices compared here.",
       bouton: "Search on Instant Gaming",
+      voir: "View on Instant Gaming",
     },
     acheter: "Buy",
     vendeursMasques: "{n} hidden seller | {n} hidden sellers",

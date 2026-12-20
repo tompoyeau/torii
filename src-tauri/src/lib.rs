@@ -1261,6 +1261,17 @@ async fn store_game_complement(
         .map_err(|e| e.to_string())
 }
 
+/// Boutique — l'adresse d'un jeu sur Instant Gaming, pour le bouton de la fiche. Une adresse,
+/// jamais un prix (accord avec IsThereAnyDeal). `None` s'il n'y est pas ; erreur si le site n'a
+/// pas répondu (le front retombe alors sur la recherche).
+#[tauri::command]
+async fn store_instant_gaming(title: String, app_id: Option<u64>) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || metadata::instant_gaming::lien(&title, app_id))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|_| "Instant Gaming ne répond pas".to_string())
+}
+
 /// Liste d'amis Steam + présence (en ligne / en jeu), via la session stockée.
 /// Renvoie une liste vide si Steam n'est pas connecté.
 #[tauri::command]
@@ -2733,6 +2744,7 @@ pub fn run() {
             store_reprise,
             store_game,
             store_game_complement,
+            store_instant_gaming,
             steam_friends,
             steam_me,
             steam_achievements,

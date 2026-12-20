@@ -506,6 +506,8 @@ const COMMANDES: Record<string, (a: Args) => Promise<unknown>> = {
   store_suggest: ({ query }) => boutique("/v1/suggest", { q: query as string }),
   store_game: ({ gameId }) => boutique(`/v1/game/${encodeURIComponent(gameId as string)}`),
   store_id_for_steam: async ({ appId }) => (await boutique<{ id: string | null }>(`/v1/id-for-steam/${appId}`)).id,
+  store_instant_gaming: async ({ title, appId }) =>
+    (await boutique<{ lien: string | null }>("/v1/instant-gaming", { titre: title as string, appId: appId as number | null })).lien,
   lien_partage: async ({ titre }) => (await boutique<{ lien: string | null }>("/v1/share", { titre: titre as string })).lien,
 
   // Fiche d'un jeu de la bibliothèque. Le titre ne sert que si le PC n'a pas donné d'appid Steam.
