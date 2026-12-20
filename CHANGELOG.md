@@ -5,6 +5,13 @@ Les notes de chaque version sont extraites automatiquement par la CI (section
 Ajoute une section en tête avant de tagger une nouvelle version — **et sa traduction
 dans `CHANGELOG.en.md`**, qui alimente la page anglaise des notes de version.
 
+## 0.35.0
+- **Les prix ne tombent presque plus en panne.** Torii demande maintenant les prix de toute ta wishlist en deux fois, au lieu d'une demande par jeu, et ce qu'un joueur vient de consulter sert aussi aux autres. Le message « Le comparateur de prix ne répond pas » devrait devenir rare.
+- **Les derniers prix connus plutôt qu'une page vide.** Si le comparateur ne répond quand même pas, la Boutique et la wishlist affichent les derniers prix relevés, avec leur heure, et se mettent à jour toutes seules dès qu'il revient. Aucune alerte de promo ne part sur un de ces prix.
+- **Les fiches de la Boutique s'ouvrent plus vite** : deux à quatre fois plus vite pour un jeu que tu n'avais jamais ouvert.
+- **Partager un jeu de la Boutique.** Le bouton « Partager » d'une fiche de la Boutique copie maintenant un lien vers ce jeu sur la version web de Torii, avec ses prix comparés. Ton ami se connecte ou crée son compte gratuit, et la fiche s'ouvre.
+- **D'où viennent les prix.** La Boutique et la wishlist citent IsThereAnyDeal, le service qui les compare.
+
 ## 0.34.0
 - **La page « Game Pass » de la Boutique.** Un bouton « Game Pass », à côté de la wishlist, ouvre tout le catalogue du PC Game Pass : les ajouts récents, les jeux bientôt retirés, les plus populaires, puis la liste complète. Tu peux y chercher un jeu ou un studio, la trier de A à Z ou par ajouts récents, et masquer les jeux que tu as déjà. Un clic sur une jaquette ouvre la fiche du jeu et ses prix.
 - **Installer avec le Game Pass.** Sur cette page comme sur la fiche d'un jeu de la Boutique, un bouton ouvre le jeu dans l'appli Xbox, d'où tu l'installes. S'il est déjà installé par l'appli Xbox, le bouton devient « Jouer ». Torii ne sait pas si tu es abonné : sans abonnement, le jeu reste payant.

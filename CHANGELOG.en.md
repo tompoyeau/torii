@@ -5,6 +5,13 @@ English release notes page (`npm run build:notes` → `site/en/release-notes/`).
 Add each new version here at the same time as in `CHANGELOG.md`, with the same
 `## X.Y.Z` heading. UI labels quoted in a note must match the English app.
 
+## 0.35.0
+- **Prices hardly ever go missing.** Torii now asks for the prices of your whole wishlist in two requests instead of one per game, and what one player has just looked up also serves the others. The “The price comparator isn't responding right now” message should become rare.
+- **The last known prices instead of an empty page.** If the price comparator still doesn't respond, the Store and the wishlist show the last prices recorded, with their time, and update on their own as soon as it's back. No deal alert is ever sent for one of these prices.
+- **Store pages open faster**: two to four times faster for a game you had never opened.
+- **Share a game from the Store.** The “Share” button on a Store page now copies a link to that game on the web version of Torii, with its compared prices. Your friend signs in or creates a free account, and the page opens.
+- **Where the prices come from.** The Store and the wishlist credit IsThereAnyDeal, the service that compares them.
+
 ## 0.34.0
 - **The Store's “Game Pass” page.** A “Game Pass” button, next to the wishlist, opens the whole PC Game Pass catalog: recent additions, games leaving soon, the most popular ones, then the full list. You can search for a game or a studio, sort it from A to Z or by recent additions, and hide the games you already have. Clicking a cover opens the game's page and its prices.
 - **Install with Game Pass.** On this page and on a game's Store page, a button opens the game in the Xbox app, where you can install it. If the Xbox app has already installed it, the button becomes “Play”. Torii doesn't know whether you're subscribed: without a subscription, you'll have to pay for the game.
