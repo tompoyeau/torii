@@ -37,6 +37,7 @@ import { addToWishlist, readWishlist, removeFromWishlist, setSteamWishlist } fro
 import { readHorsLauncher, setHorsLauncher } from "./horsLauncher.js";
 import { relayerVersUmami } from "./umami.js";
 import { reseauDe } from "./quotas.js";
+import { lireVisite, ouvrirVisite } from "./visite.js";
 
 /**
  * Plafond absolu du corps d'une requête, toutes routes confondues — la plus généreuse est
@@ -63,6 +64,8 @@ const PUBLIC = {
   "POST /v1/auth/request-code": requestCode,
   "POST /v1/auth/verify": verifyCode,
   "POST /v1/auth/signup": signup,
+  "POST /v1/visite": ouvrirVisite,
+  "GET /v1/visite": lireVisite,
 };
 
 /** Routes exigeant un jeton valide ; la session résolue leur est passée en 3ᵉ argument. */

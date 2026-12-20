@@ -32,6 +32,10 @@ export default {
     codeIncorrect: "Code incorrect.",
     tropDEssais: "Trop d'essais. Demande un nouveau code.",
   },
+  visite: {
+    titre: "Un instant…",
+    aide: "Torii vérifie que tu n'es pas un robot.",
+  },
   captcha: {
     echec: "La vérification anti-robot n'a pas pu se charger.",
     reessayer: "Réessayer",

@@ -33,6 +33,10 @@ const web: Forme<typeof fr> = {
     codeIncorrect: "Wrong code.",
     tropDEssais: "Too many attempts. Ask for a new code.",
   },
+  visite: {
+    titre: "One moment…",
+    aide: "Torii is checking that you're not a bot.",
+  },
   captcha: {
     echec: "The anti-bot check couldn't load.",
     reessayer: "Try again",

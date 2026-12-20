@@ -1,4 +1,4 @@
-/** Le script de Cloudflare Turnstile, chargé une fois, et seulement sur la page de connexion web. */
+/** Le script de Cloudflare Turnstile, chargé une fois, et seulement dans la version web. */
 
 export interface OptionsTurnstile {
   sitekey: string;
@@ -6,6 +6,8 @@ export interface OptionsTurnstile {
   theme: string;
   language: string;
   size: string;
+  /** `interaction-only` : rien ne s'affiche tant que Cloudflare n'a pas de doute. */
+  appearance: "always" | "interaction-only";
   callback: (jeton: string) => void;
   "expired-callback": () => void;
   "timeout-callback": () => void;

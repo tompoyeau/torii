@@ -14,7 +14,7 @@
  * région, de la langue et des revendeurs masqués : ce qu'un utilisateur a demandé sert aux autres
  * pendant dix minutes, sans un appel à Steam ni au comparateur.
  *
- * La Boutique s'ouvre sans compte (`OUVERTES`). Ce qui sert la bibliothèque et la wishlist exige
+ * La Boutique s'ouvre sans compte (`OUVERTES`), une fois le contrôle anti-robot passé. Ce qui sert la bibliothèque et la wishlist exige
  * une session Torii (`Authorization: Bearer <jeton>`). Le quota du comparateur étant partagé avec
  * l'application PC, le proxy tient un plafond à part pour les visiteurs.
  *
@@ -290,43 +290,47 @@ export function oublierSessions() {
 }
 
 /**
- * Le compte d'un jeton : `{ id }`, `{ visiteur: true }` sans jeton, `{ refuse: true }` ou
- * `{ panne: true }`.
+ * Qui demande : `{ id }` pour un compte, `{ visite }` pour un visiteur passé par le contrôle anti-robot
+ * (`server/src/visite.js`), `{ anonyme: true }` sans rien, ou après un laissez-passer qui ne vaut plus,
+ * `{ refuse: true }` ou `{ panne: true }`.
  *
- * ⚠️ Un jeton périmé est un refus, pas un visiteur : c'est ce 401 qui apprend au front que la
+ * ⚠️ Un jeton de session périmé est un refus, pas un anonyme : c'est ce 401 qui apprend au front que la
  * session est finie.
  *
  * ⚠️ Une panne n'est pas un refus : répondre 401 quand `torii-api` est tombé déconnecterait
  * chaque visiteur qui passe à ce moment-là.
  */
-async function compteDe(request, env, ip) {
+async function quiDemande(request, env, ip) {
   const entete = request.headers.get("authorization");
-  if (!entete) return { visiteur: true };
-  if (!entete.startsWith("Bearer ") || entete.length > 200) return { refuse: true };
+  if (!entete) return { anonyme: true };
+  const visiteur = entete.startsWith("Visite ");
+  if ((!visiteur && !entete.startsWith("Bearer ")) || entete.length > 200) return { refuse: true };
 
   const cle = await empreinte(entete);
   const connue = SESSIONS.get(cle);
-  if (connue && connue.jusqua > Date.now()) return { id: connue.id };
+  if (connue && connue.jusqua > Date.now()) return connue.qui;
 
   let reponse;
   try {
     const headers = { authorization: entete };
     if (ip) headers["cf-connecting-ip"] = ip;
-    reponse = await env.AUTH.fetch("https://torii-api.topo-host.com/v1/me", { headers });
+    reponse = await env.AUTH.fetch(`https://torii-api.topo-host.com/v1/${visiteur ? "visite" : "me"}`, { headers });
   } catch (e) {
     console.error("torii-api injoignable —", e);
     return { panne: true };
   }
   if (reponse.status === 401) {
     SESSIONS.delete(cle);
-    return { refuse: true };
+    return visiteur ? { anonyme: true } : { refuse: true };
   }
-  const id = reponse.ok ? (await reponse.json().catch(() => null))?.account?.id : null;
+  const corps = reponse.ok ? await reponse.json().catch(() => null) : null;
+  const id = visiteur ? corps?.visite : corps?.account?.id;
   if (typeof id !== "string") return { panne: true };
 
+  const qui = visiteur ? { visite: id } : { id };
   if (SESSIONS.size >= MAX_SESSIONS) SESSIONS.clear();
-  SESSIONS.set(cle, { id, jusqua: Date.now() + DUREE_SESSION_MS });
-  return { id };
+  SESSIONS.set(cle, { qui, jusqua: Date.now() + DUREE_SESSION_MS });
+  return qui;
 }
 
 // --- Le Worker --------------------------------------------------------------------
@@ -355,18 +359,21 @@ async function traiter(request, env, exec) {
   const route = trouverRoute(chemin);
   if (!route) return fail(404, "route_inconnue", "Cette route n'existe pas.");
 
-  const compte = await compteDe(request, env, request.headers.get("cf-connecting-ip"));
-  if (compte.refuse || (compte.visiteur && !route.ouverte)) {
+  const qui = await quiDemande(request, env, request.headers.get("cf-connecting-ip"));
+  if (qui.refuse || ((qui.anonyme || qui.visite) && !route.ouverte)) {
     return fail(401, "non_connecte", "Session expirée ou absente.");
   }
-  if (compte.panne) return fail(503, "indisponible", "Impossible de vérifier la session pour l'instant.");
+  // 🔑 Ce refus est ce qui tient les robots dehors : le contrôle de la page, lui, se contourne.
+  if (qui.anonyme) return fail(403, "visite_requise", "Cette visite n'a pas passé la vérification anti-robot.");
+  if (qui.panne) return fail(503, "indisponible", "Impossible de vérifier la session pour l'instant.");
 
-  if (!(await env.RL_COMPTE.limit({ key: compte.id ?? `visiteur:${ip}` })).success) {
-    return trop("Trop de requêtes. Réessaie dans une minute.");
+  // Un visiteur compte deux fois : par connexion, et par laissez-passer si plusieurs se le partagent.
+  for (const cle of qui.id ? [qui.id] : [`visiteur:${ip}`, `visite:${qui.visite}`]) {
+    if (!(await env.RL_COMPTE.limit({ key: cle })).success) return trop("Trop de requêtes. Réessaie dans une minute.");
   }
 
   const ctx = lireContexte(request, env, exec);
-  ctx.compte = compte.id ?? null;
+  ctx.compte = qui.id ?? null;
   const reponse = await route.traiter(ctx, url.searchParams, ...route.params);
   // Une source n'a pas répondu : le front sait que ce qu'il affiche est incomplet.
   if (ctx.partiel) {

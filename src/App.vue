@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useUi } from "./composables/useUi";
 import { useLibrary } from "./composables/useLibrary";
 import { useNavigation } from "./composables/useNavigation";
@@ -12,8 +12,10 @@ import { onGameDetected, onGameExited, onGameLaunched, onLibraryUpdated, onTorii
 import { startWishlistNotifier } from "./composables/useWishlistNotifier";
 import { useTorii } from "./composables/useTorii";
 import { MODE_WEB } from "./lib/mode";
+import { entreeLibre } from "./lib/web";
 import AppShell from "./components/AppShell.vue";
 import BarreMobile from "./components/BarreMobile.vue";
+import EcranVerification from "./components/EcranVerification.vue";
 import GameDetail from "./components/GameDetail.vue";
 import StoreGameDetail from "./components/StoreGameDetail.vue";
 import SettingsView from "./components/SettingsView.vue";
@@ -35,11 +37,16 @@ const { reculer, avancer, quitterLesSurcouches, ouvrirDepuisLAdresse } = useNavi
 const { phase: phaseTuto, demarrer: demarrerTuto } = useTuto();
 
 /**
- * Sur le web, la Boutique s'ouvre sans compte ; la bibliothèque et la wishlist en demandent un.
+ * Sur le web, la Boutique s'ouvre sans compte, après un contrôle anti-robot (`EcranVerification`) ;
+ * la bibliothèque et la wishlist en demandent un.
  * `booted` : la session a été vérifiée. Sans cette attente, quelqu'un de déjà connecté verrait
  * passer « Se connecter » à chaque ouverture.
  */
 const { connected, booted: compteVerifie } = useTorii();
+const admis = ref(!MODE_WEB || entreeLibre());
+const entre = computed(() => !MODE_WEB || (compteVerifie.value && admis.value));
+// Le jeu du lien suivi s'ouvre à l'entrée, pas avant : sa fiche serait refusée.
+if (MODE_WEB) watch(entre, (oui) => oui && ouvrirDepuisLAdresse(), { immediate: true, flush: "post" });
 // Connecté en cours de visite : sa bibliothèque se charge (`useLibrary` ne l'avait pas commencée).
 if (MODE_WEB) watch(connected, (oui) => oui && useLibrary());
 
@@ -109,8 +116,7 @@ onMounted(async () => {
     quitterLesSurcouches();
     showFriends();
   });
-  if (MODE_WEB) ouvrirDepuisLAdresse();
-  else startWishlistNotifier();
+  if (!MODE_WEB) startWishlistNotifier();
 });
 onBeforeUnmount(() => {
   window.removeEventListener("mousedown", onMouseDown);
@@ -127,7 +133,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="app">
-    <template v-if="!MODE_WEB || compteVerifie">
+    <template v-if="entre">
       <AppShell />
       <GameDetail />
       <StoreGameDetail />
@@ -139,6 +145,7 @@ onBeforeUnmount(() => {
       <TutoAssistant v-if="phaseTuto === 'assistant'" />
       <TutoVisite v-else-if="phaseTuto === 'visite'" />
     </template>
+    <EcranVerification v-else-if="compteVerifie" @admis="admis = true" />
     <ToriiSignInDialog />
     <Toast />
     <SplashScreen />

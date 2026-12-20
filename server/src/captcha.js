@@ -17,8 +17,6 @@
  */
 
 const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
-/** Ce que la page annonce en demandant son jeton (`src/components/CaptchaTurnstile.vue`). */
-const ACTION = "connexion";
 const MAX_JETON = 2048;
 const DELAI_MS = 10_000;
 
@@ -29,10 +27,13 @@ export const depuisUnePage = (request) => request.headers.has("origin");
  * Le jeton présenté par la page est-il valable ? Il doit l'être pour cette action et pour l'une de
  * nos pages (`TURNSTILE_HOSTNAMES`, séparées par des virgules).
  *
+ * `pour` : ce que la page annonce en le demandant (`src/components/CaptchaTurnstile.vue`), `connexion` ou
+ * `visite` (`visite.js`). Le jeton de l'un ne vaut pas pour l'autre.
+ *
  * 🔑 Le doute se solde par un refus : sans secret, sans réponse de Cloudflare ou sur une réponse
  * illisible. L'application, elle, n'est pas concernée et continue de se connecter.
  */
-export async function captchaValide(env, jeton, ip) {
+export async function captchaValide(env, jeton, ip, pour = "connexion") {
   const pages = new Set((env.TURNSTILE_HOSTNAMES ?? "").split(",").map((p) => p.trim()).filter(Boolean));
   if (!env.TURNSTILE_SECRET || !pages.size) {
     console.error("contrôle anti-robot mal configuré : TURNSTILE_SECRET ou TURNSTILE_HOSTNAMES manquant");
@@ -55,6 +56,6 @@ export async function captchaValide(env, jeton, ip) {
 
   // Les clés d'essai de Cloudflare ne rendent aucune action. Elles ne passent pas en production pour
   // autant : leur page est toujours `example.com`, absente de `TURNSTILE_HOSTNAMES`.
-  const action = resultat.metadata?.result_with_testing_key === true ? ACTION : resultat.action;
-  return resultat.success === true && action === ACTION && pages.has(resultat.hostname);
+  const action = resultat.metadata?.result_with_testing_key === true ? pour : resultat.action;
+  return resultat.success === true && action === pour && pages.has(resultat.hostname);
 }

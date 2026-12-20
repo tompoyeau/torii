@@ -4,12 +4,14 @@ import { chargerTurnstile, type Turnstile } from "../lib/turnstile";
 import { langueCourante, t } from "../i18n";
 
 /**
- * Le contrôle anti-robot de la connexion web. Émet le jeton à présenter au serveur, ou `null`
+ * Le contrôle anti-robot de la version web : `connexion` (demander un code) ou `visite` (entrer sans
+ * compte, `discret` : rien à l'écran sauf s'il faut cocher la case). Émet le jeton à présenter au serveur, ou `null`
  * tant qu'il n'y en a pas de valable : un jeton expire au bout de cinq minutes.
  *
  * ⚠️ UN JETON NE SERT QU'UNE FOIS. La page ne se recharge pas après un refus : le parent appelle
  * `reinitialiser()` pour en obtenir un nouveau avant le prochain essai.
  */
+const props = withDefaults(defineProps<{ action?: "connexion" | "visite"; discret?: boolean }>(), { action: "connexion" });
 const emit = defineEmits<{ (e: "jeton", valeur: string | null): void }>();
 
 const conteneur = ref<HTMLElement | null>(null);
@@ -40,11 +42,12 @@ async function monter() {
   if (demonte || !conteneur.value) return;
   widget = turnstile.render(conteneur.value, {
     sitekey: cle,
-    action: "connexion",
+    action: props.action,
     // L'interface a son propre thème, qui ne suit pas toujours celui du système.
     theme: document.documentElement.getAttribute("data-theme") ?? "auto",
     language: langueCourante.value,
     size: "flexible",
+    appearance: props.discret ? "interaction-only" : "always",
     callback: (jeton) => {
       echec.value = false;
       emit("jeton", jeton);

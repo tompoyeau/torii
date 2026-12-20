@@ -88,10 +88,12 @@ vient d'une page ; l'application n'en envoie jamais.
 | `POST /v1/auth/request-code` | Exige `captcha`, un jeton Cloudflare Turnstile, sinon 403 `captcha_refuse` |
 | `POST /v1/auth/verify` | Adresse sans compte et sans `deferProfile` : 403 `compte_inexistant`. C'est une version web d'avant l'inscription, restée ouverte, qui ne saurait pas demander un pseudo |
 | `POST /v1/auth/signup` | Comme l'application |
+| `POST /v1/visite` | Échange `captcha` contre le laissez-passer d'un visiteur sans compte : `{ jeton, duree }`, une journée |
+| `GET /v1/visite` | Pour `store/` : `{ visite }` si `Authorization: Visite <jeton>` est valable, sinon 401 |
 
 🔑 Le jeton doit venir de l'une des pages de `TURNSTILE_HOSTNAMES` (`wrangler.toml`), pour l'action
-`connexion`. Dans le doute (Cloudflare injoignable, secret absent), c'est un refus : la connexion web
-s'arrête, celle de l'application continue.
+`connexion` ou `visite` : celui de l'un ne vaut pas pour l'autre. Dans le doute (Cloudflare injoignable,
+secret absent), c'est un refus : la version web s'arrête pour qui n'a pas de session, l'application continue.
 
 ⚠️ **Ce que ça n'arrête pas** : un script peut omettre `Origin` et se faire passer pour l'application.
 Sur ce chemin-là, seules les limites ci-dessus s'appliquent : avec assez de connexions différentes, il

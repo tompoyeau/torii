@@ -289,11 +289,18 @@ export function useModaleDeNavigation(modale: Modale) {
 /** Le jeu de l'adresse par laquelle on est arrivé. */
 let jeuDemande: ReturnType<typeof lireChemin> = null;
 
-/** À appeler une fois l'interface montée : ouvre le jeu du lien qu'on a suivi. */
+/**
+ * À appeler une fois l'interface montée : ouvre le jeu du lien qu'on a suivi. La Boutique prend
+ * l'étape de départ, et la fiche la suivante : la refermer mène donc à la Boutique.
+ *
+ * ⚠️ L'adresse du jeu reste dans la barre jusque-là : une page rechargée pendant le contrôle
+ * anti-robot perdrait le jeu.
+ */
 function ouvrirDepuisLAdresse() {
   const jeu = jeuDemande;
   jeuDemande = null;
   if (!jeu) return;
+  history.replaceState(history.state, "", "/");
   if ("gameId" in jeu) void store.openProduct(jeu.gameId);
   // Le titre du lien : le repli, si l'appid ne mène à aucune fiche.
   else void store.openForTitle(jeu.titre, jeu.appId);
@@ -325,10 +332,7 @@ function nommerLaPage() {
  * seule voie, et les deux historiques ne peuvent pas diverger.
  */
 function suivreLeNavigateur() {
-  // Arrivé par le lien d'un jeu : la Boutique prend l'étape de départ, et la fiche la suivante
-  // (`ouvrirDepuisLAdresse`). La refermer mène donc à la Boutique.
   jeuDemande = lireChemin(location.pathname);
-  if (jeuDemande) history.replaceState(history.state, "", "/");
 
   // La position à restaurer est connue de `restaurerDefilement` : le navigateur ne s'en mêle pas.
   history.scrollRestoration = "manual";

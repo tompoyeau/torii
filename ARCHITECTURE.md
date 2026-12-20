@@ -2545,6 +2545,14 @@ bibliothèque synchronisée et la wishlist avec un compte Torii.
   connecté (`useToriiWishlist`). ⚠️ `useLibrary` se dit prêt (`booted`) sans rien charger pour un
   visiteur, sinon l'écran de démarrage ne partirait jamais. `lib/web.ts` n'appelle pas la wishlist
   sans session : ce serait un 401.
+- 🔑 **Un contrôle anti-robot à l'entrée, pour qui n'a pas de session** (`EcranVerification.vue`, Cloudflare
+  Turnstile, presque toujours sans rien à cocher). Il donne un laissez-passer signé d'une journée
+  (`server/src/visite.js`, rien en base), gardé dans le `localStorage` et exigé par `store/` à chaque
+  appel d'un visiteur : 403 `visite_requise` sinon. L'écran n'est que la façade, c'est ce refus qui
+  protège le quota du comparateur. Laissez-passer fini : la page se recharge et repasse par l'écran, sans
+  perdre l'adresse du jeu. ⚠️ Pas de rechargement s'il a moins d'une minute, sinon une panne de
+  configuration tournerait en boucle. ⚠️ Les routes du proxy qu'appelle l'application restent sans ce
+  contrôle (elle n'a pas de page où le faire) : seules les limites du proxy les protègent.
 - 🔑 **Chaque jeu a son adresse** (`lib/adresses.ts`) : `/jeu/<appid Steam>/<titre>`, ou l'id du
   comparateur quand le jeu n'est pas sur Steam. « Partager », sur une fiche Boutique, copie cette
   adresse, sur le web comme dans l'application ; un jeu de la bibliothèque garde sa page de boutique.
@@ -2642,8 +2650,9 @@ protections du quota dans `store/README.md`.
   et tout le reste dans le proxy, seul à voir l'ensemble : mémoire commune, pause après un refus,
   plafonds du web, des comptes et des visiteurs. `store/` lui dit pour qui il demande, dans
   `x-torii-part` (un compte, ou `visiteur`).
-- **Sans jeton, on est un visiteur** : les routes de la Boutique lui répondent (`OUVERTES`), celles qui
-  servent un compte rendent 401. Un jeton refusé reste un 401, jamais une visite.
+- **Sans session, on est un visiteur**, avec le laissez-passer du contrôle anti-robot : les routes de la
+  Boutique lui répondent (`OUVERTES`), celles qui servent un compte rendent 401. Sans laissez-passer, 403.
+  Un jeton de session refusé reste un 401, jamais une visite.
 - Les réponses de secours du proxy sortent datées (`releve`) comme dans l'application, et ne sont jamais mémorisées.
 - Mesuré depuis Cloudflare le 01/11/2026 : Steam y répond comme à un PC.
   L'accueil coûte 6 à 8 ms de calcul et une fiche 4 à 9 ms, pour une lecture simplifiée.

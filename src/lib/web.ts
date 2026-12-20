@@ -56,6 +56,51 @@ function ecrireJeton(jeton: string | null) {
 /** Une session existe-t-elle dans ce navigateur ? Sans appel réseau. */
 export const sessionPresente = () => lireJeton() !== null;
 
+// --- Visite sans compte ---------------------------------------------------------------
+
+const CLE_VISITE = "torii.visite";
+/** Un laissez-passer presque fini se refait à l'entrée plutôt qu'au milieu de la visite. */
+const MARGE_VISITE_MS = 3_600_000;
+/** Refusé aussitôt reçu, il le serait encore : recharger la page tournerait en boucle. */
+const VISITE_NEUVE_MS = 60_000;
+
+/** Ce que rend le contrôle anti-robot (`server/src/visite.js`), sans quoi la Boutique ne répond pas. */
+interface Visite {
+  jeton: string;
+  depuis: number;
+  jusqua: number;
+}
+
+let visite: Visite | null = lireVisite();
+
+function lireVisite(): Visite | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLE_VISITE) ?? "null");
+    return typeof v?.jeton === "string" && typeof v.depuis === "number" && typeof v.jusqua === "number" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function garderVisite(v: Visite | null) {
+  visite = v;
+  try {
+    if (v) localStorage.setItem(CLE_VISITE, JSON.stringify(v));
+    else localStorage.removeItem(CLE_VISITE);
+  } catch {
+    // Sans stockage, le laissez-passer ne vaut que pour cette page.
+  }
+}
+
+/** Peut-on entrer sans repasser le contrôle anti-robot ? Un compte l'a passé en se connectant. */
+export const entreeLibre = () => sessionPresente() || (!!visite && visite.jusqua - MARGE_VISITE_MS > Date.now());
+
+/** Échange un jeton anti-robot contre le laissez-passer de la journée. */
+export async function ouvrirVisite(captcha: string): Promise<void> {
+  const { jeton, duree } = await envoyer<{ jeton: string; duree: number }>("/v1/visite", { captcha });
+  garderVisite({ jeton, depuis: Date.now(), jusqua: Date.now() + duree * 1000 });
+}
+
 /**
  * Fin de session : le jeton, et ce qui appartient au compte. Sur un navigateur partagé, les
  * choix du compte précédent ne doivent pas se mêler à ceux du suivant.
@@ -102,6 +147,7 @@ async function appel<T>(
   const jeton = lireJeton();
   const headers = new Headers(init.headers);
   if (jeton) headers.set("authorization", `Bearer ${jeton}`);
+  else if (visite && base === BOUTIQUE) headers.set("authorization", `Visite ${visite.jeton}`);
   if (init.body) headers.set("content-type", "application/json");
 
   let reponse: Response;
@@ -122,6 +168,11 @@ async function appel<T>(
     oublierLaSession();
     window.location.reload();
   }
+  // Laissez-passer fini ou absent : la page repart par le contrôle anti-robot, et garde son adresse.
+  if (corps?.error === "visite_requise" && !jeton && !(visite && Date.now() - visite.depuis < VISITE_NEUVE_MS)) {
+    garderVisite(null);
+    window.location.reload();
+  }
   const refus = REFUS[corps?.error as string];
   if (refus) throw new Error(t(refus));
   throw new Error(corps?.message ?? t("web.injoignable"));
@@ -134,6 +185,7 @@ async function appel<T>(
 const REFUS: Record<string, Cle> = {
   trop_de_requetes: "web.refus.tropDeRequetes",
   captcha_refuse: "web.captcha.refuse",
+  visite_requise: "web.captcha.refuse",
   email_invalide: "web.refus.emailInvalide",
   adresse_jetable: "web.refus.adresseJetable",
   adresse_bloquee: "web.refus.adresseBloquee",

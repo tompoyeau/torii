@@ -4,10 +4,11 @@ import worker, { oublierSessions } from "../src/index.js";
 import { installerReseau, repartirDeZero, reponseJson } from "./outils.js";
 
 const JETON = "Bearer jeton-valide";
+const VISITE = "Visite visite-valide";
 const libre = { limit: async () => ({ success: true }) };
 const plein = { limit: async () => ({ success: false }) };
 
-/** Un environnement complet : la session `jeton-valide` existe, le reste est refusé. */
+/** Un environnement complet : la session `jeton-valide` et la visite `visite-valide` existent, le reste est refusé. */
 function environnement(autres = {}) {
   const verifications = [];
   return {
@@ -18,6 +19,7 @@ function environnement(autres = {}) {
     AUTH: {
       fetch: async (url, init) => {
         verifications.push({ url, headers: init.headers });
+        if (url.endsWith("/v1/visite") && init.headers.authorization === VISITE) return reponseJson({ visite: "v1" });
         if (init.headers.authorization !== JETON) return reponseJson({ error: "non_connecte" }, 401);
         return reponseJson({ account: { id: "compte-1" } });
       },
@@ -46,13 +48,27 @@ beforeEach(() => {
 test("un visiteur a la Boutique, et rien de ce qui sert un compte", async () => {
   const { appels, proxy } = installerReseau(suggestions);
   const env = environnement({ PROXY: proxy });
-  assert.equal((await appeler(env, "/v1/suggest?q=hades", { jeton: null })).status, 200);
-  assert.equal(env.verifications.length, 0, "sans jeton, rien à vérifier");
+  assert.equal((await appeler(env, "/v1/suggest?q=hades", { jeton: VISITE })).status, 200);
+  assert.equal(env.verifications.length, 1);
   const avant = appels.length;
   for (const chemin of ["/v1/owned?appId=1", "/v1/meta?appId=1", "/v1/prices?ids=1", "/v1/releases?appids=1", "/v1/players/1"]) {
+    assert.equal((await appeler(env, chemin, { jeton: VISITE })).status, 401, chemin);
     assert.equal((await appeler(env, chemin, { jeton: null })).status, 401, chemin);
   }
   assert.equal(appels.length, avant);
+  assert.equal(env.verifications.length, 1, "un laissez-passer vérifié ne se revérifie pas à chaque requête");
+});
+
+test("sans être passé par le contrôle anti-robot, un visiteur n'obtient rien", async () => {
+  const { appels, proxy } = installerReseau(suggestions);
+  const env = environnement({ PROXY: proxy });
+  for (const jeton of [null, "Visite faux"]) {
+    for (const chemin of ["/v1/suggest?q=hades", "/v1/home", "/v1/game/018d937f-2997-7131-b8b9-7c8af4825fa8", "/v1/id-for-steam/1"]) {
+      const r = await appeler(env, chemin, { jeton });
+      assert.deepEqual([r.status, (await r.json()).error], [403, "visite_requise"], `${jeton} ${chemin}`);
+    }
+  }
+  assert.equal(appels.length, 0, "rien n'est parti au comparateur");
 });
 
 test("un jeton périmé reste un refus : c'est ce qui apprend au front que la session est finie", async () => {
@@ -67,10 +83,10 @@ test("un visiteur est limité par connexion : en IPv6, changer d'adresse n'y cha
   const { proxy } = installerReseau(suggestions);
   const cles = [];
   const env = environnement({ PROXY: proxy, RL_COMPTE: { limit: async ({ key }) => (cles.push(key), { success: true }) } });
-  await appeler(env, "/v1/suggest?q=ha", { jeton: null, ip: "2001:db8:1:2::a" });
-  await appeler(env, "/v1/suggest?q=ha", { jeton: null, ip: "2001:db8:1:2:ffff::b" });
+  await appeler(env, "/v1/suggest?q=ha", { jeton: VISITE, ip: "2001:db8:1:2::a" });
+  await appeler(env, "/v1/suggest?q=ha", { jeton: VISITE, ip: "2001:db8:1:2:ffff::b" });
   await appeler(env, "/v1/suggest?q=ha");
-  assert.deepEqual(cles, ["visiteur:2001:db8:1:2::/64", "visiteur:2001:db8:1:2::/64", "compte-1"]);
+  assert.deepEqual(cles, ["visiteur:2001:db8:1:2::/64", "visite:v1", "visiteur:2001:db8:1:2::/64", "visite:v1", "compte-1"]);
 });
 
 test("avec une session, la réponse arrive sous les noms de champs de l'application", async () => {
