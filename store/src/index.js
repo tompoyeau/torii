@@ -245,7 +245,7 @@ const ROUTES = {
 /** Ce qu'un visiteur sans compte peut demander : la Boutique. Une route oubliée ici reste fermée. */
 const OUVERTES = new Set([
   "/v1/home", "/v1/shelf", "/v1/deals", "/v1/tags", "/v1/browse", "/v1/extras", "/v1/search", "/v1/suggest",
-  "/v1/subs", "/v1/gamepass", "/v1/share",
+  "/v1/subs", "/v1/gamepass", "/v1/share", "/v1/instant-gaming",
 ]);
 
 /** Routes à segment variable, essayées dans l'ordre. Les motifs bornent ce qu'ils acceptent. */

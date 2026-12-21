@@ -475,3 +475,24 @@ test("formules du Game Pass : sans titre, aucune question à Microsoft ; en pann
   assert.equal(appels.length, 0);
   assert.equal((await appeler(env, "/v1/gamepass?titre=Hades")).status, 503);
 });
+
+test("adresse Instant Gaming : ouverte aux visiteurs, gardée, et sans aucun prix", async () => {
+  const carte =
+    '<article class="item"><a class="cover" href="https://www.instant-gaming.com/fr/2-acheter-hades-ii-pc-steam/">' +
+    '<span class="title" title="Hades II - PC (Steam)">x</span><div class="price">19.99&nbsp;€</div></article>';
+  const { appels, proxy } = installerReseau(async (url) => (url.includes("instant-gaming.com") ? new Response(carte) : undefined));
+  const env = environnement({ PROXY: proxy });
+  const chemin = "/v1/instant-gaming?region=FR&langue=fr&titre=Hades%20II";
+  const reponse = await appeler(env, chemin, { jeton: VISITE });
+  assert.equal(reponse.status, 200);
+  assert.deepEqual(await reponse.json(), { lien: "https://www.instant-gaming.com/fr/2-acheter-hades-ii-pc-steam/" });
+  const avant = appels.length;
+  await appeler(env, chemin);
+  assert.equal(appels.length, avant, "la même question ne repart pas");
+  assert.equal((await appeler(env, chemin, { jeton: null })).status, 403, "le contrôle anti-robot reste exigé");
+});
+
+test("adresse Instant Gaming : le site en panne donne 503, pas « absent »", async () => {
+  const { proxy } = installerReseau(async () => new Response("panne", { status: 500 }));
+  assert.equal((await appeler(environnement({ PROXY: proxy }), "/v1/instant-gaming?titre=Hades", { jeton: VISITE })).status, 503);
+});
