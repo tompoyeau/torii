@@ -5,6 +5,11 @@ Les notes de chaque version sont extraites automatiquement par la CI (section
 Ajoute une section en tête avant de tagger une nouvelle version — **et sa traduction
 dans `CHANGELOG.en.md`**, qui alimente la page anglaise des notes de version.
 
+## 0.35.2
+- **Le bouton Instant Gaming mène à la fiche du jeu.** Sur une fiche de la Boutique, « Voir sur Instant Gaming » ouvre directement la page du jeu, en version PC, au lieu de la recherche. Si le jeu n'y est pas trouvé, le bouton ouvre la recherche, comme avant.
+- **Un bouton qui se voit.** Il était tout en bas de la colonne des prix ; il est maintenant juste sous la comparaison, dans son propre encadré, toujours sans prix.
+- **D'où viennent les prix, dès le titre.** La comparaison d'une fiche s'intitule maintenant « Prix comparés grâce à IsThereAnyDeal ».
+
 ## 0.35.1
 - **Les prix viennent tous d'IsThereAnyDeal.** La Boutique et la wishlist ne comparent plus que les prix fournis par IsThereAnyDeal (Steam, GOG, Epic, Humble, Fanatical et bien d'autres). Les prix d'Instant Gaming n'y figurent plus ; un bouton « Chercher sur Instant Gaming », à part, ouvre leur site sur le jeu, sans prix.
 - **Un lien partagé s'ouvre sans compte.** Le lien d'un jeu copié avec « Partager » ouvre maintenant directement sa fiche sur la version web, sans connexion. Le compte reste nécessaire pour la wishlist.

@@ -5,6 +5,11 @@ English release notes page (`npm run build:notes` → `site/en/release-notes/`).
 Add each new version here at the same time as in `CHANGELOG.md`, with the same
 `## X.Y.Z` heading. UI labels quoted in a note must match the English app.
 
+## 0.35.2
+- **The Instant Gaming button leads to the game's page.** On a Store page, “View on Instant Gaming” opens the game's own page, in its PC version, instead of the search. If the game isn't found there, the button opens the search, as before.
+- **A button you can see.** It was at the very bottom of the price column; it's now right below the comparison, in its own box, still with no price.
+- **Where the prices come from, right in the title.** The comparison on a Store page is now titled “Prices compared with IsThereAnyDeal”.
+
 ## 0.35.1
 - **All prices come from IsThereAnyDeal.** The Store and the wishlist now only compare the prices provided by IsThereAnyDeal (Steam, GOG, Epic, Humble, Fanatical and many more). Instant Gaming prices are no longer shown; a separate “Search on Instant Gaming” button opens their site on the game, with no price.
 - **A shared link opens without an account.** A game link copied with “Share” now opens its page on the web version right away, without signing in. You still need an account for the wishlist.
